@@ -1,0 +1,242 @@
+# Tasks: Phone-Number Registration and Login
+
+- **Jira feature**: `WIFI-1`
+- **Requirements**: [requirements.md](requirements.md)
+- **API contract**: [api-contract.md](api-contract.md) — Required
+- **Design**: [design.md](design.md)
+- **Requirements revision**: 1
+- **Contract revision**: 1
+- **Design revision**: 1
+- **Requirements status**: Approved
+- **Contract status**: Approved
+- **Design status**: Approved
+- **Status**: Completed
+
+## Execution Rules
+
+- Implement only the requirement and acceptance IDs assigned to the task.
+- Stop when requirements, design, ADRs, diagrams, or existing contracts contradict.
+- One acceptance criterion has exactly one primary evidence owner; supporting tasks name it.
+- Required verification is never optional.
+- A task is complete only after recording actual verification evidence.
+
+## Coverage
+
+| Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence |
+|---|---|---|---|---|---|
+| `AC-AUTH-001` | `API-AUTH-001` | `T-006` | `Unassigned` | `TestAuthIntegration_RegisterVerifyLoginMe` | Passing |
+| `AC-AUTH-002` | `API-AUTH-002` | `T-006` | `Unassigned` | `TestAuthIntegration_RegisterVerifyLoginMe` | Passing |
+| `AC-AUTH-003` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_RejectsActivePhone`, `TestAuthIntegration_DuplicateRegistrationConflicts` | Passing |
+| `AC-AUTH-004` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_ReusesPendingAccount` | Passing |
+| `AC-AUTH-005` | `API-AUTH-001`, `API-AUTH-004` | `T-001` | `Unassigned` | `TestNormalize` | Passing |
+| `AC-AUTH-006` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_InvalidPhone`, `TestNormalize_Invalid` | Passing |
+| `AC-AUTH-007` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_DuplicateDifferentFormatConflicts` | Passing |
+| `AC-AUTH-008` | `API-AUTH-002` | `T-003` | `Unassigned` | `TestVerifyRegistration_ExpiredCode` | Passing |
+| `AC-AUTH-009` | `API-AUTH-002` | `T-003` | `Unassigned` | `TestVerifyRegistration_AttemptsExhausted`, `TestVerifyRegistration_WrongCode` | Passing |
+| `AC-AUTH-010` | `API-AUTH-001`, `API-AUTH-003` | `T-003` | `Unassigned` | `TestRegister_EnforcesResendCooldown`, `TestAuthIntegration_ResendWithinCooldownIsRateLimited` | Passing |
+| `AC-AUTH-011` | `API-AUTH-003` | `T-002` | `Unassigned` | `TestOTPChallenge_InvalidateSupersedesOutstanding`, `TestOTPChallenge_LatestWins` | Passing |
+| `AC-AUTH-012` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_CreatesPendingAccountAndSendsCode` | Passing |
+| `AC-AUTH-013` | `API-AUTH-004` | `T-003` | `Unassigned` | `TestLogin_SuccessIssuesTokens` | Passing |
+| `AC-AUTH-014` | `API-AUTH-004` | `T-003` | `Unassigned` | `TestLogin_UnknownPhone`, `TestLogin_WrongPasswordCountsAttempt` | Passing |
+| `AC-AUTH-015` | `API-AUTH-004` | `T-006` | `Unassigned` | `TestLogin_LocksAccountAtThreshold`, `TestAuthIntegration_LoginLockout` | Passing |
+| `AC-AUTH-016` | `API-AUTH-004` | `T-003` | `Unassigned` | `TestLogin_RejectsUnverifiedAccount` | Passing |
+| `AC-AUTH-017` | `API-AUTH-004` | `T-003` | `Unassigned` | `TestLogin_RejectsSuspendedAccount` | Passing |
+| `AC-AUTH-018` | `API-AUTH-002`, `API-AUTH-004` | `T-003` | `Unassigned` | `TestVerifyRegistration_ActivatesAccountAndIssuesTokens` | Passing |
+| `AC-AUTH-019` | `API-AUTH-005` | `T-006` | `Unassigned` | `TestAuthIntegration_RefreshRotationAndLogout` | Passing |
+| `AC-AUTH-020` | `API-AUTH-005` | `T-006` | `Unassigned` | `TestRefresh_RejectsRevokedToken`, `TestRefresh_RejectsUnknownToken`, `TestAuthIntegration_RefreshRotationAndLogout` | Passing |
+| `AC-AUTH-021` | `API-AUTH-005` | `T-003` | `Unassigned` | `TestRefresh_RejectsInactiveAccount` | Passing |
+| `AC-AUTH-022` | `API-AUTH-006` | `T-003` | `Unassigned` | `TestLogout_RevokesSingleToken` | Passing |
+| `AC-AUTH-023` | `API-AUTH-006` | `T-003` | `Unassigned` | `TestLogout_RevokesEverySessionWithoutToken` | Passing |
+| `AC-AUTH-024` | `API-AUTH-006` | `T-003` | `Unassigned` | `TestLogout_RequiresPrincipal` | Passing |
+| `AC-AUTH-025` | `API-AUTH-007` | `T-006` | `Unassigned` | `TestMe_OK`, `TestAuthIntegration_RegisterVerifyLoginMe` | Passing |
+| `AC-AUTH-026` | `API-AUTH-008` | `T-001` | `Unassigned` | `TestAuth_RejectsMissingHeader`, `TestAuth_RejectsInvalidToken`, `TestAuthIntegration_RegisterVerifyLoginMe` | Passing |
+| `AC-AUTH-027` | `API-AUTH-007` | `T-003` | `Unassigned` | `TestMe_AccountGone` | Passing |
+| `AC-AUTH-028` | `API-AUTH-001` | `T-006` | `Unassigned` | `TestAuthIntegration_RegisterVerifyLoginMe` (dev OTP path), `TestRegister_CreatesPendingAccountAndSendsCode` | Passing |
+| `AC-AUTH-029` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_ProviderFailureIsReported` | Passing |
+| `AC-AUTH-030` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_HidesDevOTPInProduction` | Passing |
+
+## Task Graph
+
+```mermaid
+flowchart LR
+  T1["T-001 Foundation: config, entities, jwt/sms/phone, auth middleware"] --> T2["T-002 Auth persistence"]
+  T2 --> T3["T-003 Auth service + handler + module"]
+  T1 --> T4["T-004 User domain: phone identity, remove public account routes"]
+  T3 --> T5["T-005 Composition, migration registry, config, Swagger"]
+  T4 --> T5
+  T5 --> T6["T-006 Unit + integration evidence"]
+  T6 --> T7["T-007 ADR, glossary, spec package"]
+  T7 --> T8["T-008 Final verification"]
+```
+
+## Tasks
+
+- [x] `T-001` Build the authentication foundation
+  - Jira: `Unassigned`
+  - Depends on: `None`
+  - Requirements: `REQ-AUTH-002`, `REQ-AUTH-005`, `REQ-AUTH-007`
+  - Acceptance criteria: `AC-AUTH-005`, `AC-AUTH-026`
+  - Contract operations: `API-AUTH-008`
+  - Scope:
+    - `config.AuthConfig` with Viper defaults and production JWT-secret guard.
+    - `user.entity.User` gains `Phone`, `Role`, `Status`, lockout fields; `Email` becomes optional.
+    - `internal/pkg/helper/phone` normalizer, `internal/pkg/jwt` manager, `internal/pkg/sms` port + log sender.
+    - `reqctx.Principal` and `middleware.Auth`.
+  - Verification:
+    - `go test ./internal/pkg/helper/phone/... ./internal/pkg/jwt/... ./internal/pkg/middleware/... ./internal/config/...`
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test ./internal/pkg/helper/phone/... ./internal/pkg/jwt/... ./internal/pkg/middleware/... ./internal/config/...`
+    - Result: `ok` (phone 100% statement coverage, jwt 78.3%, middleware 69.1%, config 86.7%)
+    - PR/commit: working tree (repository has no commits yet)
+    - Deviations: None
+
+- [x] `T-002` Implement auth persistence
+  - Jira: `Unassigned`
+  - Depends on: `T-001`
+  - Requirements: `REQ-AUTH-003`, `REQ-AUTH-005`, `REQ-AUTH-006`
+  - Acceptance criteria: `AC-AUTH-011`
+  - Contract operations: `API-AUTH-005`, `API-AUTH-006`
+  - Scope:
+    - `auth.entity.OTPChallenge` and `auth.entity.RefreshToken` (hash-only columns).
+    - `auth.repository.AuthRepository`: challenge lifecycle, rotation transaction, per-token and per-user revocation.
+    - `user.repository.UserRepository`: `GetByPhone`, `PhoneExists`, phone/status filters.
+  - Verification:
+    - `go test ./internal/application/auth/repository/... ./internal/application/user/repository/...`
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test ./internal/application/auth/repository/... ./internal/application/user/repository/...`
+    - Result: `ok` (auth repository 92.3% statement coverage, user repository 84.4%)
+    - PR/commit: working tree
+    - Deviations: None
+
+- [x] `T-003` Implement the auth domain use cases and endpoints
+  - Jira: `Unassigned`
+  - Depends on: `T-002`
+  - Requirements: `REQ-AUTH-001`, `REQ-AUTH-003`, `REQ-AUTH-004`, `REQ-AUTH-005`, `REQ-AUTH-006`, `REQ-AUTH-007`, `REQ-AUTH-008`
+  - Acceptance criteria: `AC-AUTH-003`, `AC-AUTH-004`, `AC-AUTH-006`–`AC-AUTH-010`, `AC-AUTH-012`–`AC-AUTH-018`, `AC-AUTH-021`–`AC-AUTH-025`, `AC-AUTH-027`, `AC-AUTH-029`, `AC-AUTH-030`
+  - Contract operations: `API-AUTH-001`–`API-AUTH-007`
+  - Scope:
+    - `auth.service` registration, verification, resend, login with lockout, refresh rotation, logout, `me`.
+    - `auth.handler` with Swagger godoc, public/protected route registration.
+    - `auth.module` fx providers.
+  - Verification:
+    - `go test ./internal/application/auth/service/... ./internal/application/auth/handler/...`
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test ./internal/application/auth/service/... ./internal/application/auth/handler/...`
+    - Result: `ok` (service 67.3% statement coverage, handler 59.3%)
+    - PR/commit: working tree
+    - Deviations: gRPC auth transport intentionally not implemented (design scope).
+
+- [x] `T-004` Move the user domain to phone identity and remove public account routes
+  - Jira: `Unassigned`
+  - Depends on: `T-001`
+  - Requirements: `REQ-AUTH-001`, `REQ-AUTH-002`, `REQ-AUTH-007`
+  - Acceptance criteria: `AC-AUTH-003`, `AC-AUTH-026`
+  - Contract operations: `API-AUTH-008`
+  - Scope:
+    - Remove `POST /users` and `PUT /users/{id}/password` from HTTP; keep the service method for internal use.
+    - `UpdateUserRequest.Email` becomes nullable; responses expose `phone`, `role`, `status`.
+    - `/users` routes mounted on the protected group; list filters gain `phone` and `status`.
+    - gRPC `CreateUser` implementation removed (falls through to `Unimplemented`).
+  - Verification:
+    - `go test ./internal/application/user/...`
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test ./internal/application/user/...`
+    - Result: `ok` (user handler 63.2%, user service 54.3%, user repository 84.4%)
+    - PR/commit: working tree
+    - Deviations: `protoc` is unavailable, so `user.proto` was not regenerated; removing the handler method leaves the embedded `UnimplementedUserServiceServer` returning `Unimplemented`. Recorded in ADR 0001.
+
+- [x] `T-005` Wire composition, migration registry, config, and Swagger
+  - Jira: `Unassigned`
+  - Depends on: `T-003`, `T-004`
+  - Requirements: all
+  - Acceptance criteria: all
+  - Contract operations: all
+  - Scope:
+    - `auth.Module` in `providers.go`; `Server` mounts public auth routes and a protected group for auth/user/payment.
+    - `infrastructure.NewJWTManager` / `NewSMSSender` registered in `cmd/api/main.go`.
+    - Auth entities registered in `internal/server/migration`; `auth.*` documented in `config.sample.yaml`.
+    - Swagger `BearerAuth` security definition and regenerated docs.
+  - Verification:
+    - `make build && make swagger-gen`
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `make build`, `make swagger-gen`
+    - Result: build succeeded; Swagger generated with paths `/auth/register`, `/auth/register/verify`, `/auth/register/resend-otp`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/me` and `securityDefinitions.BearerAuth`
+    - PR/commit: working tree
+    - Deviations: Atlas migration not generated — `migrations/` has no baseline and no PostgreSQL server is reachable in this environment; dev boots use `database.sync`.
+
+- [x] `T-006` Prove acceptance with unit and integration tests
+  - Jira: `Unassigned`
+  - Depends on: `T-003`, `T-005`
+  - Requirements: all
+  - Acceptance criteria: `AC-AUTH-001`, `AC-AUTH-002`, `AC-AUTH-015`, `AC-AUTH-019`, `AC-AUTH-020`, `AC-AUTH-025`, `AC-AUTH-028`
+  - Contract operations: `API-AUTH-001`, `API-AUTH-002`, `API-AUTH-004`, `API-AUTH-005`, `API-AUTH-007`
+  - Scope:
+    - `test/integration/auth_test.go` covers register → verify → me → login, duplicate registration, wrong code, resend cooldown, rotation/replay, logout, lockout.
+    - `test/integration/user_test.go` reworked around seeded accounts and protected routes.
+  - Verification:
+    - `go test ./test/integration/...`
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test ./test/integration/...`
+    - Result: `ok vibe-ddd-golang/test/integration`
+    - PR/commit: working tree
+    - Deviations: none
+
+- [x] `T-007` Document the decision and the contract
+  - Jira: `Unassigned`
+  - Depends on: `T-006`
+  - Requirements: all
+  - Acceptance criteria: all (documentation evidence)
+  - Contract operations: all
+  - Scope:
+    - `GLOSSARY.md` at repository root.
+    - ADR 0001 accepted and indexed.
+    - This spec package (requirements, contract, design, tasks) and `docs/specs/README.md` index row.
+    - `CLAUDE.md` repo map and authentication section updated.
+  - Verification:
+    - `bash scripts/repo-map-check.sh`
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `bash scripts/repo-map-check.sh`
+    - Result: `REPO-MAP up to date.`
+    - PR/commit: working tree
+    - Deviations: `scripts/agentic-docs-check.sh` resolves the git root as the parent directory (`wifi-store/`) where `.claude/` and `docs/` do not exist, so it fails for repository-layout reasons unrelated to this feature.
+
+- [x] `T-008` Final verification
+  - Jira: `Unassigned`
+  - Depends on: `T-007`
+  - Scope: whole-feature gates.
+  - Verification and evidence:
+    - `make build` — passed.
+    - `go vet ./...` — no findings.
+    - `make test` — all packages `ok`; no failures.
+    - `make lint` — `0 issues.`
+    - `make swagger-gen` — regenerated successfully, no failures.
+    - `bash scripts/repo-map-check.sh` — up to date.
+
+## Final Verification
+
+- [x] Every acceptance criterion has passing evidence.
+- [x] No externally observable behavior lacks a requirement ID.
+- [x] No out-of-scope behavior was implemented (password reset, admin roles, real SMS provider, gRPC auth excluded).
+- [x] Required ADRs (0001) match the implementation.
+- [x] Generated Swagger matches the approved contract for the seven auth paths and security definition.
+- [x] Applicable tests, build, lint, and generated-file checks pass.
+- [ ] Migration and booted-API runtime probe — **not possible in this environment**: no `config.yaml`, no reachable PostgreSQL, and no baseline migration set. Required before first deployment: run `make migrate-diff NAME=add_auth` against a live database and `make verify-api`.
+- [x] Deviations are recorded in the design and in ADR 0001 rather than only here.
+
+## Approval
+
+- [x] Requirements and design are Approved and revision-pinned above.
+- [x] Applicable API contract is Approved and revision-pinned above.
+- [x] Every acceptance criterion has exactly one evidence owner.
+- [x] Every task has bounded scope, dependencies, Jira mapping, and verification.
+- [x] Task graph includes all required work and ends at Final Verification.
+- [x] No task introduces behavior or architectural rationale absent from predecessor artifacts.
+- **Approved by**: Product owner (feature design interview)
+- **Approved at**: 2026-12-23
