@@ -47,17 +47,7 @@ func (s *capturingSender) last() string {
 	return s.message
 }
 
-// setupAuthIntegration wires real repositories, the auth service, and the
-// access-token middleware over in-memory SQLite.
-func setupAuthIntegration(t *testing.T, tune ...func(*config.Config)) (*gin.Engine, *capturingSender) {
-	t.Helper()
-	db, err := testutil.SetupTestDatabase()
-	require.NoError(t, err)
-
-	log := testutil.NewSilentLogger()
-	users := userRepo.NewUserRepository(params.Params{MainDB: db}, log)
-	repo := authRepo.NewAuthRepository(params.Params{MainDB: db}, log)
-
+func integrationAuthConfig() *config.Config {
 	cfg := &config.Config{}
 	cfg.App.Environment = enum.DEVELOPMENT
 	cfg.Auth = config.AuthConfig{
@@ -74,6 +64,21 @@ func setupAuthIntegration(t *testing.T, tune ...func(*config.Config)) (*gin.Engi
 		SMSProvider:       "log",
 		ExposeDevOTP:      true,
 	}
+	return cfg
+}
+
+// setupAuthIntegration wires real repositories, the auth service, and the
+// access-token middleware over in-memory SQLite.
+func setupAuthIntegration(t *testing.T, tune ...func(*config.Config)) (*gin.Engine, *capturingSender) {
+	t.Helper()
+	db, err := testutil.SetupTestDatabase()
+	require.NoError(t, err)
+
+	log := testutil.NewSilentLogger()
+	users := userRepo.NewUserRepository(params.Params{MainDB: db}, log)
+	repo := authRepo.NewAuthRepository(params.Params{MainDB: db}, log)
+
+	cfg := integrationAuthConfig()
 	for _, apply := range tune {
 		apply(cfg)
 	}

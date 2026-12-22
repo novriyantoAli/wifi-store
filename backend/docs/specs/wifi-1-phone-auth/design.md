@@ -247,7 +247,10 @@ erDiagram
 
 ### Concurrency and Idempotency
 
-- Refresh rotation is transactional and conditional on `revoked_at IS NULL`; replay yields `401`.
+- Refresh rotation is transactional and conditional on `revoked_at IS NULL` **and** on the update
+  affecting exactly one row; a lost race stores no successor and yields `401`. Verified by racing
+  eight callers against the same unredeemed token at the repository level — removing the row-count
+  check makes every caller win.
 - OTP attempts increment with `UPDATE ... SET attempts = attempts + 1` before the comparison result
   is returned, so a parallel burst still consumes the budget.
 - Cooldown is computed from the newest outstanding challenge's `created_at`; a concurrent pair of
@@ -315,7 +318,7 @@ erDiagram
 | `AC-AUTH-016` | unit | `TestLogin_RejectsUnverifiedAccount` |
 | `AC-AUTH-017` | unit | `TestLogin_RejectsSuspendedAccount` |
 | `AC-AUTH-018` | unit | `TestVerifyRegistration_ActivatesAccountAndIssuesTokens` |
-| `AC-AUTH-019` | integration | `TestAuthIntegration_RefreshRotationAndLogout` |
+| `AC-AUTH-019` | repository + integration | `TestRotateRefreshToken_ConcurrentCallsStoreOneSuccessor` (guard), `TestRefresh_ConcurrentRotationYieldsOneSession`, `TestAuthIntegration_RefreshRotationAndLogout` |
 | `AC-AUTH-020` | unit + integration | `TestRefresh_RejectsRevokedToken`, `TestRefresh_RejectsUnknownToken` |
 | `AC-AUTH-021` | unit | `TestRefresh_RejectsInactiveAccount` |
 | `AC-AUTH-022` | unit | `TestLogout_RevokesSingleToken` |

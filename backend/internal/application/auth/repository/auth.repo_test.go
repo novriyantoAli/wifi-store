@@ -2,6 +2,9 @@ package repository_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -190,4 +193,71 @@ func TestRefreshToken_RotationIsSingleUse(t *testing.T) {
 
 	_, err = repo.GetRefreshTokenByHash(ctx, "hash-loser")
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+}
+
+// TestRotateRefreshToken_ConcurrentCallsStoreOneSuccessor forces every goroutine to
+// hold the same stale `current` (revoked_at still NULL), so all of them attempt the
+// conditional update and only the row-count guard decides the winner (review C2).
+func TestRotateRefreshToken_ConcurrentCallsStoreOneSuccessor(t *testing.T) {
+	ctx := context.Background()
+	db, err := testutil.SetupTestDatabase()
+	require.NoError(t, err)
+
+	gormDB := db.DB // the embedded *gorm.DB; Database.DB shadows the method name
+	sqlDB, err := gormDB.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1) // SQLite memory is per connection
+
+	repo := repository.NewAuthRepository(params.Params{MainDB: db}, testutil.NewSilentLogger())
+
+	current := &entity.RefreshToken{
+		UserID:    1,
+		TokenHash: "hash-current",
+		ExpiresAt: time.Now().UTC().Add(time.Hour),
+		CreatedAt: time.Now().UTC(),
+	}
+	require.NoError(t, repo.CreateRefreshToken(ctx, current))
+
+	const contenders = 8
+	var (
+		wg        sync.WaitGroup
+		mu        sync.Mutex
+		successes int
+		rejected  int
+	)
+	start := make(chan struct{})
+	for i := range contenders {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			next := &entity.RefreshToken{
+				UserID:    1,
+				TokenHash: fmt.Sprintf("hash-next-%d", i),
+				ExpiresAt: time.Now().UTC().Add(time.Hour),
+				CreatedAt: time.Now().UTC(),
+			}
+			<-start
+			err := repo.RotateRefreshToken(ctx, current, next)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err == nil:
+				successes++
+			case errors.Is(err, repository.ErrRefreshTokenRevoked):
+				rejected++
+			default:
+				t.Errorf("unexpected rotation error: %v", err)
+			}
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	assert.Equal(t, 1, successes, "one conditional update may affect a row")
+	assert.Equal(t, contenders-1, rejected)
+
+	var live int64
+	require.NoError(t, db.WithContext(ctx).Model(&entity.RefreshToken{}).
+		Where("revoked_at IS NULL").Count(&live).Error)
+	assert.Equal(t, int64(1), live)
 }

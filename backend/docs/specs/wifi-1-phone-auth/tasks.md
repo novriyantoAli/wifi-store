@@ -42,7 +42,7 @@
 | `AC-AUTH-016` | `API-AUTH-004` | `T-003` | `Unassigned` | `TestLogin_RejectsUnverifiedAccount` | Passing |
 | `AC-AUTH-017` | `API-AUTH-004` | `T-003` | `Unassigned` | `TestLogin_RejectsSuspendedAccount` | Passing |
 | `AC-AUTH-018` | `API-AUTH-002`, `API-AUTH-004` | `T-003` | `Unassigned` | `TestVerifyRegistration_ActivatesAccountAndIssuesTokens` | Passing |
-| `AC-AUTH-019` | `API-AUTH-005` | `T-006` | `Unassigned` | `TestAuthIntegration_RefreshRotationAndLogout`, `TestRefreshToken_RotationIsSingleUse`, `TestRefresh_RotationRaceIsUnauthorized` | Passing |
+| `AC-AUTH-019` | `API-AUTH-005` | `T-006` | `Unassigned` | `TestAuthIntegration_RefreshRotationAndLogout`, `TestRefreshToken_RotationIsSingleUse`, `TestRotateRefreshToken_ConcurrentCallsStoreOneSuccessor`, `TestRefresh_ConcurrentRotationYieldsOneSession` | Passing |
 | `AC-AUTH-020` | `API-AUTH-005` | `T-006` | `Unassigned` | `TestRefresh_RejectsRevokedToken`, `TestRefresh_RejectsUnknownToken`, `TestRefresh_RejectsExpiredToken`, `TestAuthIntegration_RefreshRotationAndLogout` | Passing |
 | `AC-AUTH-021` | `API-AUTH-005` | `T-003` | `Unassigned` | `TestRefresh_RejectsInactiveAccount` | Passing |
 | `AC-AUTH-022` | `API-AUTH-006` | `T-003` | `Unassigned` | `TestLogout_RevokesSingleToken` | Passing |
@@ -228,7 +228,11 @@ flowchart LR
   - Completion evidence:
     - Status: Complete
     - Command/test: `go test ./internal/application/auth/... ./internal/application/user/... ./internal/pkg/middleware/... ./test/integration/...`
-    - Result: all packages `ok` — 17 new regression tests across service, repository, and integration
+    - Result: all packages `ok` — 19 new regression tests across service, repository, and integration
+    - Mutation check: with the `RowsAffected` guard removed, `TestRotateRefreshToken_ConcurrentCallsStoreOneSuccessor`
+      fails with 8 winners and 8 successors instead of 1; `TestRefresh_ConcurrentRotationYieldsOneSession`
+      alone cannot detect it (the serialized read already sees the revoked row), which is why the
+      repository-level concurrency test owns this evidence.
     - PR/commit: follow-up commit on `main`
     - Deviations: the two findings that need infrastructure were not fixed here — the Atlas
       migration (no database available in this environment) and the soft-delete/unique-phone
