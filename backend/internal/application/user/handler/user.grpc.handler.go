@@ -78,23 +78,6 @@ func (s *UserGRPCServer) DeleteUser(ctx context.Context, req *userv1.DeleteUserR
 	return &userv1.DeleteUserResponse{Success: true}, nil
 }
 
-func (s *UserGRPCServer) UpdateUserPassword(
-	ctx context.Context, req *userv1.UpdateUserPasswordRequest,
-) (*userv1.UpdateUserPasswordResponse, error) {
-	in := &dto.UpdateUserPasswordRequest{
-		CurrentPassword: req.GetCurrentPassword(),
-		NewPassword:     req.GetNewPassword(),
-	}
-	if err := validateGRPC(in); err != nil {
-		return nil, err
-	}
-
-	if err := s.service.UpdateUserPassword(ctx, uint(req.GetId()), in); err != nil {
-		return nil, grpcstatus.FromError(err)
-	}
-	return &userv1.UpdateUserPasswordResponse{Success: true}, nil
-}
-
 func validateGRPC(in any) error {
 	if err := validation.Validate(in); err != nil {
 		return grpcstatus.FromError(response.NewBadRequestException(err.Error()))

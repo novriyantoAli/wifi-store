@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"vibe-ddd-golang/internal/common/enum"
 	types "vibe-ddd-golang/internal/common/type"
 	"vibe-ddd-golang/internal/pkg/jwt"
 	"vibe-ddd-golang/internal/pkg/middleware"
@@ -30,7 +31,7 @@ func setupAuthMiddleware(tokens *jwt.Manager) *gin.Engine {
 		}
 		response.Send(c, &types.Response{
 			HTTPStatus: http.StatusOK,
-			Code:       "OK",
+			Code:       enum.CodeOK,
 			Message:    "ok",
 			Data:       gin.H{"user_id": principal.UserID, "role": principal.Role},
 		})

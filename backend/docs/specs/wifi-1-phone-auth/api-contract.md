@@ -124,13 +124,20 @@ This file owns the exact transport representation. Behavior is owned by
 | Body validation fails | `400` | `INVALID_PAYLOAD` | No | Validation failure message |
 | Phone is not a supported mobile number | `400` | `INVALID_PAYLOAD` | No | `invalid phone number` |
 | Phone belongs to an `active` account | `409` | `CONFLICT` | No | `phone number is already registered` |
+| Account is `suspended` | `403` | `FORBIDDEN` | No | `account is suspended` |
 | Email already used by another account | `409` | `CONFLICT` | No | `email is already registered` |
 | A code was issued less than the cooldown ago | `429` | `RATE_LIMITED` | Yes | `please wait before requesting another code`, `data.retry_after_seconds` |
 | SMS provider failed | `502` | `PROVIDER_UNAVAILABLE` | Yes | `failed to send verification code` |
 
+Evaluation order for the two `409` rows: the phone status is checked first (the account
+lookup), then the email rule, so an active phone always reports `phone number is already
+registered` even when the submitted email is also taken.
+
 ### Side Effects and Guarantees
 
 - **State transition**: `none → pending`, or `pending → pending` (profile and password replaced).
+  Every failure above — including the `429` cooldown — is evaluated before any write, so a
+  rejected register leaves the account untouched.
 - **Transaction boundary**: account write and challenge write are separate; a delivery failure
   leaves the pending account and consumed predecessor in place.
 - **Idempotency**: Not idempotent — each accepted call mints a code; the cooldown bounds repeats.
@@ -329,8 +336,9 @@ This file owns the exact transport representation. Behavior is owned by
   successor; the successor is inserted.
 - **Transaction boundary**: revocation and successor insertion are atomic.
 - **Idempotency**: Not idempotent by design — replay is rejected as a revoked token.
-- **Concurrency**: The rotation update is conditional on `revoked_at IS NULL`; two concurrent
-  refreshes cannot both succeed meaningfully.
+- **Concurrency**: The rotation update is conditional on `revoked_at IS NULL` and must affect
+  exactly one row. When a concurrent request already rotated the token, the losing request stores
+  no successor and receives the `401` session failure instead of a second live token pair.
 - **Data exposure**: Only the account projection and the new pair are returned.
 
 ### Compatibility

@@ -63,9 +63,6 @@ func TestUserGRPCServer_RPCs(t *testing.T) {
 		UpdatedAt: now,
 	}, nil).Once()
 	svc.On("DeleteUser", mock.Anything, uint(7)).Return(nil).Once()
-	svc.On("UpdateUserPassword", mock.Anything, uint(7), mock.MatchedBy(func(req *dto.UpdateUserPasswordRequest) bool {
-		return req.CurrentPassword == "password123" && req.NewPassword == "newpassword123"
-	})).Return(nil).Once()
 
 	server := handler.NewUserGRPCServer(svc)
 
@@ -95,14 +92,6 @@ func TestUserGRPCServer_RPCs(t *testing.T) {
 	deleted, err := server.DeleteUser(ctx, &userv1.DeleteUserRequest{Id: 7})
 	require.NoError(t, err)
 	assert.True(t, deleted.GetSuccess())
-
-	password, err := server.UpdateUserPassword(ctx, &userv1.UpdateUserPasswordRequest{
-		Id:              7,
-		CurrentPassword: "password123",
-		NewPassword:     "newpassword123",
-	})
-	require.NoError(t, err)
-	assert.True(t, password.GetSuccess())
 
 	svc.AssertExpectations(t)
 }

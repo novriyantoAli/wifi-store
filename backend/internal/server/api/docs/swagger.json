@@ -390,6 +390,11 @@
         },
         "/payments": {
             "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -443,10 +448,21 @@
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
                     }
                 }
             },
             "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "consumes": [
                     "application/json"
                 ],
@@ -480,12 +496,23 @@
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
                     }
                 }
             }
         },
         "/payments/{id}": {
             "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -509,6 +536,12 @@
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
                     },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
                     "404": {
                         "description": "Payment not found",
                         "schema": {
@@ -518,6 +551,11 @@
                 }
             },
             "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "consumes": [
                     "application/json"
                 ],
@@ -553,6 +591,12 @@
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
                     },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
                     "404": {
                         "description": "Payment not found",
                         "schema": {
@@ -562,6 +606,11 @@
                 }
             },
             "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -581,6 +630,12 @@
                 "responses": {
                     "200": {
                         "description": "Payment deleted",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
@@ -841,6 +896,11 @@
         },
         "/users/{id}/payments": {
             "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -860,6 +920,12 @@
                 "responses": {
                     "200": {
                         "description": "List of payments for the user",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }

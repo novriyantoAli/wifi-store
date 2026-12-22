@@ -42,7 +42,9 @@ Create `internal/application/<domain>/` with:
 5. **Handler** — pattern per route:
    `reqbind.Bind`/`BindQuery` → `response.Validate` → service call →
    `response.Send(c, &types.Response{...})` on success / `response.Render(c, err)` on error.
-   Add Swagger godoc comments. Implement `RegisterRoutes(api *gin.RouterGroup)`.
+   Add Swagger godoc comments. Implement `RegisterRoutes(api *gin.RouterGroup)` — or, when the
+   domain mixes public and authenticated operations (see `auth`), `RegisterRoutes(public, protected
+   *gin.RouterGroup)`. Other domains receive the already-guarded group from `Server.SetupRoutes`.
 6. **Module** — `module.go` mirrors `internal/application/user/module.go`.
 7. **Register** (see checklist below).
 8. **Tests** — mirror `*_test.go` files in the user domain (handler, service, repo).
@@ -51,7 +53,8 @@ Create `internal/application/<domain>/` with:
 
 - [ ] Add `<domain>.Module` to `fx.Options` in `internal/server/api/providers.go`.
 - [ ] Add the handler to the `Server` struct, `NewServer` params, and
-      `s.<domain>Handler.RegisterRoutes(apiV1)` in `internal/server/api/module.go`.
+      `s.<domain>Handler.RegisterRoutes(apiV1)` — or `RegisterRoutes(apiV1, protected)` for a domain
+      with public and authenticated routes — in `internal/server/api/module.go`.
 - [ ] Add the entity to `entities()` in `internal/server/migration/migration.server.go`
       and its `TableName()` to `ListTableEntity()`.
 - [ ] gRPC (only if needed): proto under `internal/server/grpc/proto/<domain>/`, handler in

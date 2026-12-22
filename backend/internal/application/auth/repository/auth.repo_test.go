@@ -162,3 +162,32 @@ func TestRefreshToken_RevokeAllForUser(t *testing.T) {
 		assert.NotNil(t, loaded.RevokedAt, hash)
 	}
 }
+
+// A presented token can be rotated exactly once, even when two requests race
+// (review C2 / requirements: concurrent rotation must not mint a second session).
+func TestRefreshToken_RotationIsSingleUse(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	current := &entity.RefreshToken{
+		UserID:    1,
+		TokenHash: "hash-current",
+		ExpiresAt: time.Now().UTC().Add(time.Hour),
+		CreatedAt: time.Now().UTC(),
+	}
+	require.NoError(t, repo.CreateRefreshToken(ctx, current))
+
+	first := &entity.RefreshToken{
+		UserID: 1, TokenHash: "hash-first", ExpiresAt: time.Now().UTC().Add(time.Hour),
+	}
+	require.NoError(t, repo.RotateRefreshToken(ctx, current, first))
+
+	loser := &entity.RefreshToken{
+		UserID: 1, TokenHash: "hash-loser", ExpiresAt: time.Now().UTC().Add(time.Hour),
+	}
+	err := repo.RotateRefreshToken(ctx, current, loser)
+	assert.ErrorIs(t, err, repository.ErrRefreshTokenRevoked)
+
+	_, err = repo.GetRefreshTokenByHash(ctx, "hash-loser")
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+}

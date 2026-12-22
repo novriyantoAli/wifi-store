@@ -68,14 +68,33 @@ func NewAuthService(
 }
 
 func (s *authService) Register(ctx context.Context, req *dto.RegisterRequest) (*dto.RegisterResponse, error) {
-	canonical, err := phone.Normalize(req.Phone)
-	if err != nil {
-		return nil, response.NewBadRequestException("invalid phone number").WithCause(err)
+	canonical, user, appErr := s.findAccount(ctx, req.Phone)
+	if appErr != nil {
+		return nil, appErr
 	}
 
+	var exceptUserID uint
+	if user != nil {
+		switch user.Status {
+		case userEntity.UserStatusActive:
+			return nil, response.NewConflictException("phone number is already registered")
+		case userEntity.UserStatusSuspended:
+			return nil, response.NewForbiddenException("account is suspended")
+		default:
+			exceptUserID = user.ID
+		}
+	}
+
+	// Throttle before any write: a rate-limited re-submit must not mutate the
+	// pending profile (API-AUTH-001 failures are side-effect free).
+	if appErr := s.assertChallengeCooldown(ctx, canonical, entity.OTPPurposeRegister); appErr != nil {
+		return nil, appErr
+	}
+
+	// Checked after the account lookup so a pending account may keep its own email.
 	email := normalizeEmail(req.Email)
 	if email != nil {
-		if err := s.assertEmailAvailable(ctx, *email, 0); err != nil {
+		if err := s.assertEmailAvailable(ctx, *email, exceptUserID); err != nil {
 			return nil, err
 		}
 	}
@@ -86,15 +105,7 @@ func (s *authService) Register(ctx context.Context, req *dto.RegisterRequest) (*
 	}
 
 	now := time.Now().UTC()
-	user, err := s.users.GetByPhone(ctx, canonical)
-	switch {
-	case err == nil:
-		if user.Status == userEntity.UserStatusActive {
-			return nil, response.NewConflictException("phone number is already registered")
-		}
-		if user.Status == userEntity.UserStatusSuspended {
-			return nil, response.NewForbiddenException("account is suspended")
-		}
+	if user != nil {
 		user.Name = req.Name
 		user.Email = email
 		user.Password = string(hashedPassword)
@@ -102,7 +113,7 @@ func (s *authService) Register(ctx context.Context, req *dto.RegisterRequest) (*
 		if err := s.users.Update(ctx, user); err != nil {
 			return nil, response.NewInternalServerException("failed to update pending account").WithCause(err)
 		}
-	case errors.Is(err, gorm.ErrRecordNotFound):
+	} else {
 		user = &userEntity.User{
 			Name:      req.Name,
 			Phone:     canonical,
@@ -119,8 +130,6 @@ func (s *authService) Register(ctx context.Context, req *dto.RegisterRequest) (*
 			}
 			return nil, response.NewInternalServerException("failed to create account").WithCause(err)
 		}
-	default:
-		return nil, response.NewInternalServerException("failed to look up account").WithCause(err)
 	}
 
 	return s.issueChallenge(ctx, canonical, entity.OTPPurposeRegister)
@@ -129,22 +138,18 @@ func (s *authService) Register(ctx context.Context, req *dto.RegisterRequest) (*
 func (s *authService) ResendRegistrationOTP(
 	ctx context.Context, req *dto.ResendOTPRequest,
 ) (*dto.RegisterResponse, error) {
-	canonical, err := phone.Normalize(req.Phone)
-	if err != nil {
-		return nil, response.NewBadRequestException("invalid phone number").WithCause(err)
+	canonical, user, appErr := s.findAccount(ctx, req.Phone)
+	if appErr != nil {
+		return nil, appErr
+	}
+	if user == nil {
+		return nil, response.NewNotFoundException("registration not found")
 	}
 
-	user, err := s.users.GetByPhone(ctx, canonical)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, response.NewNotFoundException("registration not found")
-		}
-		return nil, response.NewInternalServerException("failed to look up account").WithCause(err)
-	}
-	if user.Status == userEntity.UserStatusActive {
+	switch user.Status {
+	case userEntity.UserStatusActive:
 		return nil, response.NewConflictException("phone number is already registered")
-	}
-	if user.Status == userEntity.UserStatusSuspended {
+	case userEntity.UserStatusSuspended:
 		return nil, response.NewForbiddenException("account is suspended")
 	}
 
@@ -154,17 +159,12 @@ func (s *authService) ResendRegistrationOTP(
 func (s *authService) VerifyRegistration(
 	ctx context.Context, req *dto.VerifyRegistrationRequest,
 ) (*dto.AuthResponse, error) {
-	canonical, err := phone.Normalize(req.Phone)
-	if err != nil {
-		return nil, response.NewBadRequestException("invalid phone number").WithCause(err)
+	canonical, user, appErr := s.findAccount(ctx, req.Phone)
+	if appErr != nil {
+		return nil, appErr
 	}
-
-	user, err := s.users.GetByPhone(ctx, canonical)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, invalidVerificationCode()
-		}
-		return nil, response.NewInternalServerException("failed to look up account").WithCause(err)
+	if user == nil {
+		return nil, invalidVerificationCode()
 	}
 	switch user.Status {
 	case userEntity.UserStatusActive:
@@ -188,10 +188,14 @@ func (s *authService) VerifyRegistration(
 	if challenge.Attempts >= s.cfg.Auth.OTPMaxAttempts {
 		return nil, response.NewRateLimitedException("too many verification attempts, request a new code")
 	}
+
+	// Count the attempt before comparing, so a parallel burst cannot spend more
+	// guesses than the budget allows (API-AUTH-002).
+	if err := s.repo.IncrementOTPAttempts(ctx, challenge.ID); err != nil {
+		s.logger.Warn("failed to record otp attempt", zap.Uint("challengeId", challenge.ID), zap.Error(err))
+	}
+
 	if hashSecret(strings.TrimSpace(req.OTP)) != challenge.CodeHash {
-		if err := s.repo.IncrementOTPAttempts(ctx, challenge.ID); err != nil {
-			s.logger.Warn("failed to record otp attempt", zap.Uint("challengeId", challenge.ID), zap.Error(err))
-		}
 		if challenge.Attempts+1 >= s.cfg.Auth.OTPMaxAttempts {
 			return nil, response.NewRateLimitedException("too many verification attempts, request a new code")
 		}
@@ -286,6 +290,9 @@ func (s *authService) Refresh(ctx context.Context, req *dto.RefreshRequest) (*dt
 		return nil, err
 	}
 	if err := s.repo.RotateRefreshToken(ctx, current, next); err != nil {
+		if errors.Is(err, repository.ErrRefreshTokenRevoked) {
+			return nil, invalidSession()
+		}
 		return nil, response.NewInternalServerException("failed to rotate session").WithCause(err)
 	}
 
@@ -317,6 +324,50 @@ func (s *authService) Me(ctx context.Context, userID uint) (*dto.UserResponse, e
 	return toUserResponse(user), nil
 }
 
+// findAccount normalizes the phone and loads the account, reporting `user == nil`
+// when no account exists. It centralizes the phone→account lookup every auth
+// operation needs.
+func (s *authService) findAccount(
+	ctx context.Context, rawPhone string,
+) (string, *userEntity.User, *response.AppError) {
+	canonical, err := phone.Normalize(rawPhone)
+	if err != nil {
+		return "", nil, response.NewBadRequestException("invalid phone number").WithCause(err)
+	}
+
+	user, err := s.users.GetByPhone(ctx, canonical)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return canonical, nil, nil
+		}
+		return "", nil, response.NewInternalServerException("failed to look up account").WithCause(err)
+	}
+	return canonical, user, nil
+}
+
+// assertChallengeCooldown rejects a new challenge while the newest outstanding one
+// is still inside its resend cooldown.
+func (s *authService) assertChallengeCooldown(
+	ctx context.Context, canonical string, purpose entity.OTPPurpose,
+) *response.AppError {
+	previous, err := s.repo.LatestOTPChallenge(ctx, canonical, purpose)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return response.NewInternalServerException("failed to load verification code").WithCause(err)
+	}
+
+	canRetryAt := previous.CreatedAt.Add(s.cfg.Auth.OTPResendCooldown)
+	if !canRetryAt.After(time.Now().UTC()) {
+		return nil
+	}
+
+	retryAfter := int64(time.Until(canRetryAt).Seconds()) + 1
+	return response.NewRateLimitedException("please wait before requesting another code").
+		WithMeta("retry_after_seconds", retryAfter)
+}
+
 // issueChallenge invalidates prior codes for the phone, mints a fresh one, stores
 // its hash, and delivers it over the configured channel.
 func (s *authService) issueChallenge(
@@ -324,14 +375,8 @@ func (s *authService) issueChallenge(
 ) (*dto.RegisterResponse, error) {
 	now := time.Now().UTC()
 
-	if previous, err := s.repo.LatestOTPChallenge(ctx, canonical, purpose); err == nil {
-		if canRetryAt := previous.CreatedAt.Add(s.cfg.Auth.OTPResendCooldown); canRetryAt.After(now) {
-			retryAfter := int64(canRetryAt.Sub(now).Seconds()) + 1
-			return nil, response.NewRateLimitedException("please wait before requesting another code").
-				WithMeta("retry_after_seconds", retryAfter)
-		}
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, response.NewInternalServerException("failed to load verification code").WithCause(err)
+	if appErr := s.assertChallengeCooldown(ctx, canonical, purpose); appErr != nil {
+		return nil, appErr
 	}
 
 	code, err := randomDigits(s.cfg.Auth.OTPLength)

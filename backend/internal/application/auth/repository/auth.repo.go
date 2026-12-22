@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"vibe-ddd-golang/internal/application/auth/entity"
@@ -92,20 +93,30 @@ func (r *authRepository) GetRefreshTokenByHash(ctx context.Context, tokenHash st
 	return &token, nil
 }
 
+// ErrRefreshTokenRevoked reports a rotation that lost the race: the presented
+// token was already revoked by a concurrent request.
+var ErrRefreshTokenRevoked = errors.New("refresh token already revoked")
+
 // RotateRefreshToken revokes the presented token and stores its successor in one
-// transaction, so a token can never be redeemed twice.
+// transaction, so a token can never be redeemed twice. The conditional update must
+// affect exactly one row; a zero-row result means a concurrent request already
+// rotated the token, so the successor is not stored.
 func (r *authRepository) RotateRefreshToken(
 	ctx context.Context, current *entity.RefreshToken, next *entity.RefreshToken,
 ) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		now := time.Now().UTC()
-		if err := tx.Model(&entity.RefreshToken{}).
+		result := tx.Model(&entity.RefreshToken{}).
 			Where("id = ? AND revoked_at IS NULL", current.ID).
 			Updates(map[string]any{
 				"revoked_at":       now,
 				"replaced_by_hash": next.TokenHash,
-			}).Error; err != nil {
-			return err
+			})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return ErrRefreshTokenRevoked
 		}
 		return tx.Create(next).Error
 	})

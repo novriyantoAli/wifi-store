@@ -27,32 +27,32 @@
 | `AC-AUTH-001` | `API-AUTH-001` | `T-006` | `Unassigned` | `TestAuthIntegration_RegisterVerifyLoginMe` | Passing |
 | `AC-AUTH-002` | `API-AUTH-002` | `T-006` | `Unassigned` | `TestAuthIntegration_RegisterVerifyLoginMe` | Passing |
 | `AC-AUTH-003` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_RejectsActivePhone`, `TestAuthIntegration_DuplicateRegistrationConflicts` | Passing |
-| `AC-AUTH-004` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_ReusesPendingAccount` | Passing |
+| `AC-AUTH-004` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_ReusesPendingAccount`, `TestRegister_PendingAccountKeepsOwnEmail` | Passing |
 | `AC-AUTH-005` | `API-AUTH-001`, `API-AUTH-004` | `T-001` | `Unassigned` | `TestNormalize` | Passing |
 | `AC-AUTH-006` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_InvalidPhone`, `TestNormalize_Invalid` | Passing |
 | `AC-AUTH-007` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_DuplicateDifferentFormatConflicts` | Passing |
 | `AC-AUTH-008` | `API-AUTH-002` | `T-003` | `Unassigned` | `TestVerifyRegistration_ExpiredCode` | Passing |
 | `AC-AUTH-009` | `API-AUTH-002` | `T-003` | `Unassigned` | `TestVerifyRegistration_AttemptsExhausted`, `TestVerifyRegistration_WrongCode` | Passing |
-| `AC-AUTH-010` | `API-AUTH-001`, `API-AUTH-003` | `T-003` | `Unassigned` | `TestRegister_EnforcesResendCooldown`, `TestAuthIntegration_ResendWithinCooldownIsRateLimited` | Passing |
+| `AC-AUTH-010` | `API-AUTH-001`, `API-AUTH-003` | `T-003` | `Unassigned` | `TestRegister_EnforcesResendCooldown`, `TestRegister_CooldownRejectsBeforeMutating`, `TestAuthIntegration_ResendWithinCooldownIsRateLimited` | Passing |
 | `AC-AUTH-011` | `API-AUTH-003` | `T-002` | `Unassigned` | `TestOTPChallenge_InvalidateSupersedesOutstanding`, `TestOTPChallenge_LatestWins` | Passing |
-| `AC-AUTH-012` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_CreatesPendingAccountAndSendsCode` | Passing |
-| `AC-AUTH-013` | `API-AUTH-004` | `T-003` | `Unassigned` | `TestLogin_SuccessIssuesTokens` | Passing |
-| `AC-AUTH-014` | `API-AUTH-004` | `T-003` | `Unassigned` | `TestLogin_UnknownPhone`, `TestLogin_WrongPasswordCountsAttempt` | Passing |
+| `AC-AUTH-012` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_CreatesPendingAccountAndSendsCode`, `TestRefresh_PersistsOnlyTokenHash` | Passing |
+| `AC-AUTH-013` | `API-AUTH-004` | `T-003` | `Unassigned` | `TestLogin_SuccessIssuesTokens`, `TestLogin_ClearsLockoutOnSuccess` | Passing |
+| `AC-AUTH-014` | `API-AUTH-004` | `T-003` | `Unassigned` | `TestLogin_UnknownPhone`, `TestLogin_WrongPasswordCountsAttempt`, `TestLogin_FailureMessagesAreIdentical` | Passing |
 | `AC-AUTH-015` | `API-AUTH-004` | `T-006` | `Unassigned` | `TestLogin_LocksAccountAtThreshold`, `TestAuthIntegration_LoginLockout` | Passing |
 | `AC-AUTH-016` | `API-AUTH-004` | `T-003` | `Unassigned` | `TestLogin_RejectsUnverifiedAccount` | Passing |
 | `AC-AUTH-017` | `API-AUTH-004` | `T-003` | `Unassigned` | `TestLogin_RejectsSuspendedAccount` | Passing |
 | `AC-AUTH-018` | `API-AUTH-002`, `API-AUTH-004` | `T-003` | `Unassigned` | `TestVerifyRegistration_ActivatesAccountAndIssuesTokens` | Passing |
-| `AC-AUTH-019` | `API-AUTH-005` | `T-006` | `Unassigned` | `TestAuthIntegration_RefreshRotationAndLogout` | Passing |
-| `AC-AUTH-020` | `API-AUTH-005` | `T-006` | `Unassigned` | `TestRefresh_RejectsRevokedToken`, `TestRefresh_RejectsUnknownToken`, `TestAuthIntegration_RefreshRotationAndLogout` | Passing |
+| `AC-AUTH-019` | `API-AUTH-005` | `T-006` | `Unassigned` | `TestAuthIntegration_RefreshRotationAndLogout`, `TestRefreshToken_RotationIsSingleUse`, `TestRefresh_RotationRaceIsUnauthorized` | Passing |
+| `AC-AUTH-020` | `API-AUTH-005` | `T-006` | `Unassigned` | `TestRefresh_RejectsRevokedToken`, `TestRefresh_RejectsUnknownToken`, `TestRefresh_RejectsExpiredToken`, `TestAuthIntegration_RefreshRotationAndLogout` | Passing |
 | `AC-AUTH-021` | `API-AUTH-005` | `T-003` | `Unassigned` | `TestRefresh_RejectsInactiveAccount` | Passing |
 | `AC-AUTH-022` | `API-AUTH-006` | `T-003` | `Unassigned` | `TestLogout_RevokesSingleToken` | Passing |
 | `AC-AUTH-023` | `API-AUTH-006` | `T-003` | `Unassigned` | `TestLogout_RevokesEverySessionWithoutToken` | Passing |
 | `AC-AUTH-024` | `API-AUTH-006` | `T-003` | `Unassigned` | `TestLogout_RequiresPrincipal` | Passing |
 | `AC-AUTH-025` | `API-AUTH-007` | `T-006` | `Unassigned` | `TestMe_OK`, `TestAuthIntegration_RegisterVerifyLoginMe` | Passing |
-| `AC-AUTH-026` | `API-AUTH-008` | `T-001` | `Unassigned` | `TestAuth_RejectsMissingHeader`, `TestAuth_RejectsInvalidToken`, `TestAuthIntegration_RegisterVerifyLoginMe` | Passing |
+| `AC-AUTH-026` | `API-AUTH-008` | `T-006` | `Unassigned` | `TestProtectedRoutesRejectAnonymous`, `TestProtectedRoutesAllowAuthenticatedCaller`, `TestAuth_RejectsMissingHeader` | Passing |
 | `AC-AUTH-027` | `API-AUTH-007` | `T-003` | `Unassigned` | `TestMe_AccountGone` | Passing |
 | `AC-AUTH-028` | `API-AUTH-001` | `T-006` | `Unassigned` | `TestAuthIntegration_RegisterVerifyLoginMe` (dev OTP path), `TestRegister_CreatesPendingAccountAndSendsCode` | Passing |
-| `AC-AUTH-029` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_ProviderFailureIsReported` | Passing |
+| `AC-AUTH-029` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_ProviderFailureIsReported`, `TestRegister_ProviderFailureKeepsPendingAccount` | Passing |
 | `AC-AUTH-030` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_HidesDevOTPInProduction` | Passing |
 
 ## Task Graph
@@ -206,6 +206,33 @@ flowchart LR
     - Result: `REPO-MAP up to date.`
     - PR/commit: working tree
     - Deviations: `scripts/agentic-docs-check.sh` resolves the git root as the parent directory (`wifi-store/`) where `.claude/` and `docs/` do not exist, so it fails for repository-layout reasons unrelated to this feature.
+
+- [x] `T-009` Close the two-axis code-review findings
+  - Jira: `Unassigned`
+  - Depends on: `T-008`
+  - Requirements: `REQ-AUTH-001`–`REQ-AUTH-008`
+  - Acceptance criteria: `AC-AUTH-004`, `AC-AUTH-010`, `AC-AUTH-012`–`AC-AUTH-014`, `AC-AUTH-019`, `AC-AUTH-020`, `AC-AUTH-026`, `AC-AUTH-029`
+  - Contract operations: `API-AUTH-001`, `API-AUTH-002`, `API-AUTH-005`, `API-AUTH-008`
+  - Scope:
+    - Register evaluates phone status → cooldown → email (with the pending account excluded) before
+      any write, so a `pending` re-register no longer self-conflicts and a `429` no longer mutates.
+    - Refresh rotation checks `RowsAffected == 1`; the losing concurrent request receives `401`.
+    - Verification records the OTP attempt before comparing, matching `API-AUTH-002`.
+    - gRPC `UpdateUserPassword` removed so credentials have one transport owner (ADR 0001).
+    - Payment routes carry `@Security BearerAuth` + `401` documentation; health/readiness use typed
+      DTOs instead of `gin.H`; middleware test uses `enum.CodeOK`.
+    - New regression tests for every behaviour above, plus protected-route coverage through the
+      `middleware.Auth` group.
+  - Verification:
+    - `go test ./internal/application/auth/... ./internal/application/user/... ./internal/pkg/middleware/... ./test/integration/...`
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test ./internal/application/auth/... ./internal/application/user/... ./internal/pkg/middleware/... ./test/integration/...`
+    - Result: all packages `ok` — 13 new regression tests across service, repository, and integration
+    - PR/commit: follow-up commit on `main`
+    - Deviations: the two findings that need infrastructure were not fixed here — the Atlas
+      migration (no database available in this environment) and the soft-delete/unique-phone
+      conflict (requires a product decision on whether deleting frees the number).
 
 - [x] `T-008` Final verification
   - Jira: `Unassigned`

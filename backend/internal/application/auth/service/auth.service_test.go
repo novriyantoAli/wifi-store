@@ -11,6 +11,7 @@ import (
 
 	"vibe-ddd-golang/internal/application/auth/dto"
 	authEntity "vibe-ddd-golang/internal/application/auth/entity"
+	authRepository "vibe-ddd-golang/internal/application/auth/repository"
 	"vibe-ddd-golang/internal/application/auth/service"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	"vibe-ddd-golang/internal/common/enum"
@@ -132,8 +133,9 @@ func TestRegister_CreatesPendingAccountAndSendsCode(t *testing.T) {
 		Run(func(args mock.Arguments) { created = args.Get(1).(*userEntity.User) }).
 		Return(nil).Once()
 
+	// Called twice: the pre-write cooldown gate and issueChallenge itself.
 	repo.On("LatestOTPChallenge", mock.Anything, canonicalPhone, authEntity.OTPPurposeRegister).
-		Return(nil, gorm.ErrRecordNotFound).Once()
+		Return(nil, gorm.ErrRecordNotFound)
 	repo.On("InvalidateOTPChallenges", mock.Anything, canonicalPhone, authEntity.OTPPurposeRegister).
 		Return(nil).Once()
 
@@ -267,6 +269,7 @@ func TestVerifyRegistration_ActivatesAccountAndIssuesTokens(t *testing.T) {
 	users.On("GetByPhone", mock.Anything, canonicalPhone).Return(user, nil).Once()
 	repo.On("LatestOTPChallenge", mock.Anything, canonicalPhone, authEntity.OTPPurposeRegister).
 		Return(validChallenge(), nil).Once()
+	repo.On("IncrementOTPAttempts", mock.Anything, uint(3)).Return(nil).Once()
 	repo.On("ConsumeOTPChallenge", mock.Anything, uint(3)).Return(nil).Once()
 
 	var updated *userEntity.User
@@ -613,4 +616,257 @@ func TestMe_AccountGone(t *testing.T) {
 
 	_, err := newAuthService(users, new(testutil.MockAuthRepository), &fakeSender{}).Me(context.Background(), 9)
 	assertCode(t, err, enum.CodeUnauthorized)
+}
+
+// --- review fixes -----------------------------------------------------------
+
+// A re-registering pending account must be able to keep the email it already owns
+// (review C1 / AC-AUTH-004).
+func TestRegister_PendingAccountKeepsOwnEmail(t *testing.T) {
+	users := new(testutil.MockUserRepository)
+	repo := new(testutil.MockAuthRepository)
+	sender := &fakeSender{}
+
+	email := "owner@example.com"
+	pending := pendingUser()
+	pending.Email = &email
+
+	users.On("GetByPhone", mock.Anything, canonicalPhone).Return(pending, nil).Once()
+	users.On("GetByEmail", mock.Anything, email).Return(pending, nil).Once()
+	repo.On("LatestOTPChallenge", mock.Anything, canonicalPhone, authEntity.OTPPurposeRegister).
+		Return(nil, gorm.ErrRecordNotFound)
+	repo.On("InvalidateOTPChallenges", mock.Anything, canonicalPhone, authEntity.OTPPurposeRegister).Return(nil)
+	repo.On("CreateOTPChallenge", mock.Anything, mock.Anything).Return(nil)
+
+	var updated *userEntity.User
+	users.On("Update", mock.Anything, mock.AnythingOfType("*entity.User")).
+		Run(func(args mock.Arguments) { updated = args.Get(1).(*userEntity.User) }).
+		Return(nil).Once()
+
+	res, err := newAuthService(users, repo, sender).Register(context.Background(), &dto.RegisterRequest{
+		Name: "Owner Renamed", Phone: canonicalPhone, Password: "password456", Email: "Owner@Example.com",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, updated)
+	require.NotNil(t, updated.Email)
+	assert.Equal(t, email, *updated.Email)
+	assert.Equal(t, "Owner Renamed", updated.Name)
+	assert.Len(t, res.DevOTP, 6)
+}
+
+// An email owned by a different account is still a conflict.
+func TestRegister_RejectsEmailOwnedByAnotherAccount(t *testing.T) {
+	users := new(testutil.MockUserRepository)
+	repo := new(testutil.MockAuthRepository)
+	email := "taken@example.com"
+
+	users.On("GetByPhone", mock.Anything, canonicalPhone).Return(pendingUser(), nil).Once()
+	repo.On("LatestOTPChallenge", mock.Anything, canonicalPhone, authEntity.OTPPurposeRegister).
+		Return(nil, gorm.ErrRecordNotFound)
+	users.On("GetByEmail", mock.Anything, email).Return(&userEntity.User{ID: 99}, nil).Once()
+
+	_, err := newAuthService(users, repo, &fakeSender{}).Register(context.Background(), &dto.RegisterRequest{
+		Name: "John", Phone: canonicalPhone, Password: "password123", Email: email,
+	})
+	assertCode(t, err, enum.CodeConflict)
+	users.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+	users.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+}
+
+// A throttled re-register must not replace name/email/password (review C3), and the
+// remaining wait must be exposed as data.retry_after_seconds (review A2).
+func TestRegister_CooldownRejectsBeforeMutating(t *testing.T) {
+	users := new(testutil.MockUserRepository)
+	repo := new(testutil.MockAuthRepository)
+
+	users.On("GetByPhone", mock.Anything, canonicalPhone).Return(pendingUser(), nil).Once()
+	repo.On("LatestOTPChallenge", mock.Anything, canonicalPhone, authEntity.OTPPurposeRegister).
+		Return(&authEntity.OTPChallenge{ID: 1, CreatedAt: time.Now().UTC()}, nil).Once()
+
+	_, err := newAuthService(users, repo, &fakeSender{}).Register(context.Background(), &dto.RegisterRequest{
+		Name: "Changed", Phone: canonicalPhone, Password: "anotherpass1",
+	})
+	assertCode(t, err, enum.CodeRateLimited)
+
+	appErr, ok := response.As(err)
+	require.True(t, ok)
+	meta, ok := appErr.Data.(map[string]any)
+	require.True(t, ok, "rate limit must carry retry_after_seconds")
+	assert.Contains(t, meta, "retry_after_seconds")
+
+	users.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+	users.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+}
+
+// A duplicate-key insert maps to 409, not 500 (requirements: data integrity).
+func TestRegister_DuplicateKeyIsConflict(t *testing.T) {
+	users := new(testutil.MockUserRepository)
+	repo := new(testutil.MockAuthRepository)
+
+	users.On("GetByPhone", mock.Anything, canonicalPhone).Return(nil, gorm.ErrRecordNotFound).Once()
+	repo.On("LatestOTPChallenge", mock.Anything, canonicalPhone, authEntity.OTPPurposeRegister).
+		Return(nil, gorm.ErrRecordNotFound)
+	users.On("Create", mock.Anything, mock.AnythingOfType("*entity.User")).
+		Return(gorm.ErrDuplicatedKey).Once()
+
+	_, err := newAuthService(users, repo, &fakeSender{}).Register(context.Background(), &dto.RegisterRequest{
+		Name: "John", Phone: canonicalPhone, Password: "password123",
+	})
+	assertCode(t, err, enum.CodeConflict)
+}
+
+// A delivery failure leaves the account pending (AC-AUTH-029 / SC-004).
+func TestRegister_ProviderFailureKeepsPendingAccount(t *testing.T) {
+	users := new(testutil.MockUserRepository)
+	repo := new(testutil.MockAuthRepository)
+	sender := &fakeSender{err: errors.New("sms down")}
+
+	users.On("GetByPhone", mock.Anything, canonicalPhone).Return(nil, gorm.ErrRecordNotFound).Once()
+	repo.On("LatestOTPChallenge", mock.Anything, canonicalPhone, authEntity.OTPPurposeRegister).
+		Return(nil, gorm.ErrRecordNotFound)
+	repo.On("InvalidateOTPChallenges", mock.Anything, canonicalPhone, authEntity.OTPPurposeRegister).Return(nil)
+	repo.On("CreateOTPChallenge", mock.Anything, mock.Anything).Return(nil)
+
+	var created *userEntity.User
+	users.On("Create", mock.Anything, mock.AnythingOfType("*entity.User")).
+		Run(func(args mock.Arguments) { created = args.Get(1).(*userEntity.User) }).
+		Return(nil).Once()
+
+	_, err := newAuthService(users, repo, sender).Register(context.Background(), &dto.RegisterRequest{
+		Name: "John", Phone: canonicalPhone, Password: "password123",
+	})
+	assertCode(t, err, enum.CodeProviderUnavailable)
+	require.NotNil(t, created)
+	assert.Equal(t, userEntity.UserStatusPending, created.Status)
+	users.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+}
+
+func TestVerifyRegistration_InvalidPhone(t *testing.T) {
+	users := new(testutil.MockUserRepository)
+	_, err := newAuthService(users, new(testutil.MockAuthRepository), &fakeSender{}).VerifyRegistration(
+		context.Background(), &dto.VerifyRegistrationRequest{Phone: "not-a-phone", OTP: "123456"},
+	)
+	assertCode(t, err, enum.CodeInvalidPayload)
+	users.AssertNotCalled(t, "GetByPhone", mock.Anything, mock.Anything)
+}
+
+// Losing the rotation race must surface as 401, and no successor may be minted (review C2).
+func TestRefresh_RotationRaceIsUnauthorized(t *testing.T) {
+	users := new(testutil.MockUserRepository)
+	repo := new(testutil.MockAuthRepository)
+
+	raw := "contended-token"
+	repo.On("GetRefreshTokenByHash", mock.Anything, hash(raw)).Return(&authEntity.RefreshToken{
+		ID: 10, UserID: 1, ExpiresAt: time.Now().UTC().Add(time.Hour),
+	}, nil).Once()
+	users.On("GetByID", mock.Anything, uint(1)).Return(activeUser(t, "password123"), nil).Once()
+	repo.On("RotateRefreshToken", mock.Anything, mock.Anything, mock.Anything).
+		Return(authRepository.ErrRefreshTokenRevoked).Once()
+
+	_, err := newAuthService(users, repo, &fakeSender{}).Refresh(
+		context.Background(), &dto.RefreshRequest{RefreshToken: raw},
+	)
+	assertCode(t, err, enum.CodeUnauthorized)
+}
+
+func TestRefresh_RejectsExpiredToken(t *testing.T) {
+	repo := new(testutil.MockAuthRepository)
+	raw := "expired-token"
+	repo.On("GetRefreshTokenByHash", mock.Anything, hash(raw)).Return(&authEntity.RefreshToken{
+		ID: 10, UserID: 1, ExpiresAt: time.Now().UTC().Add(-time.Minute),
+	}, nil)
+
+	_, err := newAuthService(new(testutil.MockUserRepository), repo, &fakeSender{}).Refresh(
+		context.Background(), &dto.RefreshRequest{RefreshToken: raw},
+	)
+	assertCode(t, err, enum.CodeUnauthorized)
+	repo.AssertNotCalled(t, "RotateRefreshToken", mock.Anything, mock.Anything, mock.Anything)
+}
+
+// Only the hash of the refresh token is ever persisted (AC-AUTH-012).
+func TestRefresh_PersistsOnlyTokenHash(t *testing.T) {
+	users := new(testutil.MockUserRepository)
+	repo := new(testutil.MockAuthRepository)
+
+	raw := "current-refresh-token"
+	repo.On("GetRefreshTokenByHash", mock.Anything, hash(raw)).Return(&authEntity.RefreshToken{
+		ID: 10, UserID: 1, TokenHash: hash(raw), ExpiresAt: time.Now().UTC().Add(time.Hour),
+	}, nil).Once()
+	users.On("GetByID", mock.Anything, uint(1)).Return(activeUser(t, "password123"), nil).Once()
+
+	var next *authEntity.RefreshToken
+	repo.On("RotateRefreshToken", mock.Anything, mock.Anything, mock.AnythingOfType("*entity.RefreshToken")).
+		Run(func(args mock.Arguments) { next = args.Get(2).(*authEntity.RefreshToken) }).
+		Return(nil).Once()
+
+	res, err := newAuthService(users, repo, &fakeSender{}).Refresh(
+		context.Background(), &dto.RefreshRequest{RefreshToken: raw},
+	)
+	require.NoError(t, err)
+	require.NotNil(t, next)
+	assert.Equal(t, hash(res.Token.RefreshToken), next.TokenHash)
+	assert.NotEqual(t, res.Token.RefreshToken, next.TokenHash)
+}
+
+// A successful login clears the failed-attempt counter and the lock (AC-AUTH-013).
+func TestLogin_ClearsLockoutOnSuccess(t *testing.T) {
+	users := new(testutil.MockUserRepository)
+	repo := new(testutil.MockAuthRepository)
+
+	user := activeUser(t, "password123")
+	user.FailedLoginAttempts = 3
+	past := time.Now().UTC().Add(-time.Minute)
+	user.LockedUntil = &past
+
+	users.On("GetByPhone", mock.Anything, canonicalPhone).Return(user, nil).Once()
+	repo.On("CreateRefreshToken", mock.Anything, mock.Anything).Return(nil).Once()
+
+	var updated *userEntity.User
+	users.On("Update", mock.Anything, mock.AnythingOfType("*entity.User")).
+		Run(func(args mock.Arguments) { updated = args.Get(1).(*userEntity.User) }).
+		Return(nil).Once()
+
+	_, err := newAuthService(users, repo, &fakeSender{}).Login(
+		context.Background(), &dto.LoginRequest{Phone: canonicalPhone, Password: "password123"},
+	)
+	require.NoError(t, err)
+	require.NotNil(t, updated)
+	assert.Equal(t, 0, updated.FailedLoginAttempts)
+	assert.Nil(t, updated.LockedUntil)
+}
+
+// Unknown phone and wrong password must be indistinguishable (AC-AUTH-014).
+func TestLogin_FailureMessagesAreIdentical(t *testing.T) {
+	unknown := new(testutil.MockUserRepository)
+	unknown.On("GetByPhone", mock.Anything, canonicalPhone).Return(nil, gorm.ErrRecordNotFound)
+
+	wrong := new(testutil.MockUserRepository)
+	wrong.On("GetByPhone", mock.Anything, canonicalPhone).Return(activeUser(t, "password123"), nil)
+	wrong.On("Update", mock.Anything, mock.Anything).Return(nil)
+
+	_, errUnknown := newAuthService(unknown, new(testutil.MockAuthRepository), &fakeSender{}).Login(
+		context.Background(), &dto.LoginRequest{Phone: canonicalPhone, Password: "password123"},
+	)
+	_, errWrong := newAuthService(wrong, new(testutil.MockAuthRepository), &fakeSender{}).Login(
+		context.Background(), &dto.LoginRequest{Phone: canonicalPhone, Password: "wrong-password"},
+	)
+
+	first, ok := response.As(errUnknown)
+	require.True(t, ok)
+	second, ok := response.As(errWrong)
+	require.True(t, ok)
+
+	assert.Equal(t, enum.CodeUnauthorized, first.Code)
+	assert.Equal(t, enum.CodeUnauthorized, second.Code)
+	assert.Equal(t, first.Message, second.Message)
+}
+
+// An unparseable phone on login must not become an enumeration oracle.
+func TestLogin_InvalidPhoneIsUnauthorized(t *testing.T) {
+	users := new(testutil.MockUserRepository)
+	_, err := newAuthService(users, new(testutil.MockAuthRepository), &fakeSender{}).Login(
+		context.Background(), &dto.LoginRequest{Phone: "not-a-phone", Password: "password123"},
+	)
+	assertCode(t, err, enum.CodeUnauthorized)
+	users.AssertNotCalled(t, "GetByPhone", mock.Anything, mock.Anything)
 }

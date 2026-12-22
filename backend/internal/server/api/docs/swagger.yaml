@@ -468,6 +468,12 @@ paths:
           description: List of payments
           schema:
             $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
       summary: Get all payments
       tags:
       - payments
@@ -492,6 +498,12 @@ paths:
           description: Invalid request body
           schema:
             $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
       summary: Create a new payment
       tags:
       - payments
@@ -510,10 +522,16 @@ paths:
           description: Payment deleted
           schema:
             $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
         "404":
           description: Payment not found
           schema:
             $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
       summary: Delete a payment
       tags:
       - payments
@@ -531,10 +549,16 @@ paths:
           description: Payment details
           schema:
             $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
         "404":
           description: Payment not found
           schema:
             $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
       summary: Get a payment by ID
       tags:
       - payments
@@ -560,10 +584,16 @@ paths:
           description: Updated payment
           schema:
             $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
         "404":
           description: Payment not found
           schema:
             $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
       summary: Update a payment
       tags:
       - payments
@@ -739,6 +769,12 @@ paths:
           description: List of payments for the user
           schema:
             $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
       summary: Get payments by user ID
       tags:
       - payments

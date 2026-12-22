@@ -148,6 +148,9 @@ stateDiagram-v2
   unique), `ExpiresAt`, `RevokedAt`, `ReplacedByHash`, `CreatedAt`.
 - **`jwt.Manager`** — value object that signs/verifies HS256 access tokens and exposes `AccessTTL`.
 - **`sms.Sender`** — delivery port; `sms.LogSender` is the shipped adapter.
+- **Credential ownership** — password changes live only in the auth domain. The `user` service
+  method is retained for internal reuse, but no HTTP or gRPC operation exposes it, so bcrypt
+  verification exists in one transport path (ADR 0001).
 - **`phone.Normalize`** — pure function mapping accepted Indonesian formats to E.164.
 
 ### Application Operations
@@ -229,7 +232,8 @@ erDiagram
 
 | Failure | Application error | Client-visible result |
 |---|---|---|
-| Invalid phone format | `NewBadRequestException("invalid phone number")` | `400 INVALID_PAYLOAD` |
+| Invalid phone format on registration / verification / resend | `NewBadRequestException("invalid phone number")` | `400 INVALID_PAYLOAD` |
+| Invalid phone format on login | `NewUnauthorizedException("invalid phone number or password")` — never `400`, so a malformed number cannot be used to probe which numbers exist | `401 UNAUTHORIZED` |
 | Active phone / taken email / duplicate insert | `NewConflictException(...)` | `409 CONFLICT` |
 | Suspended account | `NewForbiddenException("account is suspended")` | `403 FORBIDDEN` |
 | Unverified account at login | `NewForbiddenException("phone number is not verified")` | `403 FORBIDDEN` |
@@ -309,20 +313,20 @@ erDiagram
 | `AC-AUTH-014` | unit | `TestLogin_UnknownPhone`, `TestLogin_WrongPasswordCountsAttempt` |
 | `AC-AUTH-015` | unit + integration | `TestLogin_LocksAccountAtThreshold`, `TestAuthIntegration_LoginLockout` |
 | `AC-AUTH-016` | unit | `TestLogin_RejectsUnverifiedAccount` |
-| `AC-AUTH-017` | unit | `TestLogin_RejectsUnverifiedAccount` (suspended branch) |
+| `AC-AUTH-017` | unit | `TestLogin_RejectsSuspendedAccount` |
 | `AC-AUTH-018` | unit | `TestVerifyRegistration_ActivatesAccountAndIssuesTokens` |
 | `AC-AUTH-019` | integration | `TestAuthIntegration_RefreshRotationAndLogout` |
 | `AC-AUTH-020` | unit + integration | `TestRefresh_RejectsRevokedToken`, `TestRefresh_RejectsUnknownToken` |
-| `AC-AUTH-021` | unit | `TestRefresh_RejectsRevokedToken` (inactive branch) |
+| `AC-AUTH-021` | unit | `TestRefresh_RejectsInactiveAccount` |
 | `AC-AUTH-022` | unit | `TestLogout_RevokesSingleToken` |
 | `AC-AUTH-023` | unit | `TestLogout_RevokesEverySessionWithoutToken` |
 | `AC-AUTH-024` | handler | `TestLogout_RequiresPrincipal` |
 | `AC-AUTH-025` | handler + integration | `TestMe_OK`, `TestAuthIntegration_RegisterVerifyLoginMe` |
 | `AC-AUTH-026` | middleware + integration | `TestAuth_RejectsMissingHeader`, `TestAuth_RejectsInvalidToken` |
-| `AC-AUTH-027` | unit | `TestMe_ReturnsProfile` (not-found branch via service) |
+| `AC-AUTH-027` | unit | `TestMe_AccountGone` |
 | `AC-AUTH-028` | unit + integration | `TestRegister_CreatesPendingAccountAndSendsCode` |
 | `AC-AUTH-029` | unit | `TestRegister_ProviderFailureIsReported` |
-| `AC-AUTH-030` | unit | `devOTP` gated by `IsProduction`; covered by config guard test `TestNewConfigRejectsDevJWTSecretInProduction` |
+| `AC-AUTH-030` | unit | `TestRegister_HidesDevOTPInProduction` |
 
 ## Verification Strategy
 

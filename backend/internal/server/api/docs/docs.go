@@ -396,6 +396,11 @@ const docTemplate = `{
         },
         "/payments": {
             "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -449,10 +454,21 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
                     }
                 }
             },
             "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "consumes": [
                     "application/json"
                 ],
@@ -486,12 +502,23 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
                     }
                 }
             }
         },
         "/payments/{id}": {
             "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -515,6 +542,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
                     },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
                     "404": {
                         "description": "Payment not found",
                         "schema": {
@@ -524,6 +557,11 @@ const docTemplate = `{
                 }
             },
             "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "consumes": [
                     "application/json"
                 ],
@@ -559,6 +597,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
                     },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
                     "404": {
                         "description": "Payment not found",
                         "schema": {
@@ -568,6 +612,11 @@ const docTemplate = `{
                 }
             },
             "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -587,6 +636,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "Payment deleted",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
@@ -847,6 +902,11 @@ const docTemplate = `{
         },
         "/users/{id}/payments": {
             "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -866,6 +926,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "List of payments for the user",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }

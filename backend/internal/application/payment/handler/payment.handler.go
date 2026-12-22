@@ -41,8 +41,10 @@ func paramUint(c *gin.Context, key string) (uint, bool) {
 // @Tags payments
 // @Accept json
 // @Produce json
+// @Security BearerAuth
 // @Param payment body dto.CreatePaymentRequest true "Payment creation request"
 // @Success 201 {object} types.ResponseAPI "Created payment"
+// @Failure 401 {object} types.ResponseAPI "Authentication required"
 // @Failure 400 {object} types.ResponseAPI "Invalid request body"
 // @Router /payments [post]
 func (h *PaymentHandler) CreatePayment(c *gin.Context) {
@@ -68,8 +70,10 @@ func (h *PaymentHandler) CreatePayment(c *gin.Context) {
 // @Summary Get a payment by ID
 // @Tags payments
 // @Produce json
+// @Security BearerAuth
 // @Param id path int true "Payment ID"
 // @Success 200 {object} types.ResponseAPI "Payment details"
+// @Failure 401 {object} types.ResponseAPI "Authentication required"
 // @Failure 404 {object} types.ResponseAPI "Payment not found"
 // @Router /payments/{id} [get]
 func (h *PaymentHandler) GetPayment(c *gin.Context) {
@@ -91,12 +95,14 @@ func (h *PaymentHandler) GetPayment(c *gin.Context) {
 // @Summary Get all payments
 // @Tags payments
 // @Produce json
+// @Security BearerAuth
 // @Param status query string false "Filter by status" Enums(pending, completed, failed, canceled)
 // @Param currency query string false "Filter by currency (3-letter code)"
 // @Param user_id query int false "Filter by user ID"
 // @Param page query int false "Page number" default(1)
 // @Param page_size query int false "Number of items per page" default(10)
 // @Success 200 {object} types.ResponseAPI "List of payments"
+// @Failure 401 {object} types.ResponseAPI "Authentication required"
 // @Router /payments [get]
 func (h *PaymentHandler) GetPayments(c *gin.Context) {
 	var filter dto.PaymentFilter
@@ -119,9 +125,11 @@ func (h *PaymentHandler) GetPayments(c *gin.Context) {
 // @Tags payments
 // @Accept json
 // @Produce json
+// @Security BearerAuth
 // @Param id path int true "Payment ID"
 // @Param payment body dto.UpdatePaymentRequest true "Payment update request"
 // @Success 200 {object} types.ResponseAPI "Updated payment"
+// @Failure 401 {object} types.ResponseAPI "Authentication required"
 // @Failure 404 {object} types.ResponseAPI "Payment not found"
 // @Router /payments/{id} [put]
 func (h *PaymentHandler) UpdatePayment(c *gin.Context) {
@@ -152,8 +160,10 @@ func (h *PaymentHandler) UpdatePayment(c *gin.Context) {
 // @Summary Delete a payment
 // @Tags payments
 // @Produce json
+// @Security BearerAuth
 // @Param id path int true "Payment ID"
 // @Success 200 {object} types.ResponseAPI "Payment deleted"
+// @Failure 401 {object} types.ResponseAPI "Authentication required"
 // @Failure 404 {object} types.ResponseAPI "Payment not found"
 // @Router /payments/{id} [delete]
 func (h *PaymentHandler) DeletePayment(c *gin.Context) {
@@ -174,8 +184,10 @@ func (h *PaymentHandler) DeletePayment(c *gin.Context) {
 // @Summary Get payments by user ID
 // @Tags payments
 // @Produce json
+// @Security BearerAuth
 // @Param id path int true "User ID"
 // @Success 200 {object} types.ResponseAPI "List of payments for the user"
+// @Failure 401 {object} types.ResponseAPI "Authentication required"
 // @Router /users/{id}/payments [get]
 func (h *PaymentHandler) GetPaymentsByUser(c *gin.Context) {
 	userID, ok := paramUint(c, "id")

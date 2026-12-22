@@ -15,6 +15,8 @@ import (
 func SetupTestDB() (*gorm.DB, error) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
+		// Mirror db.Setup: callers rely on gorm.ErrDuplicatedKey.
+		TranslateError: true,
 	})
 	if err != nil {
 		return nil, err
