@@ -49,7 +49,7 @@ func (s *capturingSender) last() string {
 
 // setupAuthIntegration wires real repositories, the auth service, and the
 // access-token middleware over in-memory SQLite.
-func setupAuthIntegration(t *testing.T) (*gin.Engine, *capturingSender) {
+func setupAuthIntegration(t *testing.T, tune ...func(*config.Config)) (*gin.Engine, *capturingSender) {
 	t.Helper()
 	db, err := testutil.SetupTestDatabase()
 	require.NoError(t, err)
@@ -73,6 +73,9 @@ func setupAuthIntegration(t *testing.T) (*gin.Engine, *capturingSender) {
 		LoginLockDuration: 15 * time.Minute,
 		SMSProvider:       "log",
 		ExposeDevOTP:      true,
+	}
+	for _, apply := range tune {
+		apply(cfg)
 	}
 
 	sender := &capturingSender{}
@@ -243,4 +246,52 @@ func TestAuthIntegration_LoginLockout(t *testing.T) {
 		`{"phone":"081234567890","password":"password123"}`, "")
 	assert.Equal(t, http.StatusTooManyRequests, w.Code)
 	assert.Equal(t, "RATE_LIMITED", string(env.Code))
+}
+
+// A pending account may re-submit its own email (review C1 / AC-AUTH-004).
+func TestAuthIntegration_PendingAccountResubmitsOwnEmail(t *testing.T) {
+	r, sender := setupAuthIntegration(t, func(cfg *config.Config) {
+		cfg.Auth.OTPResendCooldown = 0 // the cooldown rule has its own test
+	})
+
+	w, _ := call(t, r, http.MethodPost, "/api/v1/auth/register",
+		`{"name":"Siti","phone":"081234567890","password":"password123","email":"Siti@Example.com"}`, "")
+	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+
+	// Same phone, same email (different casing), corrected name and password.
+	w, env := call(t, r, http.MethodPost, "/api/v1/auth/register",
+		`{"name":"Siti Rahma","phone":"0812-3456-7890","password":"password456","email":"siti@example.com"}`, "")
+	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+	assert.Equal(t, "ACCEPTED", string(env.Code))
+
+	// The replacement really landed: verify with the new code, then read the profile.
+	w, env = call(t, r, http.MethodPost, "/api/v1/auth/register/verify",
+		`{"phone":"081234567890","otp":"`+extractCode(t, sender.last())+`"}`, "")
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+
+	access := env.Data.(map[string]any)["token"].(map[string]any)["access_token"].(string)
+	w, env = call(t, r, http.MethodGet, "/api/v1/auth/me", "", access)
+	require.Equal(t, http.StatusOK, w.Code)
+	me := env.Data.(map[string]any)
+	assert.Equal(t, "Siti Rahma", me["name"])
+	assert.Equal(t, "siti@example.com", me["email"])
+
+	// The replaced password is the one that works.
+	w, _ = call(t, r, http.MethodPost, "/api/v1/auth/login",
+		`{"phone":"081234567890","password":"password456"}`, "")
+	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+// An email owned by a different account is still a conflict (review C1).
+func TestAuthIntegration_RegistrationRejectsForeignEmail(t *testing.T) {
+	r, _ := setupAuthIntegration(t)
+
+	w, _ := call(t, r, http.MethodPost, "/api/v1/auth/register",
+		`{"name":"Siti","phone":"081234567890","password":"password123","email":"shared@example.com"}`, "")
+	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+
+	w, env := call(t, r, http.MethodPost, "/api/v1/auth/register",
+		`{"name":"Budi","phone":"081211112222","password":"password123","email":"shared@example.com"}`, "")
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Equal(t, "CONFLICT", string(env.Code))
 }

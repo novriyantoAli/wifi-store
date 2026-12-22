@@ -27,7 +27,7 @@
 | `AC-AUTH-001` | `API-AUTH-001` | `T-006` | `Unassigned` | `TestAuthIntegration_RegisterVerifyLoginMe` | Passing |
 | `AC-AUTH-002` | `API-AUTH-002` | `T-006` | `Unassigned` | `TestAuthIntegration_RegisterVerifyLoginMe` | Passing |
 | `AC-AUTH-003` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_RejectsActivePhone`, `TestAuthIntegration_DuplicateRegistrationConflicts` | Passing |
-| `AC-AUTH-004` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_ReusesPendingAccount`, `TestRegister_PendingAccountKeepsOwnEmail` | Passing |
+| `AC-AUTH-004` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_ReusesPendingAccount`, `TestRegister_PendingAccountKeepsOwnEmail`, `TestAuthIntegration_PendingAccountResubmitsOwnEmail` | Passing |
 | `AC-AUTH-005` | `API-AUTH-001`, `API-AUTH-004` | `T-001` | `Unassigned` | `TestNormalize` | Passing |
 | `AC-AUTH-006` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_InvalidPhone`, `TestNormalize_Invalid` | Passing |
 | `AC-AUTH-007` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_DuplicateDifferentFormatConflicts` | Passing |
@@ -228,7 +228,7 @@ flowchart LR
   - Completion evidence:
     - Status: Complete
     - Command/test: `go test ./internal/application/auth/... ./internal/application/user/... ./internal/pkg/middleware/... ./test/integration/...`
-    - Result: all packages `ok` — 13 new regression tests across service, repository, and integration
+    - Result: all packages `ok` — 17 new regression tests across service, repository, and integration
     - PR/commit: follow-up commit on `main`
     - Deviations: the two findings that need infrastructure were not fixed here — the Atlas
       migration (no database available in this environment) and the soft-delete/unique-phone
