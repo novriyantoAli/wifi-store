@@ -22,6 +22,7 @@ Run inside the repo root:
 | `make build` | Build `bin/vibe-ddd-golang` (CGO disabled) |
 | `make test` | `go test -race -cover ./...` |
 | `make test-unit` / `test-integration` | scoped test runs |
+| `make test-integration-pg` | the same suite on PostgreSQL (`TEST_POSTGRES_DSN` required) |
 | `make lint` / `lint-fix` | golangci-lint |
 | `make format` | gofmt + gofumpt + goimports |
 | `make swagger-gen` | Regenerate Swagger into `internal/server/api/docs/` (`swag init`) |
@@ -30,9 +31,14 @@ Run inside the repo root:
 
 Single test: `go test -race -run TestName ./internal/application/<domain>/...`
 
-`TEST_POSTGRES_DSN` enables the Postgres-only tests (currently the resend row-lock check, which
-SQLite cannot observe); they skip when it is unset locally. The CI `migrate` job sets it against a
-migrated PostgreSQL, so the row lock is exercised on every push and PR.
+`TEST_POSTGRES_DSN` moves the **whole** harness onto PostgreSQL: `testutil.SetupTestDatabase` opens
+that database instead of in-memory SQLite, expects the committed migrations to be applied
+(`make migrate-apply`) and truncates the owned tables before each test. Unset — the default, and what
+the CI `test` job does — keeps every test on SQLite. Row locks and partial unique indexes are only
+observable on PostgreSQL, so that is where `TestResend_ConcurrentCallsMintOneCodePostgres` and any
+concurrency proof mean anything; the harness serialises test packages behind an advisory lock, so
+`go test ./...` needs no `-p` flag. The CI `migrate` job sets the DSN against a migrated PostgreSQL,
+so those tests are exercised on every push and PR.
 
 ### Migrations (Atlas, `cmd/migration`)
 
