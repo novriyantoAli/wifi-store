@@ -64,6 +64,10 @@ Create `internal/application/<domain>/` with:
 
 - Repository constructor signature is `(p params.Params, logger *zap.Logger)`; the DB is `p.MainDB`.
 - Every repository/service method takes `ctx context.Context`; repos call `WithContext(ctx)` so request ids propagate.
+- A use case that writes across more than one repository wraps the writes in `db.Transactor`
+  (`s.tx.Transaction(ctx, fn)`); repositories join it automatically through `WithContext`. Never open
+  a transaction inside a repository, and never thread a `*gorm.DB` through a service. Delivery/side
+  effects that must survive a rollback (SMS, events) run after the commit (ADR 0002).
 - Service returns `*response.AppError` only — never raw `error`, never gorm/transport errors leaking upward.
 - Handlers never write `gin.H` or `c.JSON` directly — always the envelope via `response.Send`/`response.Render`.
 - Handlers pass `c.Request.Context()` into the service.

@@ -14,7 +14,8 @@
 
 - **ADR index**: [docs/adr](../../adr/README.md)
 - **Diagram index**: [docs/diagram](../../diagram/README.md)
-- **ADRs**: [0001 — Phone-number accounts with OTP-verified registration and JWT access tokens](../../adr/0001-phone-otp-auth-and-jwt-tokens.md)
+- **ADRs**: [0001 — Phone-number accounts with OTP-verified registration and JWT access tokens](../../adr/0001-phone-otp-auth-and-jwt-tokens.md),
+  [0002 — Context-carried transaction seam for multi-repository writes](../../adr/0002-context-carried-transaction-seam.md)
 - **Feature-local diagrams**: [Feature-Local Views](#feature-local-views) — registration/session sequence and account state model
 - **Durable diagrams**: none promoted; the views below describe this feature's flow, not reusable service topology
 
@@ -26,6 +27,7 @@
 | Persistence and ownership | Repository convention: each domain owns its tables; `internal/server/migration` is the entity registry | [ADR 0001](../../adr/0001-phone-otp-auth-and-jwt-tokens.md) (Postgres over Redis) | reuse |
 | State and lifecycle | None (no auth existed) | requirements + feature-local state diagram | create |
 | Concurrency and idempotency | No prior token/session concurrency | design (rotation transaction, attempt counters) | local |
+| Multi-repository atomicity | No transaction seam existed; every statement ran alone | [ADR 0002](../../adr/0002-context-carried-transaction-seam.md) | create |
 | Dependency direction | `payment` → `user` service precedent | design (`auth` → `user` repository) | reuse pattern |
 | Password hashing | `user` service uses bcrypt | design | reuse |
 | Envelope and result codes | `internal/pkg/response`, `internal/common/enum` | design | reuse |
@@ -247,6 +249,9 @@ erDiagram
 
 ### Concurrency and Idempotency
 
+- Registration and resend wrap their writes in `db.Transactor` (ADR 0002): the account write and the
+  challenge insert commit together, and the cooldown is re-checked inside that transaction, so the
+  loser of two simultaneous requests rolls its own account write back.
 - Refresh rotation is transactional and conditional on `revoked_at IS NULL` **and** on the update
   affecting exactly one row; a lost race stores no successor and yields `401`. Verified by racing
   eight callers against the same unredeemed token at the repository level — removing the row-count
@@ -344,26 +349,27 @@ erDiagram
 ## Risks and Tradeoffs
 
 - No Atlas migration ships with this feature: `migrations/` has no baseline and no database is
-  reachable here. Development relies on `database.sync`; deploying requires generating the first
-  migration with `make migrate-diff` against a live database.
+  reachable in this environment. Development relies on `database.sync`; deploying requires generating
+  the first migration with `make migrate-diff` against a live database.
 - `sms.LogSender` is the only provider; production must register a real `sms.Sender` before launch
-  or codes are only logged.
-- The gRPC `CreateUser` RPC is no longer implemented (it falls through to `Unimplemented`) because
-  `protoc` is unavailable; the proto still declares it. This is recorded in the ADR.
+  or codes reach only the log.
+- gRPC `CreateUser` and `UpdateUserPassword` fall through to `Unimplemented` because `protoc` is
+  unavailable to regenerate the stubs; the proto still declares them (ADR 0001).
+- **Concurrent register is closed.** The cooldown gate runs before any write, and the account write
+  plus the challenge insert share one transaction with the cooldown re-checked inside it (ADR 0002).
+  A simultaneous pair cannot both apply: the loser's `429` rolls its own write back, leaving the
+  winner's profile intact. Verified by driving the pre-check and the in-transaction check to
+  disagree — removing the transaction makes both rollback tests fail.
+- **Delivery runs outside the transaction.** On provider failure a code is stored but unsent; that is
+  the approved outcome (`502`, pending account and challenge intact, resend available after the
+  cooldown), not a leak.
+- **The transaction seam is implicit.** Whether a repository call joins a transaction depends on the
+  context it receives. Mitigated by convention (`CLAUDE.md`, `golang-ddd-domain` skill) and by
+  keeping transaction bodies small; the tradeoff is recorded in ADR 0002.
 - Account lockout is a denial-of-service surface for a known phone number until per-IP limiting is
   added (needs Redis to be guaranteed).
 - Concurrent resends can both pass the cooldown check; the later challenge wins, so at worst a
   customer sees the newest code and the older becomes invalid.
-- **Residual race on register (open).** The cooldown gate runs before any write, so a *sequential*
-  re-submit inside the cooldown cannot mutate a pending account. Two *simultaneous* registers for
-  the same phone can still both pass the gate before either challenge exists: both write the
-  account, then the second is rejected inside `issueChallenge` with `429` — after its name, email
-  and password already replaced the first caller's. Closing it needs a write that is conditional on
-  the row being unchanged (optimistic check on `updated_at`, or a transaction spanning the account
-  write and challenge insert through a repository transaction seam). Chosen remediation is an
-  explicit decision, not a silent one: the conditional update is the smaller change and keeps the
-  repositories as they are; the transaction seam would also fix resend. Until then, treat "one
-  pending profile per phone" as order-dependent under true concurrency.
 - Verification activation is not atomic with token creation; a failure means the customer logs in
   again rather than retrying verification.
 

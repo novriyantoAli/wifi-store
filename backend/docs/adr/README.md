@@ -15,6 +15,7 @@ If you are a new engineer, read the ADR index below before diving into code or t
 | #    | Title                                                                                     | Status   | Date       |
 |------|-------------------------------------------------------------------------------------------|----------|------------|
 | [0001](0001-phone-otp-auth-and-jwt-tokens.md) | Phone-number accounts with OTP-verified registration and JWT access tokens | Accepted | 2026-12-23 |
+| [0002](0002-context-carried-transaction-seam.md) | Context-carried transaction seam for multi-repository writes | Accepted | 2026-12-23 |
 
 ## How to add an ADR
 

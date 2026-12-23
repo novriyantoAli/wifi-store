@@ -45,7 +45,7 @@ func TestRefresh_ConcurrentRotationYieldsOneSession(t *testing.T) {
 
 	cfg := integrationAuthConfig()
 	tokens := jwt.NewManager(cfg.Auth.JWTSecret, cfg.Auth.JWTIssuer, cfg.Auth.AccessTTL)
-	svc := authService.NewAuthService(users, repo, &capturingSender{}, tokens, cfg, log)
+	svc := authService.NewAuthService(users, repo, &capturingSender{}, tokens, cfg, db, log)
 
 	hashed, err := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.MinCost)
 	require.NoError(t, err)

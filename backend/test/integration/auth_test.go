@@ -85,7 +85,7 @@ func setupAuthIntegration(t *testing.T, tune ...func(*config.Config)) (*gin.Engi
 
 	sender := &capturingSender{}
 	tokens := jwt.NewManager(cfg.Auth.JWTSecret, cfg.Auth.JWTIssuer, cfg.Auth.AccessTTL)
-	svc := authService.NewAuthService(users, repo, sender, tokens, cfg, log)
+	svc := authService.NewAuthService(users, repo, sender, tokens, cfg, db, log)
 	h := authHandler.NewAuthHandler(svc, log)
 
 	r := testutil.NewTestRouter()

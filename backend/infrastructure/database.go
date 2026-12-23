@@ -18,6 +18,9 @@ type DatabaseResult struct {
 	fx.Out
 
 	MainDB *database.Database `name:"main_db"`
+	// Transactor is the same handle, exposed by interface so use cases can wrap
+	// writes across several repositories in one transaction.
+	Transactor database.Transactor
 }
 
 // NewDatabases opens the primary database, optionally auto-migrates, and registers
@@ -52,6 +55,7 @@ func NewDatabases(lc fx.Lifecycle, cfg *config.Config) (DatabaseResult, error) {
 		return result, fmt.Errorf("CRITICAL: main DB connection required but failed: %w", err)
 	}
 	result.MainDB = db
+	result.Transactor = db
 
 	// Optional auto-migration on boot (dev). Production prefers the out-of-band
 	// `cmd/migration` Atlas step over DATABASE sync.

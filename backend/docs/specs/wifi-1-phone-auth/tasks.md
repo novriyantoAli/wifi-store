@@ -27,7 +27,7 @@
 | `AC-AUTH-001` | `API-AUTH-001` | `T-006` | `Unassigned` | `TestAuthIntegration_RegisterVerifyLoginMe` | Passing |
 | `AC-AUTH-002` | `API-AUTH-002` | `T-006` | `Unassigned` | `TestAuthIntegration_RegisterVerifyLoginMe` | Passing |
 | `AC-AUTH-003` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_RejectsActivePhone`, `TestAuthIntegration_DuplicateRegistrationConflicts` | Passing |
-| `AC-AUTH-004` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_ReusesPendingAccount`, `TestRegister_PendingAccountKeepsOwnEmail`, `TestAuthIntegration_PendingAccountResubmitsOwnEmail` | Passing |
+| `AC-AUTH-004` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_ReusesPendingAccount`, `TestRegister_PendingAccountKeepsOwnEmail`, `TestAuthIntegration_PendingAccountResubmitsOwnEmail`, `TestRegister_ConcurrentWinnerRollsBackProfileUpdate` | Passing |
 | `AC-AUTH-005` | `API-AUTH-001`, `API-AUTH-004` | `T-001` | `Unassigned` | `TestNormalize` | Passing |
 | `AC-AUTH-006` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_InvalidPhone`, `TestNormalize_Invalid` | Passing |
 | `AC-AUTH-007` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_DuplicateDifferentFormatConflicts` | Passing |
@@ -52,7 +52,7 @@
 | `AC-AUTH-026` | `API-AUTH-008` | `T-006` | `Unassigned` | `TestProtectedRoutesRejectAnonymous`, `TestProtectedRoutesAllowAuthenticatedCaller`, `TestAuth_RejectsMissingHeader` | Passing |
 | `AC-AUTH-027` | `API-AUTH-007` | `T-003` | `Unassigned` | `TestMe_AccountGone` | Passing |
 | `AC-AUTH-028` | `API-AUTH-001` | `T-006` | `Unassigned` | `TestAuthIntegration_RegisterVerifyLoginMe` (dev OTP path), `TestRegister_CreatesPendingAccountAndSendsCode` | Passing |
-| `AC-AUTH-029` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_ProviderFailureIsReported`, `TestRegister_ProviderFailureKeepsPendingAccount` | Passing |
+| `AC-AUTH-029` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_ProviderFailureIsReported`, `TestRegister_ProviderFailureKeepsPendingAccount`, `TestRegister_ProviderFailureKeepsPendingAccountAndChallenge` | Passing |
 | `AC-AUTH-030` | `API-AUTH-001` | `T-003` | `Unassigned` | `TestRegister_HidesDevOTPInProduction` | Passing |
 
 ## Task Graph
@@ -242,6 +242,33 @@ flowchart LR
       its `429`. The sequential case is fixed and proven; closing the concurrent case needs a
       conditional write (`updated_at` optimistic check) or a repository transaction seam, which is a
       separate, explicit change.
+
+- [x] `T-010` Make multi-repository writes atomic with a transaction seam
+  - Jira: `Unassigned`
+  - Depends on: `T-009`
+  - Requirements: `REQ-AUTH-001`, `REQ-AUTH-003`, `REQ-AUTH-008`
+  - Acceptance criteria: `AC-AUTH-001`, `AC-AUTH-004`, `AC-AUTH-010`, `AC-AUTH-029`
+  - Contract operations: `API-AUTH-001`, `API-AUTH-003`
+  - Scope:
+    - `database.Transactor` + `Database.Transaction`; `Database.WithContext` joins the transaction
+      carried by the context so repository signatures stay unchanged (ADR 0002).
+    - Registration and resend commit the account write and the challenge insert together, with the
+      cooldown re-checked inside the transaction; SMS delivery moves after the commit so a provider
+      failure still leaves the pending account (AC-AUTH-029).
+    - `DatabaseResult.Transactor` exposes the seam through fx; the auth service takes it as a
+      dependency.
+  - Verification:
+    - `go test ./internal/pkg/db/... ./internal/application/auth/... ./test/integration/...`
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test ./internal/pkg/db/... ./internal/application/auth/... ./test/integration/...`
+    - Result: all packages `ok`; 5 seam tests plus 3 integration tests
+    - Mutation check: replacing `s.tx.Transaction` with a direct call makes
+      `TestRegister_ConcurrentWinnerRollsBackAccountCreation` fail (`expected record not found`) and
+      `TestRegister_ConcurrentWinnerRollsBackProfileUpdate` fail (`expected "Siti"`), proving the
+      seam — not ordering — is what closes the race.
+    - PR/commit: follow-up commit on `main`
+    - Deviations: none.
 
 - [x] `T-008` Final verification
   - Jira: `Unassigned`

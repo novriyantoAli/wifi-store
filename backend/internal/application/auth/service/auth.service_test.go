@@ -72,12 +72,20 @@ func testConfig() *config.Config {
 	return cfg
 }
 
+// passthroughTransactor runs the function as-is; unit tests assert repository calls,
+// not commit/rollback semantics (those are covered with a real database).
+type passthroughTransactor struct{}
+
+func (passthroughTransactor) Transaction(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
 func newAuthService(
 	users *testutil.MockUserRepository, repo *testutil.MockAuthRepository, sender *fakeSender,
 ) service.AuthService {
 	cfg := testConfig()
 	tokens := jwt.NewManager(cfg.Auth.JWTSecret, cfg.Auth.JWTIssuer, cfg.Auth.AccessTTL)
-	return service.NewAuthService(users, repo, sender, tokens, cfg, testutil.NewSilentLogger())
+	return service.NewAuthService(users, repo, sender, tokens, cfg, passthroughTransactor{}, testutil.NewSilentLogger())
 }
 
 func assertCode(t *testing.T, err error, code enum.ResultCode) {
@@ -564,7 +572,7 @@ func TestRegister_HidesDevOTPInProduction(t *testing.T) {
 	cfg := testConfig()
 	cfg.App.Environment = enum.PRODUCTION
 	tokens := jwt.NewManager(cfg.Auth.JWTSecret, cfg.Auth.JWTIssuer, cfg.Auth.AccessTTL)
-	svc := service.NewAuthService(users, repo, sender, tokens, cfg, testutil.NewSilentLogger())
+	svc := service.NewAuthService(users, repo, sender, tokens, cfg, passthroughTransactor{}, testutil.NewSilentLogger())
 
 	users.On("GetByPhone", mock.Anything, canonicalPhone).Return(nil, gorm.ErrRecordNotFound)
 	users.On("Create", mock.Anything, mock.Anything).Return(nil)

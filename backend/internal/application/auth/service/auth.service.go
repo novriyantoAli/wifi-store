@@ -17,6 +17,7 @@ import (
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	userRepository "vibe-ddd-golang/internal/application/user/repository"
 	"vibe-ddd-golang/internal/config"
+	database "vibe-ddd-golang/internal/pkg/db"
 	helpercrypto "vibe-ddd-golang/internal/pkg/helper/crypto"
 	"vibe-ddd-golang/internal/pkg/helper/phone"
 	"vibe-ddd-golang/internal/pkg/jwt"
@@ -46,6 +47,7 @@ type authService struct {
 	sender smsSender.Sender
 	tokens *jwt.Manager
 	cfg    *config.Config
+	tx     database.Transactor
 	logger *zap.Logger
 }
 
@@ -55,6 +57,7 @@ func NewAuthService(
 	sender smsSender.Sender,
 	tokens *jwt.Manager,
 	cfg *config.Config,
+	tx database.Transactor,
 	logger *zap.Logger,
 ) AuthService {
 	return &authService{
@@ -63,30 +66,23 @@ func NewAuthService(
 		sender: sender,
 		tokens: tokens,
 		cfg:    cfg,
+		tx:     tx,
 		logger: logger,
 	}
 }
 
 func (s *authService) Register(ctx context.Context, req *dto.RegisterRequest) (*dto.RegisterResponse, error) {
-	canonical, user, appErr := s.findAccount(ctx, req.Phone)
+	canonical, existing, appErr := s.findAccount(ctx, req.Phone)
 	if appErr != nil {
 		return nil, appErr
 	}
 
-	var exceptUserID uint
-	if user != nil {
-		switch user.Status {
-		case userEntity.UserStatusActive:
-			return nil, response.NewConflictException("phone number is already registered")
-		case userEntity.UserStatusSuspended:
-			return nil, response.NewForbiddenException("account is suspended")
-		default:
-			exceptUserID = user.ID
-		}
+	exceptUserID, appErr := registrationSubject(existing)
+	if appErr != nil {
+		return nil, appErr
 	}
 
-	// Throttle before any write: a rate-limited re-submit must not mutate the
-	// pending profile (API-AUTH-001 failures are side-effect free).
+	// Cheap rejection before opening a transaction; re-checked inside it.
 	if appErr := s.assertChallengeCooldown(ctx, canonical, entity.OTPPurposeRegister); appErr != nil {
 		return nil, appErr
 	}
@@ -104,35 +100,107 @@ func (s *authService) Register(ctx context.Context, req *dto.RegisterRequest) (*
 		return nil, response.NewInternalServerException("failed to hash password").WithCause(err)
 	}
 
-	now := time.Now().UTC()
-	if user != nil {
-		user.Name = req.Name
-		user.Email = email
-		user.Password = string(hashedPassword)
-		user.UpdatedAt = now
-		if err := s.users.Update(ctx, user); err != nil {
-			return nil, response.NewInternalServerException("failed to update pending account").WithCause(err)
-		}
-	} else {
-		user = &userEntity.User{
-			Name:      req.Name,
-			Phone:     canonical,
-			Email:     email,
-			Password:  string(hashedPassword),
-			Role:      userEntity.UserRoleCustomer,
-			Status:    userEntity.UserStatusPending,
-			CreatedAt: now,
-			UpdatedAt: now,
-		}
-		if err := s.users.Create(ctx, user); err != nil {
-			if errors.Is(err, gorm.ErrDuplicatedKey) {
-				return nil, response.NewConflictException("phone number is already registered")
-			}
-			return nil, response.NewInternalServerException("failed to create account").WithCause(err)
-		}
+	code, appErr := s.persistRegistration(ctx, existing, &registrationInput{
+		canonical: canonical,
+		name:      req.Name,
+		email:     email,
+		password:  string(hashedPassword),
+	})
+	if appErr != nil {
+		return nil, appErr
 	}
 
-	return s.issueChallenge(ctx, canonical, entity.OTPPurposeRegister)
+	// Delivery happens after the commit: a provider failure must leave the pending
+	// account in place so the caller can request a new code (AC-AUTH-029).
+	if err := s.deliverChallenge(ctx, canonical, code); err != nil {
+		return nil, err
+	}
+
+	return s.challengeResponse(canonical, code), nil
+}
+
+// registrationSubject reports which account may be written: an active or suspended
+// account is rejected, and a pending account is excluded from the email uniqueness
+// check so it may keep its own address.
+func registrationSubject(user *userEntity.User) (uint, *response.AppError) {
+	if user == nil {
+		return 0, nil
+	}
+	switch user.Status {
+	case userEntity.UserStatusActive:
+		return 0, response.NewConflictException("phone number is already registered")
+	case userEntity.UserStatusSuspended:
+		return 0, response.NewForbiddenException("account is suspended")
+	}
+	return user.ID, nil
+}
+
+type registrationInput struct {
+	canonical string
+	name      string
+	email     *string
+	password  string
+}
+
+// persistRegistration writes the account and its challenge in one transaction,
+// returning the delivered code. The cooldown is re-checked inside that transaction,
+// so a concurrent register that already minted a challenge rolls this write back.
+func (s *authService) persistRegistration(
+	ctx context.Context, existing *userEntity.User, in *registrationInput,
+) (string, *response.AppError) {
+	var code string
+	err := s.tx.Transaction(ctx, func(ctx context.Context) error {
+		now := time.Now().UTC()
+		if err := s.writeRegistration(ctx, existing, in, now); err != nil {
+			return err
+		}
+		issued, appErr := s.createChallenge(ctx, in.canonical, entity.OTPPurposeRegister, now)
+		if appErr != nil {
+			return appErr
+		}
+		code = issued
+		return nil
+	})
+	if err != nil {
+		return "", response.FromError(err)
+	}
+	return code, nil
+}
+
+func (s *authService) writeRegistration(
+	ctx context.Context, existing *userEntity.User, in *registrationInput, now time.Time,
+) error {
+	if existing != nil {
+		existing.Name = in.name
+		existing.Email = in.email
+		existing.Password = in.password
+		existing.UpdatedAt = now
+		if err := s.users.Update(ctx, existing); err != nil {
+			if errors.Is(err, gorm.ErrDuplicatedKey) {
+				return response.NewConflictException("email is already registered").WithCause(err)
+			}
+			return response.NewInternalServerException("failed to update pending account").WithCause(err)
+		}
+		return nil
+	}
+
+	created := &userEntity.User{
+		Name:      in.name,
+		Phone:     in.canonical,
+		Email:     in.email,
+		Password:  in.password,
+		Role:      userEntity.UserRoleCustomer,
+		Status:    userEntity.UserStatusPending,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := s.users.Create(ctx, created); err != nil {
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			return response.NewConflictException("phone number is already registered")
+		}
+		return response.NewInternalServerException("failed to create account").WithCause(err)
+	}
+	return nil
 }
 
 func (s *authService) ResendRegistrationOTP(
@@ -153,7 +221,24 @@ func (s *authService) ResendRegistrationOTP(
 		return nil, response.NewForbiddenException("account is suspended")
 	}
 
-	return s.issueChallenge(ctx, canonical, entity.OTPPurposeRegister)
+	var code string
+	err := s.tx.Transaction(ctx, func(ctx context.Context) error {
+		issued, appErr := s.createChallenge(ctx, canonical, entity.OTPPurposeRegister, time.Now().UTC())
+		if appErr != nil {
+			return appErr
+		}
+		code = issued
+		return nil
+	})
+	if err != nil {
+		return nil, response.FromError(err)
+	}
+
+	if err := s.deliverChallenge(ctx, canonical, code); err != nil {
+		return nil, err
+	}
+
+	return s.challengeResponse(canonical, code), nil
 }
 
 func (s *authService) VerifyRegistration(
@@ -368,24 +453,23 @@ func (s *authService) assertChallengeCooldown(
 		WithMeta("retry_after_seconds", retryAfter)
 }
 
-// issueChallenge invalidates prior codes for the phone, mints a fresh one, stores
-// its hash, and delivers it over the configured channel.
-func (s *authService) issueChallenge(
-	ctx context.Context, canonical string, purpose entity.OTPPurpose,
-) (*dto.RegisterResponse, error) {
-	now := time.Now().UTC()
-
+// createChallenge invalidates prior codes for the phone and stores the hash of a
+// fresh one. Callers run it inside a transaction alongside the account write, so a
+// cooldown rejection rolls that write back.
+func (s *authService) createChallenge(
+	ctx context.Context, canonical string, purpose entity.OTPPurpose, now time.Time,
+) (string, *response.AppError) {
 	if appErr := s.assertChallengeCooldown(ctx, canonical, purpose); appErr != nil {
-		return nil, appErr
+		return "", appErr
 	}
 
 	code, err := randomDigits(s.cfg.Auth.OTPLength)
 	if err != nil {
-		return nil, response.NewInternalServerException("failed to generate verification code").WithCause(err)
+		return "", response.NewInternalServerException("failed to generate verification code").WithCause(err)
 	}
 
 	if err := s.repo.InvalidateOTPChallenges(ctx, canonical, purpose); err != nil {
-		return nil, response.NewInternalServerException("failed to invalidate previous codes").WithCause(err)
+		return "", response.NewInternalServerException("failed to invalidate previous codes").WithCause(err)
 	}
 
 	challenge := &entity.OTPChallenge{
@@ -396,9 +480,15 @@ func (s *authService) issueChallenge(
 		CreatedAt: now,
 	}
 	if err := s.repo.CreateOTPChallenge(ctx, challenge); err != nil {
-		return nil, response.NewInternalServerException("failed to store verification code").WithCause(err)
+		return "", response.NewInternalServerException("failed to store verification code").WithCause(err)
 	}
 
+	return code, nil
+}
+
+// deliverChallenge sends the code after the transaction commits, so a provider
+// failure cannot undo an already accepted account.
+func (s *authService) deliverChallenge(ctx context.Context, canonical, code string) error {
 	message := fmt.Sprintf(
 		"Kode verifikasi WiFi Store Anda: %s. Berlaku %d menit. Jangan bagikan kode ini.",
 		code,
@@ -406,14 +496,17 @@ func (s *authService) issueChallenge(
 	)
 	if err := s.sender.Send(ctx, canonical, message); err != nil {
 		s.logger.Error("failed to dispatch verification sms", zap.String("phone", canonical), zap.Error(err))
-		return nil, response.NewProviderUnavailableException("failed to send verification code").WithCause(err)
+		return response.NewProviderUnavailableException("failed to send verification code").WithCause(err)
 	}
+	return nil
+}
 
+func (s *authService) challengeResponse(canonical, code string) *dto.RegisterResponse {
 	return &dto.RegisterResponse{
 		Phone:        canonical,
 		OTPExpiresIn: int64(s.cfg.Auth.OTPTTL.Seconds()),
 		DevOTP:       s.devOTP(code),
-	}, nil
+	}
 }
 
 // recordFailedLogin increments the counter and locks the account once the

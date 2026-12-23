@@ -138,8 +138,10 @@ registered` even when the submitted email is also taken.
 - **State transition**: `none → pending`, or `pending → pending` (profile and password replaced).
   Every failure above — including the `429` cooldown — is evaluated before any write, so a
   rejected register leaves the account untouched.
-- **Transaction boundary**: account write and challenge write are separate; a delivery failure
-  leaves the pending account and consumed predecessor in place.
+- **Transaction boundary**: the account write and the challenge insert commit in one transaction,
+  with the cooldown re-checked inside it; a losing concurrent request rolls its own write back. SMS
+  delivery happens after the commit, so a delivery failure leaves the pending account and its
+  challenge in place and the caller may request a new code after the cooldown.
 - **Idempotency**: Not idempotent — each accepted call mints a code; the cooldown bounds repeats.
 - **Concurrency**: A duplicate phone insert is detected by the unique index and returned as `409`.
 - **Data exposure**: Password hash and code hash are never returned; `dev_otp` is the only secret
@@ -246,7 +248,8 @@ registered` even when the submitted email is also taken.
 ### Side Effects and Guarantees
 
 - **State transition**: previous outstanding challenge becomes consumed; a new one is created.
-- **Transaction boundary**: Not applicable — invalidation precedes insertion.
+- **Transaction boundary**: invalidating the previous challenge and inserting the new one commit
+  together; delivery follows the commit.
 - **Idempotency**: Not idempotent; one code per cooldown window.
 - **Concurrency**: The cooldown is evaluated against the newest outstanding challenge.
 - **Data exposure**: Same as `API-AUTH-001`.

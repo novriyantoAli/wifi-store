@@ -69,7 +69,7 @@ internal/pkg/reqctx        | request-scoped accessors                           
 internal/pkg/middleware    | global chain, order matters                        | CorsMiddleware → RequestInit → ResponseInit → Recovery; Auth (protected groups)
 internal/pkg/jwt           | HS256 access tokens                                | Manager.Issue, Manager.Parse, Claims, ErrInvalidToken
 internal/pkg/sms           | transactional SMS delivery port                    | Sender, LogSender
-internal/pkg/db            | gorm wrapper + pagination/jsonraw/cache            | Database (embeds *gorm.DB), WithContext, paginate
+internal/pkg/db            | gorm wrapper + transactions + pagination/jsonraw/cache | Database (embeds *gorm.DB), WithContext (joins ambient tx), Transaction/Transactor, paginate
 internal/pkg/redis         | optional Redis client + pagination                 | connect, action, paginate
 internal/pkg/rabbitmq      | optional AMQP events pub/sub                       | Publisher, Subscriber, Event, Message
 internal/pkg/logger        | zap setup                                          | InitializeLogger
@@ -95,6 +95,13 @@ provides `config.NewConfig` + the `infrastructure.*` constructors, invokes
 `InitializeLogger`/`InitializeValidation`, mounts `serverapi.Module` plus
 `grpcserver.Module`, and invokes `Run`. All singleton wiring lives in `infrastructure/`.
 The primary DB is a **named** result (`name:"main_db"`).
+
+**Transactions.** `*db.Database` implements `db.Transactor`. `db.Transaction(ctx, fn)` opens a
+transaction and passes a context carrying it; `Database.WithContext` — which every repository already
+calls — returns that handle, so repository signatures never change and a nested `Transaction` joins
+the outer one. A use case that writes across repositories takes `db.Transactor` (fx provides it in
+`DatabaseResult`) and wraps the writes. Domain errors returned from `fn` roll everything back, so map
+them after the boundary. See [ADR 0002](docs/adr/0002-context-carried-transaction-seam.md).
 
 **Params bundle.** Repositories inject
 [`params.Params`](internal/common/params/params.go) (`fx.In`) and read `p.MainDB`
