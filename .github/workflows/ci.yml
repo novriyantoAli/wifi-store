@@ -106,6 +106,16 @@ jobs:
           fi
           test -z "$(git status --porcelain migrations/)" \
             || { echo "migrate-diff wrote files despite reporting no changes"; exit 1; }
+      - name: Down migration round-trips
+        # Re-applying from an empty database proves the down SQL is executable, not
+        # only parseable; a duplicate row would make it fail on purpose.
+        run: |
+          make migrate-rollback
+          make migrate-status | tee /tmp/status-rolled-back.txt
+          grep -q "Pending: 1" /tmp/status-rolled-back.txt
+          make migrate-apply
+          make migrate-status | tee /tmp/status-reapplied.txt
+          grep -q "Pending: 0" /tmp/status-reapplied.txt
       - name: Postgres-only row lock test
         env:
           TEST_POSTGRES_DSN: host=localhost user=postgres password=postgres dbname=vibe_db port=5432 sslmode=disable
