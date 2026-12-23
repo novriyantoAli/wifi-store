@@ -89,6 +89,7 @@ result. `Evidence record` cells above point here instead of asserting a verdict.
 | `E-11` | `make migrate-diff NAME=init_schema`, `make migrate-apply`, `make migrate-status` | `86e2904` | 11 up / 4 down statements; applied; `Total: 1 \| Applied: 1 \| Pending: 0` |
 | `E-12` | `go test -count=1 -race ./internal/application/auth/... ./internal/application/user/...` and `... ./test/integration/...` | `eec2d4a` | `ok` — auth service 8.87s, user service 1.97s, integration 15.76s; `TestAuthIntegration_FailureCodesAreDisambiguated` green |
 | `E-13` | `go test -count=1 -race ./internal/application/user/... ./internal/application/auth/... ./test/integration/...`, `go vet ./...`, `make build`, `make lint` | `4c256b8` | `ok` — user repo 1.10s, user service 1.66s, auth repo 1.10s, auth service 6.84s, integration 18.25s; `TestRegister_DuplicateEmailKeyIsEmailConflict`, `TestUserRepository_SoftDeleteFreesPhoneButKeepsEmail`, and `TestAuthIntegration_DeletedAccountFreesPhoneButKeepsEmail` green; vet silent, build ok, `0 issues` |
+| `E-14` | CI `migrate` job: `make migrate-apply`, `make migrate-status`, `go run ./cmd/migration -diff -name=drift_check`, `go test -count=1 -race ./test/integration/ -run Postgres` with `TEST_POSTGRES_DSN` | `1a7d4aa` | `pass` (4m30s / 4m56s) — migrations applied to an empty PostgreSQL, `Pending: 0`; regenerated Atlas diff `No changes detected`; `TestResend_ConcurrentCallsMintOneCodePostgres` ran against the migrated schema |
 
 ## Task Graph
 
@@ -322,7 +323,7 @@ flowchart LR
       only baselines an existing database and produced a schema-comment stub).
     - Apply to the development database named in `config.yaml`, confirm status, and boot the API
       with `database.sync: false` to prove the migration — not auto-migrate — defines the schema.
-    - Add a Postgres-gated integration test for the row lock (`TEST_POSTGRES_DSN`, skipped in CI).
+    - Add a Postgres-gated integration test for the row lock (`TEST_POSTGRES_DSN`).
   - Verification:
     - `make migrate-diff NAME=init_schema`, `make migrate-apply`, `make migrate-status`
     - boot + `/healthz`, `/readyz`, full auth flow over HTTP, `go test ./test/integration/ -run Postgres`
@@ -344,8 +345,8 @@ flowchart LR
       **6 successes and 6 live challenges**, proving the lock — not the re-check alone — is what
       serializes on Postgres.
     - PR/commit: `86e2904`
-    - Deviations: CI has no Postgres DSN, so the row-lock test skips there and runs only when
-      `TEST_POSTGRES_DSN` is provided.
+    - Deviations: the row-lock test skips when `TEST_POSTGRES_DSN` is unset; the CI `migrate` job
+      now provides it and runs the test against the migrated schema (`E-14`).
 
 - [x] `T-012` Disambiguate the auth failure result codes
   - Jira: [#13](https://github.com/novriyantoAli/wifi-store/issues/13)
@@ -400,14 +401,15 @@ flowchart LR
       drives register → verify → delete → `EMAIL_ALREADY_REGISTERED` → register with a fresh email
       → verify over HTTP and shows the old password and token stop working;
       `TestRegister_DuplicateEmailKeyIsEmailConflict` pins the code mapping for a create collision.
-    - Migration: authored with the DDL GORM derives from the new tag and the existing index name.
-      Not applied here: no PostgreSQL server or Atlas CLI is reachable in this environment (same
-      limitation recorded for `T-005`).
+    - Migration: authored with the DDL GORM derives from the new tag and the existing index name,
+      because no PostgreSQL/Atlas was reachable in the authoring environment. The CI `migrate` job
+      then applied it to an empty PostgreSQL, confirmed `Pending: 0`, and regenerated an Atlas diff
+      that reported no changes — so the committed DDL matches the registered entities (`E-14`).
     - PR/commit: `4c256b8`
     - Deviations: none functionally. `db.Setup`/`AutoMigrate` based test databases get the partial
-      index from the tag, which is what the SQLite tests assert; Postgres application stays
-      unverified until a database is available. Partial indexes are Postgres/SQLite only: the
-      MySQL driver silently drops `index.Where`, so this rule does not hold on MySQL.
+      index from the tag, which is what the SQLite tests assert; the CI `migrate` job applies the
+      real migration to PostgreSQL. Partial indexes are Postgres/SQLite only: the MySQL driver
+      silently drops `index.Where`, so this rule does not hold on MySQL.
 
 - [x] `T-008` Final verification
   - Jira: [#9](https://github.com/novriyantoAli/wifi-store/issues/9)
@@ -431,8 +433,8 @@ flowchart LR
 - [x] Applicable tests, build, lint, and generated-file checks pass.
 - [x] Migration and booted-API runtime probe — first migration generated, applied, and verified on
   Postgres; the API booted with `database.sync: false` and the full auth flow was exercised over HTTP
-  (see `T-011`). CI still does not apply migrations, so a schema change without a migration is not
-  caught automatically.
+  (see `T-011`). CI applies the committed migrations to an empty PostgreSQL and fails on any
+  entity/migration drift, so a schema change without a migration is caught automatically (`E-14`).
 - [x] Deviations are recorded in the design and in ADR 0001 rather than only here.
 
 ## Approval

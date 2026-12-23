@@ -31,7 +31,8 @@ Run inside the repo root:
 Single test: `go test -race -run TestName ./internal/application/<domain>/...`
 
 `TEST_POSTGRES_DSN` enables the Postgres-only tests (currently the resend row-lock check, which
-SQLite cannot observe); they skip when it is unset, so CI runs without a database.
+SQLite cannot observe); they skip when it is unset locally. The CI `migrate` job sets it against a
+migrated PostgreSQL, so the row lock is exercised on every push and PR.
 
 ### Migrations (Atlas, `cmd/migration`)
 
@@ -219,7 +220,8 @@ Their underlying skills are loaded automatically by `/deliver-domain` when appli
 
 CI (`.github/workflows/ci.yml`) enforces on push/PR: vet + race tests + build, REPO-MAP
 freshness (`scripts/repo-map-check.sh`), agentic registry integrity
-(`scripts/agentic-docs-check.sh`), swagger drift, and a booted-API smoke probe.
+(`scripts/agentic-docs-check.sh`), swagger drift, migration apply + entity/migration drift with the
+Postgres row-lock test, and a booted-API smoke probe.
 
 **Skills** (auto-trigger by topic):
 

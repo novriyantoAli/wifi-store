@@ -360,14 +360,15 @@ erDiagram
   the seven auth paths plus the `BearerAuth` security definition; the API booted against Postgres
   with `database.sync: false` and the full auth flow exercised over HTTP.
 - **Database-specific**: `TEST_POSTGRES_DSN` enables `TestResend_ConcurrentCallsMintOneCodePostgres`,
-  the only test that can observe a row lock; CI skips it.
+  the only test that can observe a row lock; the CI `migrate` job sets it and runs the test.
 
 ## Risks and Tradeoffs
 
-- The first Atlas migration is committed (`migrations/20261223004546_init_schema.*`) and the API now
-  boots on it with `database.sync: false`. Residual gap: CI does not apply migrations or compare the
-  entity set against `migrations/`, so an entity change can still land without a migration. A drift
-  check (generate a diff and assert it is empty) is the obvious guardrail.
+- The first Atlas migration is committed (`migrations/20261223004546_init_schema.*`) and the API
+  boots on it with `database.sync: false`. The CI `migrate` job applies the committed migrations to
+  an empty PostgreSQL, asserts `Pending: 0`, regenerates an Atlas diff from the registered entities
+  and fails unless it is empty, then runs the Postgres-only row-lock test. An entity change without
+  a matching migration therefore no longer lands silently.
 - `sms.LogSender` is the only provider; production must register a real `sms.Sender` before launch
   or codes reach only the log.
 - gRPC `CreateUser` and `UpdateUserPassword` fall through to `Unimplemented` because `protoc` is
@@ -398,8 +399,8 @@ erDiagram
 - **Concurrent resends are closed** by the account row lock plus the in-transaction cooldown
   re-check (ADR 0002): one code is minted, the rest get `429`. Verified on Postgres via
   `TestResend_ConcurrentCallsMintOneCodePostgres` (`TEST_POSTGRES_DSN`), which fails with six
-  successes and six live challenges when `LockByPhone` is removed. CI has no database, so that test
-  skips there; the SQLite suite still covers the re-check ordering.
+  successes and six live challenges when `LockByPhone` is removed. The CI `migrate` job runs it
+  against PostgreSQL; the SQLite suite still covers the re-check ordering locally.
 - Verification activation is not atomic with token creation; a failure means the customer logs in
   again rather than retrying verification.
 
