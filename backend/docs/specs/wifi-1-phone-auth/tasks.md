@@ -11,8 +11,7 @@
 - **Contract status**: Approved
 - **Design status**: Approved
 - **Status**: Completed
-- **Tracker**: GitHub Issues [#2](#2)–[#13](#13) (closed records); [#1](#1) closed by `T-012`;
-  `T-013` is recorded here first and gets its issue when the change lands
+- **Tracker**: GitHub Issues [#2](#2)–[#14](#14) (closed records); [#1](#1) closed by `T-012`
 
 ## Execution Rules
 
@@ -373,8 +372,8 @@ flowchart LR
     - Deviations: none. Login is deliberately excluded (see scope).
 
 - [x] `T-013` Release a deleted account's phone
-  - Jira: no issue yet — this is the deferred half of `T-009`; the tracker entry is created with
-    the change when it lands (same retroactive convention as #2–#13).
+  - Jira: [#14](https://github.com/novriyantoAli/wifi-store/issues/14) — the deferred half of
+    `T-009`, recorded after the fact like #2–#13.
   - Depends on: `T-012`
   - Requirements: `REQ-AUTH-002` ("at most one **non-deleted** account per number")
   - Acceptance criteria: `AC-AUTH-007`, `AC-AUTH-031`
