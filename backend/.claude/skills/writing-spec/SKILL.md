@@ -58,6 +58,9 @@ evidence versioned beside the code.
    be Accepted and required durable diagrams must be current.
 10. **Draft tasks** from the approved design. Give each acceptance criterion one evidence owner,
    record Jira keys when available, make dependencies explicit, and require concrete evidence.
+   Name the engine when the criterion depends on one: concurrency, locking, and partial or unique
+   index behavior are observable only on PostgreSQL (`TEST_POSTGRES_DSN`, `make test-integration-pg`),
+   so an acceptance criterion about them names a test that runs there.
 11. **Implement** one bounded task at a time. Read only its requirements, applicable contract
    operation, design components, linked ADRs/diagrams, and the smallest code reference needed.
 12. **Verify both directions**: every acceptance criterion is implemented, every contract

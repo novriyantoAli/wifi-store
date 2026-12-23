@@ -37,6 +37,10 @@ are approved.
 
 Every acceptance criterion from `requirements.md` must appear exactly once with an evidence owner.
 
+Name the engine when the criterion depends on one: concurrency, locking, and partial or unique index
+behavior are observable only on PostgreSQL, so such a criterion names a test that runs there
+(`TEST_POSTGRES_DSN`, `make test-integration-pg`) rather than one that runs on in-memory SQLite.
+
 ## Task Graph
 
 ```mermaid
