@@ -29,6 +29,19 @@ type DatabaseResult struct {
 func NewDatabases(lc fx.Lifecycle, cfg *config.Config) (DatabaseResult, error) {
 	var result DatabaseResult
 
+	// Phone release after account deletion relies on a partial unique index
+	// (`deleted_at IS NULL`). MySQL has no partial indexes and GORM silently drops
+	// the WHERE clause, which would restore the squatted-number bug without warning.
+	// The migration CLI keeps its MySQL support for generic boilerplate use; the
+	// running service refuses to boot on anything but PostgreSQL.
+	if cfg.Database.Driver != config.DatabaseDriverPostgres {
+		return result, fmt.Errorf(
+			"database.driver %q is not supported by the service: phone release "+
+				"after account deletion requires a partial unique index (use postgres)",
+			cfg.Database.Driver,
+		)
+	}
+
 	timezone := cfg.Database.Timezone
 	if timezone == "" {
 		timezone = cfg.App.Timezone

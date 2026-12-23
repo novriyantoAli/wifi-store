@@ -8,7 +8,7 @@
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Status**: Approved
-- **Design revision**: 2
+- **Design revision**: 4
 
 ## Architecture References
 
@@ -141,9 +141,10 @@ stateDiagram-v2
 
 ### Domain Model
 
-- **`user.entity.User`** (existing, extended) — account aggregate. Gains `Phone` (unique, E.164),
-  `Role` (`customer|admin`), `Status` (`pending|active|suspended`), `FailedLoginAttempts`, and
-  `LockedUntil`; `Email` becomes `*string` (optional, unique). Password stays bcrypt-hashed.
+- **`user.entity.User`** (existing, extended) — account aggregate. Gains `Phone` (unique among
+  non-deleted accounts, E.164), `Role` (`customer|admin`), `Status` (`pending|active|suspended`),
+  `FailedLoginAttempts`, and `LockedUntil`; `Email` becomes `*string` (optional, unique across every
+  row, including soft-deleted ones). Password stays bcrypt-hashed.
 - **`auth.entity.OTPChallenge`** — one issued code: `Phone`, `Purpose` (`register`), `CodeHash`
   (SHA-256 hex), `Attempts`, `ExpiresAt`, `ConsumedAt`, `CreatedAt`.
 - **`auth.entity.RefreshToken`** — one session credential: `UserID`, `TokenHash` (SHA-256 hex,
@@ -206,8 +207,11 @@ erDiagram
   }
 ```
 
-- `users.phone` and `users.email` carry unique indexes; a nullable `email` relies on the database
-  allowing several `NULL` values, so accounts without email coexist.
+- `users.phone` carries a unique index partial on `deleted_at IS NULL`, so a soft-deleted account
+  keeps its row for history without reserving the number. `users.email` stays unconditionally
+  unique: the address remains reserved even while the owning row is soft-deleted. A nullable
+  `email` relies on the database allowing several `NULL` values, so accounts without email
+  coexist.
 - `otp_challenges` indexes `phone`; the newest unconsumed row for `(phone, purpose)` is the only
   valid challenge.
 - `refresh_tokens.token_hash` is unique; `user_id` is indexed for all-session revocation.
@@ -236,8 +240,8 @@ erDiagram
 |---|---|---|
 | Invalid phone format on registration / verification / resend | `NewInvalidPhoneNumberException("invalid phone number")` | `400 INVALID_PHONE_NUMBER` |
 | Invalid phone format on login | `NewUnauthorizedException("invalid phone number or password")` — never `400`, so a malformed number cannot be used to probe which numbers exist | `401 UNAUTHORIZED` |
-| Active phone (incl. duplicate-key on create) | `NewPhoneAlreadyRegisteredException(...)` | `409 PHONE_ALREADY_REGISTERED` |
-| Taken email (incl. duplicate-key on update) | `NewEmailAlreadyRegisteredException(...)` | `409 EMAIL_ALREADY_REGISTERED` |
+| Active phone, or a duplicate-key on create with a live phone owner | `NewPhoneAlreadyRegisteredException(...)` | `409 PHONE_ALREADY_REGISTERED` |
+| Taken email by any row, including a soft-deleted account (pre-check, duplicate-key on create, duplicate-key on update) | `NewEmailAlreadyRegisteredException(...)` | `409 EMAIL_ALREADY_REGISTERED` |
 | Suspended account | `NewForbiddenException("account is suspended")` | `403 FORBIDDEN` |
 | Unverified account at login | `NewForbiddenException("phone number is not verified")` | `403 FORBIDDEN` |
 | Wrong credential / unknown phone | `NewUnauthorizedException("invalid phone number or password")` | `401 UNAUTHORIZED` |
@@ -263,10 +267,14 @@ erDiagram
   check makes every caller win.
 - OTP attempts increment with `UPDATE ... SET attempts = attempts + 1` before the comparison result
   is returned, so a parallel burst still consumes the budget.
-- Cooldown is computed from the newest outstanding challenge's `created_at`; a concurrent pair of
-  resends can both pass the check, and the later challenge wins (documented residual risk).
-- `users.phone` uniqueness is the final guard against duplicate registration; `gorm.ErrDuplicatedKey`
-  (translation enabled in `db.Setup`) is mapped to `409`.
+- Cooldown is computed from the newest outstanding challenge's `created_at`; the resend path takes
+  the account row lock before re-checking it, so a concurrent pair cannot both mint a code (see
+  the resend bullet above).
+- `users.phone` uniqueness among live rows is the final guard against duplicate registration;
+  `users.email` guards every row. `gorm.ErrDuplicatedKey` (translation enabled in `db.Setup`) is
+  mapped to `409`; a create collision is disambiguated after the transaction rolls back (a failed
+  `INSERT` aborts the Postgres transaction), by checking whether a live phone owns the number —
+  if not, the collision is the email, which the soft-delete-scoped pre-check cannot see.
 - Logout is idempotent; registration and refresh are intentionally not.
 
 ### Security and Authorization
@@ -352,14 +360,16 @@ erDiagram
   the seven auth paths plus the `BearerAuth` security definition; the API booted against Postgres
   with `database.sync: false` and the full auth flow exercised over HTTP.
 - **Database-specific**: `TEST_POSTGRES_DSN` enables `TestResend_ConcurrentCallsMintOneCodePostgres`,
-  the only test that can observe a row lock; CI skips it.
+  the only test that can observe a row lock; the CI `migrate` job sets it and runs the test.
 
 ## Risks and Tradeoffs
 
-- The first Atlas migration is committed (`migrations/20261223004546_init_schema.*`) and the API now
-  boots on it with `database.sync: false`. Residual gap: CI does not apply migrations or compare the
-  entity set against `migrations/`, so an entity change can still land without a migration. A drift
-  check (generate a diff and assert it is empty) is the obvious guardrail.
+- The first Atlas migration is committed (`migrations/20261223004546_init_schema.*`) and the API
+  boots on it with `database.sync: false`. The CI `migrate` job applies the committed migrations to
+  an empty PostgreSQL, asserts `Pending: 0`, regenerates an Atlas diff from the registered entities
+  and fails unless it is empty, round-trips the down migration, then runs the Postgres-only row-lock
+  test. An entity change without a matching migration therefore no longer lands silently, and the
+  rollback path is exercised.
 - `sms.LogSender` is the only provider; production must register a real `sms.Sender` before launch
   or codes reach only the log.
 - gRPC `CreateUser` and `UpdateUserPassword` fall through to `Unimplemented` because `protoc` is
@@ -375,13 +385,25 @@ erDiagram
 - **The transaction seam is implicit.** Whether a repository call joins a transaction depends on the
   context it receives. Mitigated by convention (`CLAUDE.md`, `golang-ddd-domain` skill) and by
   keeping transaction bodies small; the tradeoff is recorded in ADR 0002.
+- **Deleting an account releases its phone but not its email.** The row is soft-deleted and kept
+  for history, while the partial phone index (`deleted_at IS NULL`) lets a new registration claim
+  the number; the OTP step proves ownership again before the new account activates. The email
+  remains reserved by the unconditional unique index (`AC-AUTH-031` still holds literally), so the
+  same number must register with a different address: a re-registration with the old email returns
+  `409 EMAIL_ALREADY_REGISTERED`, not a phone conflict. Freeing the address needs a hard delete.
+  Deleting does not remove `otp_challenges` or `refresh_tokens` rows either: refresh and `/auth/me`
+  reject the deleted principal because lookups are soft-delete scoped, and an outstanding
+  registration code can throttle a re-registration for at most its remaining cooldown (default
+  60 s). The rule needs a partial index, so the service refuses `database.driver: mysql` at boot
+  (`NewDatabases`) rather than silently keeping the number reserved; the generic migration tooling
+  still supports MySQL.
 - Account lockout is a denial-of-service surface for a known phone number until per-IP limiting is
   added (needs Redis to be guaranteed).
 - **Concurrent resends are closed** by the account row lock plus the in-transaction cooldown
   re-check (ADR 0002): one code is minted, the rest get `429`. Verified on Postgres via
   `TestResend_ConcurrentCallsMintOneCodePostgres` (`TEST_POSTGRES_DSN`), which fails with six
-  successes and six live challenges when `LockByPhone` is removed. CI has no database, so that test
-  skips there; the SQLite suite still covers the re-check ordering.
+  successes and six live challenges when `LockByPhone` is removed. The CI `migrate` job runs it
+  against PostgreSQL; the SQLite suite still covers the re-check ordering locally.
 - Verification activation is not atomic with token creation; a failure means the customer logs in
   again rather than retrying verification.
 

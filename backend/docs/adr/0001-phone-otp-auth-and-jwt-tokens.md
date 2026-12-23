@@ -44,6 +44,11 @@ Credentials live in a new `auth` domain; the `user` domain keeps profile reads a
 creation and password changes are removed from the `user` transport surface so a single code path
 owns them.
 
+Deleting an account soft-deletes the row: history stays, while the partial unique index on
+`users.phone` (`deleted_at IS NULL`) releases the number for a future registration, whose OTP step
+proves ownership again. `users.email` stays unconditionally unique, so the address remains reserved
+until the row is hard-deleted.
+
 ## Consequences
 
 **Positive**
@@ -64,6 +69,9 @@ owns them.
 - LogSender means production misconfiguration silently loses codes instead of failing the boot.
 - Handing a phone number to another person is not re-verifiable yet: phone is immutable after
   registration.
+- The service is PostgreSQL-only at runtime. Freeing a deleted account's phone uses a partial unique
+  index, and MySQL cannot express one; `NewDatabases` refuses a MySQL driver instead of silently
+  keeping the number reserved.
 
 **Neutral**
 

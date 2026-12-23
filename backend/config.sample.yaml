@@ -16,7 +16,7 @@ api:
   idle_timeout: 60s
 
 database:
-  driver: postgres             # postgres | mysql
+  driver: postgres             # postgres (the service requires it); mysql only for generic tooling
   host: localhost
   port: 5432
   user: postgres

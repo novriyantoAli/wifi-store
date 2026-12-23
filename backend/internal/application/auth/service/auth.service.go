@@ -162,9 +162,32 @@ func (s *authService) persistRegistration(
 		return nil
 	})
 	if err != nil {
+		if errors.Is(err, errDuplicateAccount) {
+			return "", s.duplicateRegistration(ctx, in)
+		}
 		return "", response.FromError(err)
 	}
 	return code, nil
+}
+
+// errDuplicateAccount marks a unique-index collision so it can be mapped after the
+// transaction boundary: a failed INSERT aborts the transaction on Postgres, so the
+// disambiguating query cannot run inside it.
+var errDuplicateAccount = errors.New("duplicate account")
+
+// duplicateRegistration names the field a unique index rejected. A live phone is
+// visible through PhoneExists; email is unique across soft-deleted rows too, so a
+// collision that is not a live phone must be the email.
+func (s *authService) duplicateRegistration(
+	ctx context.Context, in *registrationInput,
+) *response.AppError {
+	if in.email != nil {
+		phoneTaken, err := s.users.PhoneExists(ctx, in.canonical)
+		if err == nil && !phoneTaken {
+			return response.NewEmailAlreadyRegisteredException("email is already registered")
+		}
+	}
+	return response.NewPhoneAlreadyRegisteredException("phone number is already registered")
 }
 
 func (s *authService) writeRegistration(
@@ -196,7 +219,7 @@ func (s *authService) writeRegistration(
 	}
 	if err := s.users.Create(ctx, created); err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			return response.NewPhoneAlreadyRegisteredException("phone number is already registered")
+			return errDuplicateAccount
 		}
 		return response.NewInternalServerException("failed to create account").WithCause(err)
 	}

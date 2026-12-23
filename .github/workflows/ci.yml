@@ -65,6 +65,62 @@ jobs:
           git diff --exit-code internal/server/api/docs \
             || { echo "Swagger drift — run 'make swagger-gen' and commit."; exit 1; }
 
+  migrate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: vibe_db
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+      - name: Configure API
+        run: cp config.sample.yaml config.yaml
+      - name: Apply migrations to an empty database
+        run: |
+          make migrate-apply
+          make migrate-status | tee /tmp/migrate-status.txt
+          grep -q "Pending: 0" /tmp/migrate-status.txt
+      - name: Committed migrations match the registered entities
+        # A new entity change must ship a generated migration: regenerate a diff
+        # against the migrated schema and fail if Atlas reports any change.
+        run: |
+          output=$(go run ./cmd/migration -diff -name=drift_check 2>&1 || true)
+          echo "$output"
+          if ! grep -q "No changes detected" <<<"$output"; then
+            echo "--- drift detected: regenerate with 'make migrate-diff NAME=...' ---"
+            for f in migrations/*drift_check*; do
+              [ -e "$f" ] && { echo "== $f"; cat "$f"; }
+            done
+            exit 1
+          fi
+          test -z "$(git status --porcelain migrations/)" \
+            || { echo "migrate-diff wrote files despite reporting no changes"; exit 1; }
+      - name: Down migration round-trips
+        # Re-applying from an empty database proves the down SQL is executable, not
+        # only parseable; a duplicate row would make it fail on purpose.
+        run: |
+          make migrate-rollback
+          make migrate-status | tee /tmp/status-rolled-back.txt
+          grep -q "Pending: 1" /tmp/status-rolled-back.txt
+          make migrate-apply
+          make migrate-status | tee /tmp/status-reapplied.txt
+          grep -q "Pending: 0" /tmp/status-reapplied.txt
+      - name: Postgres-only row lock test
+        env:
+          TEST_POSTGRES_DSN: host=localhost user=postgres password=postgres dbname=vibe_db port=5432 sslmode=disable
+        run: go test -count=1 -race ./test/integration/ -run Postgres
+
   smoke:
     runs-on: ubuntu-latest
     services:

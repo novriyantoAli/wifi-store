@@ -158,3 +158,62 @@ func TestUserRepository_LockByPhone(t *testing.T) {
 	_, err = repo.LockByPhone(ctx, "+628123459999")
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
 }
+
+// TestUserRepository_SoftDeleteFreesPhoneButKeepsEmail pins the split rule: the
+// phone index is partial on live rows, the email index covers every row.
+func TestUserRepository_SoftDeleteFreesPhoneButKeepsEmail(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	first := &entity.User{
+		Name: "Deleted", Phone: "+628120000010", Email: strPtr("reuse@example.com"), Password: "h",
+		Role: entity.UserRoleCustomer, Status: entity.UserStatusActive,
+	}
+	require.NoError(t, repo.Create(ctx, first))
+
+	// While the account is live both unique indexes reject a second owner.
+	require.ErrorIs(t, repo.Create(ctx, &entity.User{
+		Name: "PhoneClash", Phone: "+628120000010", Email: strPtr("other@example.com"), Password: "h",
+		Role: entity.UserRoleCustomer, Status: entity.UserStatusPending,
+	}), gorm.ErrDuplicatedKey)
+	require.ErrorIs(t, repo.Create(ctx, &entity.User{
+		Name: "EmailClash", Phone: "+628120000011", Email: strPtr("reuse@example.com"), Password: "h",
+		Role: entity.UserRoleCustomer, Status: entity.UserStatusPending,
+	}), gorm.ErrDuplicatedKey)
+
+	require.NoError(t, repo.Delete(ctx, first.ID))
+
+	// The phone is released: scoped lookups miss the deleted row and a new
+	// account can claim the number.
+	_, err := repo.GetByPhone(ctx, "+628120000010")
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	exists, err := repo.PhoneExists(ctx, "+628120000010")
+	require.NoError(t, err)
+	assert.False(t, exists)
+
+	// The email is not released. Scoped lookups miss the deleted row too, but the
+	// unconditional unique index still rejects a second owner of the address.
+	_, err = repo.GetByEmail(ctx, "reuse@example.com")
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	require.ErrorIs(t, repo.Create(ctx, &entity.User{
+		Name: "EmailStillTaken", Phone: "+628120000010", Email: strPtr("reuse@example.com"), Password: "h2",
+		Role: entity.UserRoleCustomer, Status: entity.UserStatusPending,
+	}), gorm.ErrDuplicatedKey)
+
+	// Same phone with a different (or no) email registers normally.
+	second := &entity.User{
+		Name: "Reused", Phone: "+628120000010", Email: strPtr("fresh@example.com"), Password: "h2",
+		Role: entity.UserRoleCustomer, Status: entity.UserStatusPending,
+	}
+	require.NoError(t, repo.Create(ctx, second))
+	assert.NotEqual(t, first.ID, second.ID)
+
+	got, err := repo.GetByPhone(ctx, "+628120000010")
+	require.NoError(t, err)
+	assert.Equal(t, second.ID, got.ID)
+
+	// The deleted row survives for history but is hidden from live listings.
+	_, total, err := repo.GetAll(ctx, &dto.UserFilter{Page: 1, PageSize: 10})
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), total)
+}

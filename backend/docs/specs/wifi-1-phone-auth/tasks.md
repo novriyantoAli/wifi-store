@@ -4,14 +4,14 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Design**: [design.md](design.md)
-- **Requirements revision**: 1
-- **Contract revision**: 1
-- **Design revision**: 1
+- **Requirements revision**: 2
+- **Contract revision**: 2
+- **Design revision**: 4
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Design status**: Approved
 - **Status**: Completed
-- **Tracker**: GitHub Issues [#2](#2)–[#13](#13) (closed records); [#1](#1) closed by `T-012`
+- **Tracker**: GitHub Issues [#2](#2)–[#14](#14) (closed records); [#1](#1) closed by `T-012`
 
 ## Execution Rules
 
@@ -30,9 +30,10 @@ The tracker is GitHub Issues (there is no Jira project). Every task now names it
 because the work already landed on `main`. Each issue body links back here, lists the task's
 requirements and acceptance criteria, and names the commit that delivered it.
 
-Issue [#1](#1) is unrelated to these tasks and still open: the client cannot distinguish the two
-`409 CONFLICT` causes on `POST /auth/register`, nor invalid-phone from body validation on `400
-INVALID_PAYLOAD`, without reading `message` — which this contract forbids.
+Issue [#1](#1) was the client-side blocker this spec had to close: the client could not
+distinguish the two `409 CONFLICT` causes on `POST /auth/register`, nor invalid-phone from body
+validation on `400 INVALID_PAYLOAD`, without reading `message` — which this contract forbids.
+It is closed by `T-012` (`eec2d4a`).
 
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
@@ -42,7 +43,7 @@ INVALID_PAYLOAD`, without reading `message` — which this contract forbids.
 | `AC-AUTH-004` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_ReusesPendingAccount`, `TestRegister_PendingAccountKeepsOwnEmail`, `TestAuthIntegration_PendingAccountResubmitsOwnEmail`, `TestRegister_ConcurrentWinnerRollsBackProfileUpdate` | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-005` | `API-AUTH-001`, `API-AUTH-004` | `T-001` | #2 | `TestNormalize` | [E-03](#evidence-log) |
 | `AC-AUTH-006` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_InvalidPhone`, `TestNormalize_Invalid`, `TestAuthIntegration_FailureCodesAreDisambiguated` | [E-01](#evidence-log), [E-03](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log) |
-| `AC-AUTH-007` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_DuplicateDifferentFormatConflicts`, `TestAuthIntegration_FailureCodesAreDisambiguated` | [E-01](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log) |
+| `AC-AUTH-007` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_DuplicateDifferentFormatConflicts`, `TestAuthIntegration_FailureCodesAreDisambiguated`, `TestUserRepository_SoftDeleteFreesPhoneButKeepsEmail`, `TestAuthIntegration_DeletedAccountFreesPhoneButKeepsEmail` | [E-01](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log), [E-13](#evidence-log) |
 | `AC-AUTH-008` | `API-AUTH-002` | `T-003` | #4 | `TestVerifyRegistration_ExpiredCode` | [E-01](#evidence-log) |
 | `AC-AUTH-009` | `API-AUTH-002` | `T-003` | #4 | `TestVerifyRegistration_AttemptsExhausted`, `TestVerifyRegistration_WrongCode` | [E-01](#evidence-log) |
 | `AC-AUTH-010` | `API-AUTH-001`, `API-AUTH-003` | `T-003` | #4 | `TestRegister_EnforcesResendCooldown`, `TestRegister_CooldownRejectsBeforeMutating`, `TestAuthIntegration_ResendWithinCooldownIsRateLimited` | [E-01](#evidence-log), [E-07](#evidence-log) |
@@ -66,7 +67,7 @@ INVALID_PAYLOAD`, without reading `message` — which this contract forbids.
 | `AC-AUTH-028` | `API-AUTH-001` | `T-006` | #7 | `TestAuthIntegration_RegisterVerifyLoginMe` (dev OTP path), `TestRegister_CreatesPendingAccountAndSendsCode` | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-029` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_ProviderFailureIsReported`, `TestRegister_ProviderFailureKeepsPendingAccount`, `TestRegister_ProviderFailureKeepsPendingAccountAndChallenge` | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-030` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_HidesDevOTPInProduction` | [E-01](#evidence-log) |
-| `AC-AUTH-031` | `API-AUTH-001` | `T-012` | #13 | `TestAuthIntegration_FailureCodesAreDisambiguated`, `TestRegister_RejectsEmailOwnedByAnotherAccount` | [E-01](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log) |
+| `AC-AUTH-031` | `API-AUTH-001` | `T-012` | #13 | `TestAuthIntegration_FailureCodesAreDisambiguated`, `TestRegister_RejectsEmailOwnedByAnotherAccount`, `TestRegister_DuplicateEmailKeyIsEmailConflict`, `TestUserRepository_SoftDeleteFreesPhoneButKeepsEmail`, `TestAuthIntegration_DeletedAccountFreesPhoneButKeepsEmail` | [E-01](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log), [E-13](#evidence-log) |
 
 ## Evidence Log
 
@@ -87,6 +88,10 @@ result. `Evidence record` cells above point here instead of asserting a verdict.
 | `E-10` | `make build`, `go vet ./...`, `make lint`, `make swagger-gen` | `86e2904` | build ok; vet silent; `0 issues`; swagger regenerated with no diff |
 | `E-11` | `make migrate-diff NAME=init_schema`, `make migrate-apply`, `make migrate-status` | `86e2904` | 11 up / 4 down statements; applied; `Total: 1 \| Applied: 1 \| Pending: 0` |
 | `E-12` | `go test -count=1 -race ./internal/application/auth/... ./internal/application/user/...` and `... ./test/integration/...` | `eec2d4a` | `ok` — auth service 8.87s, user service 1.97s, integration 15.76s; `TestAuthIntegration_FailureCodesAreDisambiguated` green |
+| `E-13` | `go test -count=1 -race ./internal/application/user/... ./internal/application/auth/... ./test/integration/...`, `go vet ./...`, `make build`, `make lint` | `4c256b8` | `ok` — user repo 1.10s, user service 1.66s, auth repo 1.10s, auth service 6.84s, integration 18.25s; `TestRegister_DuplicateEmailKeyIsEmailConflict`, `TestUserRepository_SoftDeleteFreesPhoneButKeepsEmail`, and `TestAuthIntegration_DeletedAccountFreesPhoneButKeepsEmail` green; vet silent, build ok, `0 issues` |
+| `E-14` | CI `migrate` job: `make migrate-apply`, `make migrate-status`, `go run ./cmd/migration -diff -name=drift_check`, `go test -count=1 -race ./test/integration/ -run Postgres` with `TEST_POSTGRES_DSN` | `1a7d4aa` | `pass` (4m30s / 4m56s) — migrations applied to an empty PostgreSQL, `Pending: 0`; regenerated Atlas diff `No changes detected`; `TestResend_ConcurrentCallsMintOneCodePostgres` ran against the migrated schema |
+| `E-15` | `go test -count=1 ./...`, `go vet ./...`, `make build`, `make lint` | `7959b39` | `ok` — `TestNewDatabases_RejectsMySQL` green; MySQL config parsing tests unchanged; vet silent, build ok, `0 issues` |
+| `E-16` | CI `migrate` job (rollback step): `make migrate-rollback`, `make migrate-status`, `make migrate-apply` | `2b968f4` | `pass` (3m33s / 4m12s) — the down migration executed; `Pending: 1` after rollback, `Pending: 0` after re-apply |
 
 ## Task Graph
 
@@ -267,9 +272,9 @@ flowchart LR
       alone cannot detect it (the serialized read already sees the revoked row), which is why the
       repository-level concurrency test owns this evidence.
     - PR/commit: `0e4b2ae`
-    - Deviations: the two findings that need infrastructure were not fixed here — the Atlas
-      migration (no database available in this environment) and the soft-delete/unique-phone
-      conflict (requires a product decision on whether deleting frees the number).
+    - Deviations: the two findings that need infrastructure were deferred here. The Atlas
+      migration was closed by `T-011`; the soft-delete/unique-phone conflict was closed by `T-013`
+      (product decision: deleting an account releases its number).
     - Residual, recorded in `design.md` risks: two *simultaneous* registers can both pass the
       cooldown gate before any challenge exists, so the loser may mutate the pending profile before
       its `429`. The sequential case is fixed and proven; closing the concurrent case needs a
@@ -320,7 +325,7 @@ flowchart LR
       only baselines an existing database and produced a schema-comment stub).
     - Apply to the development database named in `config.yaml`, confirm status, and boot the API
       with `database.sync: false` to prove the migration — not auto-migrate — defines the schema.
-    - Add a Postgres-gated integration test for the row lock (`TEST_POSTGRES_DSN`, skipped in CI).
+    - Add a Postgres-gated integration test for the row lock (`TEST_POSTGRES_DSN`).
   - Verification:
     - `make migrate-diff NAME=init_schema`, `make migrate-apply`, `make migrate-status`
     - boot + `/healthz`, `/readyz`, full auth flow over HTTP, `go test ./test/integration/ -run Postgres`
@@ -342,8 +347,8 @@ flowchart LR
       **6 successes and 6 live challenges**, proving the lock — not the re-check alone — is what
       serializes on Postgres.
     - PR/commit: `86e2904`
-    - Deviations: CI has no Postgres DSN, so the row-lock test skips there and runs only when
-      `TEST_POSTGRES_DSN` is provided.
+    - Deviations: the row-lock test skips when `TEST_POSTGRES_DSN` is unset; the CI `migrate` job
+      now provides it and runs the test against the migrated schema (`E-14`).
 
 - [x] `T-012` Disambiguate the auth failure result codes
   - Jira: [#13](https://github.com/novriyantoAli/wifi-store/issues/13)
@@ -369,6 +374,50 @@ flowchart LR
     - PR/commit: `eec2d4a`
     - Deviations: none. Login is deliberately excluded (see scope).
 
+- [x] `T-013` Release a deleted account's phone
+  - Jira: [#14](https://github.com/novriyantoAli/wifi-store/issues/14) — the deferred half of
+    `T-009`, recorded after the fact like #2–#13.
+  - Depends on: `T-012`
+  - Requirements: `REQ-AUTH-002` ("at most one **non-deleted** account per number")
+  - Acceptance criteria: `AC-AUTH-007`, `AC-AUTH-031`
+  - Contract operations: `API-AUTH-001`
+  - Scope:
+    - Make `users.phone` unique only among live rows: partial unique index
+      `WHERE deleted_at IS NULL`, declared on the entity so `migrate-diff` stays clean.
+    - Keep `users.email` unconditionally unique so a soft-deleted account still reserves its
+      address (`AC-AUTH-031` unchanged); free the address only with a hard delete.
+    - When a create collides, name the field after the transaction rolls back: a live phone owner
+      means `PHONE_ALREADY_REGISTERED`, otherwise `EMAIL_ALREADY_REGISTERED`. A failed `INSERT`
+      aborts the Postgres transaction, so the disambiguating lookup cannot run inside it.
+    - Ship the Atlas migration `20261223090000_reusable_phone_after_delete` (up + down, phone only).
+    - Refuse `database.driver: mysql` at service boot (`NewDatabases`), since MySQL cannot express
+      the partial index; the migration CLI stays driver-agnostic for generic boilerplate use.
+    - Prove that live duplicates still conflict, a deleted row frees only the phone, and the HTTP
+      flow reports the reserved email with the email code.
+  - Verification:
+    - `go test ./internal/application/user/... ./internal/application/auth/... ./test/integration/...`
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test -count=1 -race ./internal/application/user/... ./internal/application/auth/... ./test/integration/...`
+    - Result: all packages `ok`; `TestUserRepository_SoftDeleteFreesPhoneButKeepsEmail` proves live
+      conflicts still raise `gorm.ErrDuplicatedKey`, the deleted row releases the phone, and the
+      same email is still rejected; `TestAuthIntegration_DeletedAccountFreesPhoneButKeepsEmail`
+      drives register → verify → delete → `EMAIL_ALREADY_REGISTERED` → register with a fresh email
+      → verify over HTTP and shows the old password and token stop working;
+      `TestRegister_DuplicateEmailKeyIsEmailConflict` pins the code mapping for a create collision;
+      `TestNewDatabases_RejectsMySQL` proves the service fails fast instead of silently keeping the
+      number reserved on a driver without partial indexes (`E-15`).
+    - Migration: authored with the DDL GORM derives from the new tag and the existing index name,
+      because no PostgreSQL/Atlas was reachable in the authoring environment. The CI `migrate` job
+      then applied it to an empty PostgreSQL, confirmed `Pending: 0`, and regenerated an Atlas diff
+      that reported no changes — so the committed DDL matches the registered entities (`E-14`).
+    - PR/commit: `4c256b8`, `7959b39`
+    - Deviations: none functionally. `db.Setup`/`AutoMigrate` based test databases get the partial
+      index from the tag, which is what the SQLite tests assert; the CI `migrate` job applies the
+      real migration to PostgreSQL. Partial indexes are Postgres/SQLite only: GORM's MySQL driver
+      silently drops `index.Where`, so `NewDatabases` refuses `database.driver: mysql` at boot
+      instead of restoring the squatted-number bug.
+
 - [x] `T-008` Final verification
   - Jira: [#9](https://github.com/novriyantoAli/wifi-store/issues/9)
   - Depends on: `T-007`
@@ -391,8 +440,9 @@ flowchart LR
 - [x] Applicable tests, build, lint, and generated-file checks pass.
 - [x] Migration and booted-API runtime probe — first migration generated, applied, and verified on
   Postgres; the API booted with `database.sync: false` and the full auth flow was exercised over HTTP
-  (see `T-011`). CI still does not apply migrations, so a schema change without a migration is not
-  caught automatically.
+  (see `T-011`). CI applies the committed migrations to an empty PostgreSQL, round-trips the down
+  migration, and fails on any entity/migration drift, so a schema change without a migration is
+  caught automatically (`E-14`, `E-16`).
 - [x] Deviations are recorded in the design and in ADR 0001 rather than only here.
 
 ## Approval
