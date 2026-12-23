@@ -6,12 +6,13 @@
 - **Design**: [design.md](design.md)
 - **Requirements revision**: 2
 - **Contract revision**: 2
-- **Design revision**: 4
+- **Design revision**: 5
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Design status**: Approved
 - **Status**: Completed
-- **Tracker**: GitHub Issues [#2](#2)–[#14](#14) (closed records); [#1](#1) closed by `T-012`
+- **Tracker**: GitHub Issues [#2](#2)–[#14](#14) (closed records); [#16](#16) is the
+  test-harness follow-up `T-014`; [#1](#1) closed by `T-012`
 
 ## Execution Rules
 
@@ -34,6 +35,10 @@ Issue [#1](#1) was the client-side blocker this spec had to close: the client co
 distinguish the two `409 CONFLICT` causes on `POST /auth/register`, nor invalid-phone from body
 validation on `400 INVALID_PAYLOAD`, without reading `message` — which this contract forbids.
 It is closed by `T-012` (`eec2d4a`).
+
+`T-013` → [#14](#14) and `T-014` → [#16](#16) were opened after the feature completed: both are
+follow-ups discovered while running the finished loop (`T-013` the deferred half of `T-009`,
+`T-014` the test harness that could not observe the behaviour `T-013` proved).
 
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
@@ -92,6 +97,7 @@ result. `Evidence record` cells above point here instead of asserting a verdict.
 | `E-14` | CI `migrate` job: `make migrate-apply`, `make migrate-status`, `go run ./cmd/migration -diff -name=drift_check`, `go test -count=1 -race ./test/integration/ -run Postgres` with `TEST_POSTGRES_DSN` | `1a7d4aa` | `pass` (4m30s / 4m56s) — migrations applied to an empty PostgreSQL, `Pending: 0`; regenerated Atlas diff `No changes detected`; `TestResend_ConcurrentCallsMintOneCodePostgres` ran against the migrated schema |
 | `E-15` | `go test -count=1 ./...`, `go vet ./...`, `make build`, `make lint` | `7959b39` | `ok` — `TestNewDatabases_RejectsMySQL` green; MySQL config parsing tests unchanged; vet silent, build ok, `0 issues` |
 | `E-16` | CI `migrate` job (rollback step): `make migrate-rollback`, `make migrate-status`, `make migrate-apply` | `2b968f4` | `pass` (3m33s / 4m12s) — the down migration executed; `Pending: 1` after rollback, `Pending: 0` after re-apply |
+| `E-17` | `TEST_POSTGRES_DSN=… go test -count=1 -race ./...` and `go test -count=1 -race ./...` (no DSN), plus `go test ./test/integration/ -run Postgres -v` both ways and `make lint` | `f9d270b` | PostgreSQL 15 (migrations applied with `make migrate-apply`, `Pending: 0`): every package `ok`, including `test/integration` 20.2s, `auth/repository` 1.1s, `payment/repository` 2.0s — the last two had failed with cross-package `TRUNCATE` races before the advisory lock. Without the DSN the same `./...` run stays on SQLite and is `ok` (`test/integration` 18.5s), and `TestResend_ConcurrentCallsMintOneCodePostgres` reports `SKIP`; with the DSN it reports `PASS` (0.03s). A DSN pointing at an unmigrated database fails in 0.02s with `missing table "refresh_tokens": run make migrate-apply against it first`. `make lint` → `0 issues` |
 
 ## Task Graph
 
@@ -373,6 +379,39 @@ flowchart LR
       causes produce four distinct codes at HTTP level
     - PR/commit: `eec2d4a`
     - Deviations: none. Login is deliberately excluded (see scope).
+
+- [x] `T-014` Run the whole test harness on PostgreSQL
+  - Jira: [#16](https://github.com/novriyantoAli/wifi-store/issues/16) — a follow-up to `T-013`,
+    recorded after the fact like #2–#14.
+  - Depends on: `T-013`
+  - Requirements: none (test harness; no requirement changes behaviour)
+  - Acceptance criteria: strengthens the evidence for `AC-AUTH-019`, `AC-AUTH-031`, and the
+    `T-013` partial-index rule without changing their expected behaviour
+  - Contract operations: none (no transport change)
+  - Scope:
+    - `TEST_POSTGRES_DSN` switches the whole harness (`testutil.SetupTestDB`) onto PostgreSQL instead
+      of enabling one test; unset keeps in-memory SQLite, so `make test` still runs without a server.
+    - The PostgreSQL path takes its schema from the committed migrations and never from
+      `AutoMigrate`, so the suite checks the migrations; `SetupTestDatabase` truncates the owned
+      tables so every test still starts empty.
+    - Serialise test **packages** with a session advisory lock on a dedicated single-connection pool:
+      `go test ./...` runs packages as parallel processes, and one package's `TRUNCATE` would
+      otherwise delete rows another is asserting on.
+    - Fail fast with `run make migrate-apply against it first` when the DSN points at an unmigrated
+      database, instead of an unrelated repository error in whichever test runs first.
+    - Fold `TestResend_ConcurrentCallsMintOneCodePostgres` onto the harness instead of its own
+      `gorm.Open`, and add `make test-integration-pg`.
+  - Verification:
+    - `go test ./...` with and without `TEST_POSTGRES_DSN`; `make lint`.
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `TEST_POSTGRES_DSN=… go test -count=1 -race ./...`; `go test -count=1 -race ./...`;
+      `go test ./test/integration/ -run Postgres -v` with and without the DSN; `make lint` (`E-17`).
+    - Result: both modes `ok`; the row-lock test reports `PASS` with the DSN and `SKIP` without it,
+      which is the behaviour the spec described before the change.
+    - Deviations: CI is untouched — the `test` job keeps the SQLite suite, and the `migrate` job
+      keeps the only PostgreSQL run, because that job is the one with a Postgres service. Making the
+      whole suite part of CI is a separate decision, not a harness detail.
 
 - [x] `T-013` Release a deleted account's phone
   - Jira: [#14](https://github.com/novriyantoAli/wifi-store/issues/14) — the deferred half of

@@ -8,7 +8,7 @@
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Status**: Approved
-- **Design revision**: 4
+- **Design revision**: 5
 
 ## Architecture References
 
@@ -359,8 +359,12 @@ erDiagram
 - **Runtime**: `make build`, `make vet`/`make lint`, `make swagger-gen`, and Swagger inspection of
   the seven auth paths plus the `BearerAuth` security definition; the API booted against Postgres
   with `database.sync: false` and the full auth flow exercised over HTTP.
-- **Database-specific**: `TEST_POSTGRES_DSN` enables `TestResend_ConcurrentCallsMintOneCodePostgres`,
-  the only test that can observe a row lock; the CI `migrate` job sets it and runs the test.
+- **Database-specific**: `TEST_POSTGRES_DSN` moves the whole harness (repositories and the
+  integration suite) onto PostgreSQL, where row locks and the partial unique index exist at all;
+  unset keeps every test on in-memory SQLite. On that path the schema comes from the committed
+  migrations rather than `AutoMigrate`, so the suite also checks them. `make test-integration-pg`
+  runs it; the CI `migrate` job still owns the only PostgreSQL run, because it is the job with a
+  Postgres service.
 
 ## Risks and Tradeoffs
 
