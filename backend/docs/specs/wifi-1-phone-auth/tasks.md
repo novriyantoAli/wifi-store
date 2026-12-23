@@ -237,6 +237,11 @@ flowchart LR
     - Deviations: the two findings that need infrastructure were not fixed here — the Atlas
       migration (no database available in this environment) and the soft-delete/unique-phone
       conflict (requires a product decision on whether deleting frees the number).
+    - Residual, recorded in `design.md` risks: two *simultaneous* registers can both pass the
+      cooldown gate before any challenge exists, so the loser may mutate the pending profile before
+      its `429`. The sequential case is fixed and proven; closing the concurrent case needs a
+      conditional write (`updated_at` optimistic check) or a repository transaction seam, which is a
+      separate, explicit change.
 
 - [x] `T-008` Final verification
   - Jira: `Unassigned`

@@ -300,3 +300,46 @@ func TestAuthIntegration_RegistrationRejectsForeignEmail(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 	assert.Equal(t, "CONFLICT", string(env.Code))
 }
+
+// A cooldown rejection must not touch the pending account: original name, email and
+// password all survive, and no replacement code is issued (review C3 / API-AUTH-001).
+func TestAuthIntegration_CooldownRejectionLeavesPendingProfileUntouched(t *testing.T) {
+	r, sender := setupAuthIntegration(t)
+
+	w, _ := call(t, r, http.MethodPost, "/api/v1/auth/register",
+		`{"name":"Siti","phone":"081234567890","password":"password123","email":"siti@example.com"}`, "")
+	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+	firstCode := extractCode(t, sender.last())
+
+	// Immediately re-submit with a different name, email and password.
+	w, env := call(t, r, http.MethodPost, "/api/v1/auth/register",
+		`{"name":"Pengganti","phone":"081234567890","password":"hijacked123","email":"evil@example.com"}`, "")
+	require.Equal(t, http.StatusTooManyRequests, w.Code, w.Body.String())
+	assert.Equal(t, "RATE_LIMITED", string(env.Code))
+
+	meta, ok := env.Data.(map[string]any)
+	require.True(t, ok, "the 429 must expose retry_after_seconds")
+	assert.Contains(t, meta, "retry_after_seconds")
+
+	// No new code was issued, so the original one still verifies.
+	assert.Equal(t, firstCode, extractCode(t, sender.last()))
+
+	w, env = call(t, r, http.MethodPost, "/api/v1/auth/register/verify",
+		`{"phone":"081234567890","otp":"`+firstCode+`"}`, "")
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	access := env.Data.(map[string]any)["token"].(map[string]any)["access_token"].(string)
+
+	w, env = call(t, r, http.MethodGet, "/api/v1/auth/me", "", access)
+	require.Equal(t, http.StatusOK, w.Code)
+	me := env.Data.(map[string]any)
+	assert.Equal(t, "Siti", me["name"], "the rejected request must not rename the account")
+	assert.Equal(t, "siti@example.com", me["email"], "the rejected request must not replace the email")
+
+	w, _ = call(t, r, http.MethodPost, "/api/v1/auth/login",
+		`{"phone":"081234567890","password":"password123"}`, "")
+	assert.Equal(t, http.StatusOK, w.Code, "the original password must still work")
+
+	w, _ = call(t, r, http.MethodPost, "/api/v1/auth/login",
+		`{"phone":"081234567890","password":"hijacked123"}`, "")
+	assert.Equal(t, http.StatusUnauthorized, w.Code, "the rejected password must not be stored")
+}

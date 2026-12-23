@@ -354,6 +354,16 @@ erDiagram
   added (needs Redis to be guaranteed).
 - Concurrent resends can both pass the cooldown check; the later challenge wins, so at worst a
   customer sees the newest code and the older becomes invalid.
+- **Residual race on register (open).** The cooldown gate runs before any write, so a *sequential*
+  re-submit inside the cooldown cannot mutate a pending account. Two *simultaneous* registers for
+  the same phone can still both pass the gate before either challenge exists: both write the
+  account, then the second is rejected inside `issueChallenge` with `429` — after its name, email
+  and password already replaced the first caller's. Closing it needs a write that is conditional on
+  the row being unchanged (optimistic check on `updated_at`, or a transaction spanning the account
+  write and challenge insert through a repository transaction seam). Chosen remediation is an
+  explicit decision, not a silent one: the conditional update is the smaller change and keeps the
+  repositories as they are; the transaction seam would also fix resend. Until then, treat "one
+  pending profile per phone" as order-dependent under true concurrency.
 - Verification activation is not atomic with token creation; a failure means the customer logs in
   again rather than retrying verification.
 
