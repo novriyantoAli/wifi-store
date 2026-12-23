@@ -204,6 +204,27 @@ func SetupTestDatabase() (*database.Database, error) {
 	return &database.Database{DB: gdb}, nil
 }
 
+// PinSQLitePool caps the pool at one connection while the harness runs on SQLite,
+// whose in-memory database lives per connection: without the pin the schema is
+// invisible to every other connection, so a test sees an empty database.
+//
+// On PostgreSQL the call is a no-op on purpose. There, a pin would serialise the
+// very goroutines a concurrency test wants to race — the test would still pass
+// while proving only the row-count guard, never the race itself.
+func PinSQLitePool(gormDB *gorm.DB) error {
+	if gormDB.Dialector.Name() != "sqlite" {
+		return nil
+	}
+
+	sqlDB, err := gormDB.DB()
+	if err != nil {
+		return err
+	}
+
+	sqlDB.SetMaxOpenConns(1)
+	return nil
+}
+
 // CleanDB removes every row from the tables the harness owns.
 func CleanDB(db *gorm.DB) error {
 	if db.Dialector.Name() == "postgres" {

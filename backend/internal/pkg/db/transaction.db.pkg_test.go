@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	database "vibe-ddd-golang/internal/pkg/db"
+	"vibe-ddd-golang/internal/pkg/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,9 +32,7 @@ func newDatabase(t *testing.T) *database.Database {
 
 	// SQLite's in-memory database is per connection: one connection keeps the
 	// transaction and the assertions looking at the same data.
-	sqlDB, err := gormDB.DB()
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1)
+	require.NoError(t, testutil.PinSQLitePool(gormDB))
 
 	require.NoError(t, gormDB.AutoMigrate(&seamRow{}))
 	return &database.Database{DB: gormDB}

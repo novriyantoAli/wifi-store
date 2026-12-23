@@ -24,7 +24,7 @@ import (
 
 // pendingAccount wires the real repositories, the real transaction seam, and a
 // pending account for itPhone; it returns everything a resend test needs.
-func pendingAccount(t *testing.T, maxOpenConns int) (
+func pendingAccount(t *testing.T) (
 	authService.AuthService, authRepo.AuthRepository, *databaseHandle,
 ) {
 	t.Helper()
@@ -32,9 +32,7 @@ func pendingAccount(t *testing.T, maxOpenConns int) (
 	require.NoError(t, err)
 
 	gormDB := db.DB // the embedded *gorm.DB; Database.DB shadows the method name
-	sqlDB, err := gormDB.DB()
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(maxOpenConns)
+	require.NoError(t, testutil.PinSQLitePool(gormDB))
 
 	log := testutil.NewSilentLogger()
 	users := userRepo.NewUserRepository(params.Params{MainDB: db}, log)
@@ -71,7 +69,7 @@ func liveChallenges(t *testing.T, h *databaseHandle) int64 {
 // live one (REQ-AUTH-003: at most one outstanding challenge).
 func TestResend_SecondCallWithinCooldownKeepsOneLiveChallenge(t *testing.T) {
 	ctx := context.Background()
-	svc, _, h := pendingAccount(t, 1)
+	svc, _, h := pendingAccount(t)
 
 	first, err := svc.ResendRegistrationOTP(ctx, &authDto.ResendOTPRequest{Phone: itPhone})
 	require.NoError(t, err)
@@ -93,7 +91,7 @@ func TestResend_SecondCallWithinCooldownKeepsOneLiveChallenge(t *testing.T) {
 // behavior; this test proves the re-check-in-transaction ordering.
 func TestResend_ConcurrentCallsMintOneCode(t *testing.T) {
 	ctx := context.Background()
-	svc, _, h := pendingAccount(t, 1)
+	svc, _, h := pendingAccount(t)
 
 	const contenders = 6
 	var (

@@ -6,13 +6,13 @@
 - **Design**: [design.md](design.md)
 - **Requirements revision**: 2
 - **Contract revision**: 2
-- **Design revision**: 5
+- **Design revision**: 6
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Design status**: Approved
 - **Status**: Completed
 - **Tracker**: GitHub Issues [#2](#2)–[#14](#14) (closed records); [#16](#16) is the
-  test-harness follow-up `T-014`; [#1](#1) closed by `T-012`
+  test-harness follow-up `T-014` and [#18](#18) its `T-015` follow-up; [#1](#1) closed by `T-012`
 
 ## Execution Rules
 
@@ -99,6 +99,7 @@ result. `Evidence record` cells above point here instead of asserting a verdict.
 | `E-16` | CI `migrate` job (rollback step): `make migrate-rollback`, `make migrate-status`, `make migrate-apply` | `2b968f4` | `pass` (3m33s / 4m12s) — the down migration executed; `Pending: 1` after rollback, `Pending: 0` after re-apply |
 | `E-17` | `TEST_POSTGRES_DSN=… go test -count=1 -race ./...` and `go test -count=1 -race ./...` (no DSN), plus `go test ./test/integration/ -run Postgres -v` both ways and `make lint` | `f9d270b` | PostgreSQL 15 (migrations applied with `make migrate-apply`, `Pending: 0`): every package `ok`, including `test/integration` 20.2s, `auth/repository` 1.1s, `payment/repository` 2.0s — the last two had failed with cross-package `TRUNCATE` races before the advisory lock. Without the DSN the same `./...` run stays on SQLite and is `ok` (`test/integration` 18.5s), and `TestResend_ConcurrentCallsMintOneCodePostgres` reports `SKIP`; with the DSN it reports `PASS` (0.03s). A DSN pointing at an unmigrated database fails in 0.02s with `missing table "refresh_tokens": run make migrate-apply against it first`. `make lint` → `0 issues` |
 | `E-18` | PR #17 CI run: `test`, `lint`, `drift`, `smoke`, and the `migrate` job's `Postgres-only row lock test` (`TEST_POSTGRES_DSN` against `postgres:16`) | `f517739` | all five jobs `pass` (test 6m27s, lint 3m41s, migrate 5m9s, smoke 1m53s, drift 51s) — so CI's PostgreSQL 16 accepted the harness (migrated schema found, advisory lock taken, row-lock test `PASS` instead of `SKIP`) and the SQLite `test` job stayed green on the same commit |
+| `E-19` | `go test -count=1 -race ./...` with and without `TEST_POSTGRES_DSN`, `make test-integration-pg`, `make lint`; plus the mutation experiment on `RotateRefreshToken` | `6f701c2` | PostgreSQL 15: `internal/pkg/db` 1.05s, `auth/repository` 1.10s, `test/integration` 19.0s, all `ok`; SQLite: `internal/pkg/db` 1.05s, `auth/repository` 1.08s, `test/integration` 18.7s, all `ok`; `make test-integration-pg` `ok`; `make lint` `0 issues`. Mutation experiment: read-then-write `RotateRefreshToken` **passed** `TestRotateRefreshToken_ConcurrentCallsStoreOneSuccessor` on PostgreSQL without a widened window (`ok` 0.03s) and on SQLite (`ok` 0.008s); the same mutant with a 30 ms sleep between read and write **failed** on PostgreSQL with `expected: 1, actual: 8` live successors (0.07s). Source restored afterwards (`git diff` clean) |
 
 ## Task Graph
 
@@ -411,9 +412,43 @@ flowchart LR
       PR #17 CI on `postgres:16` (`E-18`).
     - Result: both modes `ok`; the row-lock test reports `PASS` with the DSN and `SKIP` without it,
       which is the behaviour the spec described before the change.
-    - Deviations: CI is untouched — the `test` job keeps the SQLite suite, and the `migrate` job
-      keeps the only PostgreSQL run, because that job is the one with a Postgres service. Making the
-      whole suite part of CI is a separate decision, not a harness detail.
+    - Deviations: at the time of `T-014` CI was untouched — the `test` job kept the SQLite suite and
+      the `migrate` job kept the only PostgreSQL run. `T-015` closed that gap, so the `migrate` job
+      now runs the whole suite against its migrated database.
+
+- [x] `T-015` Pin the test pool only on SQLite, and run the suite against PostgreSQL in CI
+  - Jira: [#18](https://github.com/novriyantoAli/wifi-store/issues/18) — the retro follow-up to
+    `T-014`, discovered by re-reading the session that merged it.
+  - Depends on: `T-014`
+  - Requirements: none (test harness)
+  - Acceptance criteria: strengthens the evidence for `AC-AUTH-019` and `AC-AUTH-021` without
+    changing their expected behaviour
+  - Contract operations: none
+  - Scope:
+    - Move the "pin the pool to one connection" rule behind `testutil.PinSQLitePool`: it pins on
+      SQLite (whose in-memory database lives per connection) and is a no-op on PostgreSQL, where a
+      pin serialises the goroutines a concurrency test wants to race.
+    - Replace the six hand-rolled pins with the helper, and drop `pendingAccount`'s `maxOpenConns`
+      parameter, whose only two call sites both passed `1`.
+    - Run the whole integration suite in the CI `migrate` job, which already has a migrated
+      PostgreSQL and a `TEST_POSTGRES_DSN`, instead of `-run Postgres` (one test).
+  - Verification:
+    - `go test -race ./...` with and without `TEST_POSTGRES_DSN`; `make test-integration-pg`; CI.
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test -count=1 -race ./...` both modes; `make test-integration-pg`;
+      `make lint` (`E-19`).
+    - Result: both modes `ok`. The mutation experiment in the deviations is the evidence that the
+      pin change is necessary, not that it is sufficient.
+    - Deviations: **unpinning is necessary but not sufficient.** A deliberately non-atomic
+      `RotateRefreshToken` (read-then-write without the `revoked_at IS NULL` predicate) still
+      passes `TestRotateRefreshToken_ConcurrentCallsStoreOneSuccessor` in a single run on
+      PostgreSQL: the read-to-write window is sub-millisecond, so scheduling usually serialises the
+      eight contenders and the test falls back to checking the row-count guard. Widening the same
+      window with a 30 ms sleep makes that mutant fail on PostgreSQL with eight successors, which
+      proves the connection-level race is real and that the test does not force the interleaving. A
+      deterministic interleaving test — two explicit transactions, one held open across a barrier —
+      is the remaining follow-up, deliberately left out of this task.
 
 - [x] `T-013` Release a deleted account's phone
   - Jira: [#14](https://github.com/novriyantoAli/wifi-store/issues/14) — the deferred half of

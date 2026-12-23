@@ -32,12 +32,8 @@ func TestRefresh_ConcurrentRotationYieldsOneSession(t *testing.T) {
 	db, err := testutil.SetupTestDatabase()
 	require.NoError(t, err)
 
-	// SQLite's in-memory database is per connection; serialize to one so every
-	// goroutine sees the same schema, the way a server database serializes writes.
 	gormDB := db.DB // the embedded *gorm.DB; Database.DB shadows the method name
-	sqlDB, err := gormDB.DB()
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1)
+	require.NoError(t, testutil.PinSQLitePool(gormDB))
 
 	log := testutil.NewSilentLogger()
 	users := userRepo.NewUserRepository(params.Params{MainDB: db}, log)
