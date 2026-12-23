@@ -116,10 +116,14 @@ jobs:
           make migrate-apply
           make migrate-status | tee /tmp/status-reapplied.txt
           grep -q "Pending: 0" /tmp/status-reapplied.txt
-      - name: Postgres-only row lock test
+      - name: Test suite against PostgreSQL
+        # The `test` job covers SQLite, where row locks and partial unique indexes do
+        # not exist. This job has the migrated database the harness needs, so the whole
+        # suite runs here too: a change that breaks the PostgreSQL path (pool sizing,
+        # package serialisation, the migration-derived schema) fails on every push.
         env:
           TEST_POSTGRES_DSN: host=localhost user=postgres password=postgres dbname=vibe_db port=5432 sslmode=disable
-        run: go test -count=1 -race ./test/integration/ -run Postgres
+        run: go test -count=1 -race ./test/...
 
   smoke:
     runs-on: ubuntu-latest
