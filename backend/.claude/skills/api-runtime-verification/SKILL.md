@@ -21,8 +21,12 @@ If any target may be shared, stop and ask.
 
 ## Flow
 
-1. Record pre-existing API/database processes and containers. Reuse safe local infrastructure;
-   create a disposable Postgres container only when permitted by the parent task.
+1. Record pre-existing API/database processes and containers. Reuse safe local infrastructure; when
+   the parent task permits it, create a disposable Postgres container. On a machine with no
+   container runtime, reach for a disposable PostgreSQL through `TEST_POSTGRES_DSN` instead: migrate
+   it with `make migrate-apply`, then boot the API or run `make test-integration-pg` against it. See
+   [README § Testing](../../../README.md#testing). The harness truncates the tables it owns, so that
+   DSN must never name a shared database.
 2. Build and start the API while capturing its exact PID and logs.
 3. Poll `/healthz` for at most 30 seconds. On timeout, preserve the relevant log excerpt and stop
    the process created by the task.
@@ -44,6 +48,12 @@ curl -sf http://localhost:8080/healthz
 curl -sf http://localhost:8080/readyz
 curl -sf http://localhost:8080/api/v1/users \
   | jq -e '.requestId and .code and (.debug != null)'
+
+# no container runtime: a disposable PostgreSQL named by the DSN
+DATABASE_HOST=127.0.0.1 DATABASE_PORT=5432 DATABASE_USER=postgres \
+  DATABASE_PASSWORD=postgres DATABASE_DB_NAME=vibe_check make migrate-apply
+TEST_POSTGRES_DSN='host=127.0.0.1 port=5432 user=postgres password=postgres dbname=vibe_check sslmode=disable' \
+  make test-integration-pg
 ```
 
 Adapt configuration through the existing Viper configuration mechanism; do not introduce
@@ -60,6 +70,8 @@ ad-hoc environment reads in application code.
 ## Hard rules
 
 - Never infer that a database is disposable from its hostname alone; confirm configuration.
+- A database named by `TEST_POSTGRES_DSN` is truncated by the test harness: treat it as disposable
+  for certain before pointing the variable at it.
 - Never use `pkill`, broad process matching, or remove pre-existing containers.
 - Runtime success does not replace tests; it complements them.
 - Report actual observed statuses and codes, never expected values as results.
