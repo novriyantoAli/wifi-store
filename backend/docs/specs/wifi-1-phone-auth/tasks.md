@@ -275,6 +275,43 @@ flowchart LR
     - PR/commit: follow-up commit on `main`
     - Deviations: none.
 
+- [x] `T-011` Ship the first Atlas migration and verify the runtime on Postgres
+  - Jira: `Unassigned`
+  - Depends on: `T-010`
+  - Requirements: all (deployment path)
+  - Acceptance criteria: all (environment evidence)
+  - Contract operations: all
+  - Scope:
+    - Generate `migrations/20261223004546_init_schema.{up,down}.sql` from the registered
+      entity set with `make migrate-diff` (the connected database was empty; `migrate-init`
+      only baselines an existing database and produced a schema-comment stub).
+    - Apply to the development database named in `config.yaml`, confirm status, and boot the API
+      with `database.sync: false` to prove the migration — not auto-migrate — defines the schema.
+    - Add a Postgres-gated integration test for the row lock (`TEST_POSTGRES_DSN`, skipped in CI).
+  - Verification:
+    - `make migrate-diff NAME=init_schema`, `make migrate-apply`, `make migrate-status`
+    - boot + `/healthz`, `/readyz`, full auth flow over HTTP, `go test ./test/integration/ -run Postgres`
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `make migrate-diff NAME=init_schema` → 11 up statements / 4 down; `make migrate-apply`
+      → applied, `make migrate-status` → `Total: 1 | Applied: 1 | Pending: 0`
+    - Schema: `otp_challenges`, `payments`, `refresh_tokens`, `users` (+ unique indexes on
+      `users.phone`, `users.email`, `refresh_tokens.token_hash`)
+    - Runtime on Postgres with `sync: false`: `healthz=200 readyz=200`, no auto-migration in the
+      boot log, and a login for an account created earlier returns `OK` with `status: active`
+    - HTTP flow: anonymous `/users` → `401 UNAUTHORIZED`; register → `202` with `dev_otp`;
+      verify → `201` with `status: active`; `/auth/me` → `200`; login with `0812-0000-0001` → `200`;
+      refresh rotation → `200` with a new token, replay of the old token → `401`; logout → `200`,
+      refresh after logout → `401`; register on an active phone → `409`; re-register inside the
+      cooldown → `429` with `retry_after_seconds: 60`
+    - Row lock on Postgres: `TestResend_ConcurrentCallsMintOneCodePostgres` passes 3/3 runs (one
+      success, five throttled, one live challenge). Removing `LockByPhone` makes it fail with
+      **6 successes and 6 live challenges**, proving the lock — not the re-check alone — is what
+      serializes on Postgres.
+    - PR/commit: follow-up commit on `main`
+    - Deviations: CI has no Postgres DSN, so the row-lock test skips there and runs only when
+      `TEST_POSTGRES_DSN` is provided.
+
 - [x] `T-008` Final verification
   - Jira: `Unassigned`
   - Depends on: `T-007`
@@ -295,7 +332,10 @@ flowchart LR
 - [x] Required ADRs (0001) match the implementation.
 - [x] Generated Swagger matches the approved contract for the seven auth paths and security definition.
 - [x] Applicable tests, build, lint, and generated-file checks pass.
-- [ ] Migration and booted-API runtime probe — **not possible in this environment**: no `config.yaml`, no reachable PostgreSQL, and no baseline migration set. Required before first deployment: run `make migrate-diff NAME=add_auth` against a live database and `make verify-api`.
+- [x] Migration and booted-API runtime probe — first migration generated, applied, and verified on
+  Postgres; the API booted with `database.sync: false` and the full auth flow was exercised over HTTP
+  (see `T-011`). CI still does not apply migrations, so a schema change without a migration is not
+  caught automatically.
 - [x] Deviations are recorded in the design and in ADR 0001 rather than only here.
 
 ## Approval

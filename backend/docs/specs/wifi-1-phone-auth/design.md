@@ -348,13 +348,17 @@ erDiagram
 - **Integration**: real repositories + service + handler over SQLite for registration, verification,
   login, lockout, refresh rotation, logout, and protected-route access.
 - **Runtime**: `make build`, `make vet`/`make lint`, `make swagger-gen`, and Swagger inspection of
-  the seven auth paths plus the `BearerAuth` security definition.
+  the seven auth paths plus the `BearerAuth` security definition; the API booted against Postgres
+  with `database.sync: false` and the full auth flow exercised over HTTP.
+- **Database-specific**: `TEST_POSTGRES_DSN` enables `TestResend_ConcurrentCallsMintOneCodePostgres`,
+  the only test that can observe a row lock; CI skips it.
 
 ## Risks and Tradeoffs
 
-- No Atlas migration ships with this feature: `migrations/` has no baseline and no database is
-  reachable in this environment. Development relies on `database.sync`; deploying requires generating
-  the first migration with `make migrate-diff` against a live database.
+- The first Atlas migration is committed (`migrations/20261223004546_init_schema.*`) and the API now
+  boots on it with `database.sync: false`. Residual gap: CI does not apply migrations or compare the
+  entity set against `migrations/`, so an entity change can still land without a migration. A drift
+  check (generate a diff and assert it is empty) is the obvious guardrail.
 - `sms.LogSender` is the only provider; production must register a real `sms.Sender` before launch
   or codes reach only the log.
 - gRPC `CreateUser` and `UpdateUserPassword` fall through to `Unimplemented` because `protoc` is
@@ -373,9 +377,10 @@ erDiagram
 - Account lockout is a denial-of-service surface for a known phone number until per-IP limiting is
   added (needs Redis to be guaranteed).
 - **Concurrent resends are closed** by the account row lock plus the in-transaction cooldown
-  re-check (ADR 0002): one code is minted, the rest get `429`. Residual limitation: the guarantee
-  relies on the database honoring `FOR UPDATE`, which SQLite ignores, so the lock's cross-connection
-  effect is unverified in CI and must be exercised against Postgres before it is relied on.
+  re-check (ADR 0002): one code is minted, the rest get `429`. Verified on Postgres via
+  `TestResend_ConcurrentCallsMintOneCodePostgres` (`TEST_POSTGRES_DSN`), which fails with six
+  successes and six live challenges when `LockByPhone` is removed. CI has no database, so that test
+  skips there; the SQLite suite still covers the re-check ordering.
 - Verification activation is not atomic with token creation; a failure means the customer logs in
   again rather than retrying verification.
 

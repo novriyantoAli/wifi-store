@@ -30,6 +30,9 @@ Run inside the repo root:
 
 Single test: `go test -race -run TestName ./internal/application/<domain>/...`
 
+`TEST_POSTGRES_DSN` enables the Postgres-only tests (currently the resend row-lock check, which
+SQLite cannot observe); they skip when it is unset, so CI runs without a database.
+
 ### Migrations (Atlas, `cmd/migration`)
 
 | Target | Purpose |
@@ -39,6 +42,10 @@ Single test: `go test -race -run TestName ./internal/application/<domain>/...`
 | `make migrate-rollback` (`VERSION=`) | roll back last (or to a version) |
 | `make migrate-init NAME=init_schema` | generate the initial migration |
 | `make migrate-diff NAME=add_x` (`DEV_DSN=` optional) | diff entities → new migration |
+
+`migrate-init` baselines the **connected** database (it emits the difference from what is already
+there, so an empty database yields a schema-comment stub). Use `migrate-diff` to generate the schema
+**from the registered entities**; that is the command for a first migration on an empty database.
 
 `migrate-diff` uses `database.*` / `DATABASE_*` as the existing schema when `DEV_DSN` is
 omitted. It builds the registered GORM entities in a temporary PostgreSQL schema or MySQL
