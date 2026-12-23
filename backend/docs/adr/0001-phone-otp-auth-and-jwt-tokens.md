@@ -44,6 +44,11 @@ Credentials live in a new `auth` domain; the `user` domain keeps profile reads a
 creation and password changes are removed from the `user` transport surface so a single code path
 owns them.
 
+Deleting an account soft-deletes the row: history stays, while the partial unique index on
+`users.phone` (`deleted_at IS NULL`) releases the number for a future registration, whose OTP step
+proves ownership again. `users.email` stays unconditionally unique, so the address remains reserved
+until the row is hard-deleted.
+
 ## Consequences
 
 **Positive**
