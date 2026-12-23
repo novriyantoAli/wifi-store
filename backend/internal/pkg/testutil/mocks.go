@@ -59,6 +59,14 @@ func (m *MockUserRepository) Delete(ctx context.Context, id uint) error {
 	return m.Called(ctx, id).Error(0)
 }
 
+func (m *MockUserRepository) LockByPhone(ctx context.Context, phone string) (*userEntity.User, error) {
+	args := m.Called(ctx, phone)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*userEntity.User), args.Error(1)
+}
+
 func (m *MockUserRepository) EmailExists(ctx context.Context, email string) (bool, error) {
 	args := m.Called(ctx, email)
 	return args.Bool(0), args.Error(1)

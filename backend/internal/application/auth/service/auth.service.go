@@ -223,6 +223,16 @@ func (s *authService) ResendRegistrationOTP(
 
 	var code string
 	err := s.tx.Transaction(ctx, func(ctx context.Context) error {
+		// Serialize resends for this phone: the loser blocks here, then sees the
+		// winner's challenge in createChallenge and is throttled instead of minting
+		// a second live code.
+		if _, err := s.users.LockByPhone(ctx, canonical); err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return response.NewNotFoundException("registration not found")
+			}
+			return response.NewInternalServerException("failed to lock account").WithCause(err)
+		}
+
 		issued, appErr := s.createChallenge(ctx, canonical, entity.OTPPurposeRegister, time.Now().UTC())
 		if appErr != nil {
 			return appErr

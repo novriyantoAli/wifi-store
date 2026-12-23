@@ -9,6 +9,7 @@ import (
 	database "vibe-ddd-golang/internal/pkg/db"
 
 	"go.uber.org/zap"
+	"gorm.io/gorm/clause"
 )
 
 type UserRepository interface {
@@ -16,6 +17,7 @@ type UserRepository interface {
 	GetByID(ctx context.Context, id uint) (*entity.User, error)
 	GetByEmail(ctx context.Context, email string) (*entity.User, error)
 	GetByPhone(ctx context.Context, phone string) (*entity.User, error)
+	LockByPhone(ctx context.Context, phone string) (*entity.User, error)
 	GetAll(ctx context.Context, filter *dto.UserFilter) ([]entity.User, int64, error)
 	Update(ctx context.Context, user *entity.User) error
 	Delete(ctx context.Context, id uint) error
@@ -59,6 +61,21 @@ func (r *userRepository) GetByEmail(ctx context.Context, email string) (*entity.
 func (r *userRepository) GetByPhone(ctx context.Context, phone string) (*entity.User, error) {
 	var user entity.User
 	if err := r.db.WithContext(ctx).Where("phone = ?", phone).First(&user).Error; err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
+// LockByPhone loads the account with a write lock, serializing writers that address
+// the same phone inside one transaction. Outside a transaction the lock clause is a
+// no-op. Concurrent resends rely on it so only one can mint a code.
+func (r *userRepository) LockByPhone(ctx context.Context, phone string) (*entity.User, error) {
+	var user entity.User
+	err := r.db.WithContext(ctx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("phone = ?", phone).
+		First(&user).Error
+	if err != nil {
 		return nil, err
 	}
 	return &user, nil

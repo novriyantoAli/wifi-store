@@ -251,7 +251,9 @@ registered` even when the submitted email is also taken.
 - **Transaction boundary**: invalidating the previous challenge and inserting the new one commit
   together; delivery follows the commit.
 - **Idempotency**: Not idempotent; one code per cooldown window.
-- **Concurrency**: The cooldown is evaluated against the newest outstanding challenge.
+- **Concurrency**: The cooldown is evaluated against the newest outstanding challenge, re-checked
+  inside the transaction that writes it, and the account row is locked for update first, so two
+  concurrent resends for one phone cannot both mint a code: one succeeds and the rest return `429`.
 - **Data exposure**: Same as `API-AUTH-001`.
 
 ### Compatibility

@@ -257,12 +257,17 @@ flowchart LR
       failure still leaves the pending account (AC-AUTH-029).
     - `DatabaseResult.Transactor` exposes the seam through fx; the auth service takes it as a
       dependency.
+    - Resend locks the account row (`UserRepository.LockByPhone`, `SELECT … FOR UPDATE`) inside the
+      transaction before the cooldown re-check, so concurrent resends cannot leave two live codes.
   - Verification:
     - `go test ./internal/pkg/db/... ./internal/application/auth/... ./test/integration/...`
   - Completion evidence:
     - Status: Complete
     - Command/test: `go test ./internal/pkg/db/... ./internal/application/auth/... ./test/integration/...`
     - Result: all packages `ok`; 5 seam tests plus 3 integration tests
+    - Resend evidence: `TestResend_SecondCallWithinCooldownKeepsOneLiveChallenge`,
+      `TestResend_ConcurrentCallsMintOneCode`, `TestUserRepository_LockByPhone`. Removing the
+      in-transaction cooldown re-check makes the concurrent test mint 6 codes instead of 1.
     - Mutation check: replacing `s.tx.Transaction` with a direct call makes
       `TestRegister_ConcurrentWinnerRollsBackAccountCreation` fail (`expected record not found`) and
       `TestRegister_ConcurrentWinnerRollsBackProfileUpdate` fail (`expected "Siti"`), proving the

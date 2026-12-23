@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func newRepo(t *testing.T) repository.UserRepository {
@@ -139,4 +140,21 @@ func TestUserRepository_UpdateAndDelete(t *testing.T) {
 	require.NoError(t, repo.Delete(ctx, u.ID))
 	_, err = repo.GetByID(ctx, u.ID)
 	assert.Error(t, err)
+}
+
+func TestUserRepository_LockByPhone(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	require.NoError(t, repo.Create(ctx, &entity.User{
+		Name: "Locked", Phone: "+628123450000", Password: "h",
+		Role: entity.UserRoleCustomer, Status: entity.UserStatusPending,
+	}))
+
+	user, err := repo.LockByPhone(ctx, "+628123450000")
+	require.NoError(t, err)
+	assert.Equal(t, "+628123450000", user.Phone)
+
+	_, err = repo.LockByPhone(ctx, "+628123459999")
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
 }

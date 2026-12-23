@@ -252,6 +252,10 @@ erDiagram
 - Registration and resend wrap their writes in `db.Transactor` (ADR 0002): the account write and the
   challenge insert commit together, and the cooldown is re-checked inside that transaction, so the
   loser of two simultaneous requests rolls its own account write back.
+- Resend takes a write lock on the account row (`LockByPhone`, `SELECT … FOR UPDATE`) before the
+  cooldown re-check, so two resends for the same phone serialize: the loser sees the winner's
+  challenge and is throttled instead of minting a second live code. The lock is a Postgres behavior;
+  the SQLite suite proves the re-check ordering, not cross-connection locking.
 - Refresh rotation is transactional and conditional on `revoked_at IS NULL` **and** on the update
   affecting exactly one row; a lost race stores no successor and yields `401`. Verified by racing
   eight callers against the same unredeemed token at the repository level — removing the row-count
@@ -368,8 +372,10 @@ erDiagram
   keeping transaction bodies small; the tradeoff is recorded in ADR 0002.
 - Account lockout is a denial-of-service surface for a known phone number until per-IP limiting is
   added (needs Redis to be guaranteed).
-- Concurrent resends can both pass the cooldown check; the later challenge wins, so at worst a
-  customer sees the newest code and the older becomes invalid.
+- **Concurrent resends are closed** by the account row lock plus the in-transaction cooldown
+  re-check (ADR 0002): one code is minted, the rest get `429`. Residual limitation: the guarantee
+  relies on the database honoring `FOR UPDATE`, which SQLite ignores, so the lock's cross-connection
+  effect is unverified in CI and must be exercised against Postgres before it is relied on.
 - Verification activation is not atomic with token creation; a failure means the customer logs in
   again rather than retrying verification.
 
