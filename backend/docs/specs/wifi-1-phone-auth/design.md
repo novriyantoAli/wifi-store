@@ -393,7 +393,9 @@ erDiagram
   Deleting does not remove `otp_challenges` or `refresh_tokens` rows either: refresh and `/auth/me`
   reject the deleted principal because lookups are soft-delete scoped, and an outstanding
   registration code can throttle a re-registration for at most its remaining cooldown (default
-  60 s).
+  60 s). The rule needs a partial index, so the service refuses `database.driver: mysql` at boot
+  (`NewDatabases`) rather than silently keeping the number reserved; the generic migration tooling
+  still supports MySQL.
 - Account lockout is a denial-of-service surface for a known phone number until per-IP limiting is
   added (needs Redis to be guaranteed).
 - **Concurrent resends are closed** by the account row lock plus the in-transaction cooldown

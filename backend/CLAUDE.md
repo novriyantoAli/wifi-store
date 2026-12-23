@@ -144,7 +144,8 @@ empty to boot on Postgres alone. `database.sync: true` runs GORM auto-migrate on
 returns a token pair. Login is phone + password with DB-backed lockout; sessions are opaque
 refresh tokens stored hashed and rotated on use; access tokens are HS256 JWTs verified by
 `middleware.Auth` and surfaced as `reqctx.Principal`. All credential state lives in PostgreSQL
-because Redis is optional here. Every domain route except the public auth endpoints is mounted on
+because Redis is optional here, and the service refuses `database.driver: mysql` at boot: releasing
+a deleted account's phone relies on a partial unique index, which MySQL cannot express. Every domain route except the public auth endpoints is mounted on
 the authenticated group, so a new domain's `RegisterRoutes` receives the protected group. Auth
 knobs live in `config.AuthConfig` (`auth.*`); SMS goes through `sms.Sender` (`log` provider by
 default). Accounts are created only through auth — the `user` domain owns profile reads/updates.

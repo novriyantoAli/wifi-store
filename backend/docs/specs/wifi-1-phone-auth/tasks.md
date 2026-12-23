@@ -90,6 +90,7 @@ result. `Evidence record` cells above point here instead of asserting a verdict.
 | `E-12` | `go test -count=1 -race ./internal/application/auth/... ./internal/application/user/...` and `... ./test/integration/...` | `eec2d4a` | `ok` — auth service 8.87s, user service 1.97s, integration 15.76s; `TestAuthIntegration_FailureCodesAreDisambiguated` green |
 | `E-13` | `go test -count=1 -race ./internal/application/user/... ./internal/application/auth/... ./test/integration/...`, `go vet ./...`, `make build`, `make lint` | `4c256b8` | `ok` — user repo 1.10s, user service 1.66s, auth repo 1.10s, auth service 6.84s, integration 18.25s; `TestRegister_DuplicateEmailKeyIsEmailConflict`, `TestUserRepository_SoftDeleteFreesPhoneButKeepsEmail`, and `TestAuthIntegration_DeletedAccountFreesPhoneButKeepsEmail` green; vet silent, build ok, `0 issues` |
 | `E-14` | CI `migrate` job: `make migrate-apply`, `make migrate-status`, `go run ./cmd/migration -diff -name=drift_check`, `go test -count=1 -race ./test/integration/ -run Postgres` with `TEST_POSTGRES_DSN` | `1a7d4aa` | `pass` (4m30s / 4m56s) — migrations applied to an empty PostgreSQL, `Pending: 0`; regenerated Atlas diff `No changes detected`; `TestResend_ConcurrentCallsMintOneCodePostgres` ran against the migrated schema |
+| `E-15` | `go test -count=1 ./...`, `go vet ./...`, `make build`, `make lint` | `7959b39` | `ok` — `TestNewDatabases_RejectsMySQL` green; MySQL config parsing tests unchanged; vet silent, build ok, `0 issues` |
 
 ## Task Graph
 
@@ -400,16 +401,19 @@ flowchart LR
       same email is still rejected; `TestAuthIntegration_DeletedAccountFreesPhoneButKeepsEmail`
       drives register → verify → delete → `EMAIL_ALREADY_REGISTERED` → register with a fresh email
       → verify over HTTP and shows the old password and token stop working;
-      `TestRegister_DuplicateEmailKeyIsEmailConflict` pins the code mapping for a create collision.
+      `TestRegister_DuplicateEmailKeyIsEmailConflict` pins the code mapping for a create collision;
+      `TestNewDatabases_RejectsMySQL` proves the service fails fast instead of silently keeping the
+      number reserved on a driver without partial indexes (`E-15`).
     - Migration: authored with the DDL GORM derives from the new tag and the existing index name,
       because no PostgreSQL/Atlas was reachable in the authoring environment. The CI `migrate` job
       then applied it to an empty PostgreSQL, confirmed `Pending: 0`, and regenerated an Atlas diff
       that reported no changes — so the committed DDL matches the registered entities (`E-14`).
-    - PR/commit: `4c256b8`
+    - PR/commit: `4c256b8`, `7959b39`
     - Deviations: none functionally. `db.Setup`/`AutoMigrate` based test databases get the partial
       index from the tag, which is what the SQLite tests assert; the CI `migrate` job applies the
-      real migration to PostgreSQL. Partial indexes are Postgres/SQLite only: the MySQL driver
-      silently drops `index.Where`, so this rule does not hold on MySQL.
+      real migration to PostgreSQL. Partial indexes are Postgres/SQLite only: GORM's MySQL driver
+      silently drops `index.Where`, so `NewDatabases` refuses `database.driver: mysql` at boot
+      instead of restoring the squatted-number bug.
 
 - [x] `T-008` Final verification
   - Jira: [#9](https://github.com/novriyantoAli/wifi-store/issues/9)

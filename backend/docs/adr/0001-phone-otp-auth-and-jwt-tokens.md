@@ -69,6 +69,9 @@ until the row is hard-deleted.
 - LogSender means production misconfiguration silently loses codes instead of failing the boot.
 - Handing a phone number to another person is not re-verifiable yet: phone is immutable after
   registration.
+- The service is PostgreSQL-only at runtime. Freeing a deleted account's phone uses a partial unique
+  index, and MySQL cannot express one; `NewDatabases` refuses a MySQL driver instead of silently
+  keeping the number reserved.
 
 **Neutral**
 

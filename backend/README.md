@@ -15,7 +15,8 @@ with lockout, HS256 access tokens, and rotating refresh sessions — see
 
 - **fx** — dependency injection / composition root
 - **Gin** — HTTP framework
-- **GORM** + PostgreSQL (MySQL driver also available) — persistence
+- **GORM** + PostgreSQL — persistence (the service runtime requires PostgreSQL; the generic
+  migration tooling also supports MySQL)
 - **Atlas** — versioned SQL migrations
 - **zap** + package `logger` — structured logging with request-id propagation
 - **go-playground/validator** — request validation
