@@ -98,6 +98,7 @@ result. `Evidence record` cells above point here instead of asserting a verdict.
 | `E-15` | `go test -count=1 ./...`, `go vet ./...`, `make build`, `make lint` | `7959b39` | `ok` — `TestNewDatabases_RejectsMySQL` green; MySQL config parsing tests unchanged; vet silent, build ok, `0 issues` |
 | `E-16` | CI `migrate` job (rollback step): `make migrate-rollback`, `make migrate-status`, `make migrate-apply` | `2b968f4` | `pass` (3m33s / 4m12s) — the down migration executed; `Pending: 1` after rollback, `Pending: 0` after re-apply |
 | `E-17` | `TEST_POSTGRES_DSN=… go test -count=1 -race ./...` and `go test -count=1 -race ./...` (no DSN), plus `go test ./test/integration/ -run Postgres -v` both ways and `make lint` | `f9d270b` | PostgreSQL 15 (migrations applied with `make migrate-apply`, `Pending: 0`): every package `ok`, including `test/integration` 20.2s, `auth/repository` 1.1s, `payment/repository` 2.0s — the last two had failed with cross-package `TRUNCATE` races before the advisory lock. Without the DSN the same `./...` run stays on SQLite and is `ok` (`test/integration` 18.5s), and `TestResend_ConcurrentCallsMintOneCodePostgres` reports `SKIP`; with the DSN it reports `PASS` (0.03s). A DSN pointing at an unmigrated database fails in 0.02s with `missing table "refresh_tokens": run make migrate-apply against it first`. `make lint` → `0 issues` |
+| `E-18` | PR #17 CI run: `test`, `lint`, `drift`, `smoke`, and the `migrate` job's `Postgres-only row lock test` (`TEST_POSTGRES_DSN` against `postgres:16`) | `f517739` | all five jobs `pass` (test 6m27s, lint 3m41s, migrate 5m9s, smoke 1m53s, drift 51s) — so CI's PostgreSQL 16 accepted the harness (migrated schema found, advisory lock taken, row-lock test `PASS` instead of `SKIP`) and the SQLite `test` job stayed green on the same commit |
 
 ## Task Graph
 
@@ -406,7 +407,8 @@ flowchart LR
   - Completion evidence:
     - Status: Complete
     - Command/test: `TEST_POSTGRES_DSN=… go test -count=1 -race ./...`; `go test -count=1 -race ./...`;
-      `go test ./test/integration/ -run Postgres -v` with and without the DSN; `make lint` (`E-17`).
+      `go test ./test/integration/ -run Postgres -v` with and without the DSN; `make lint` (`E-17`);
+      PR #17 CI on `postgres:16` (`E-18`).
     - Result: both modes `ok`; the row-lock test reports `PASS` with the DSN and `SKIP` without it,
       which is the behaviour the spec described before the change.
     - Deviations: CI is untouched — the `test` job keeps the SQLite suite, and the `migrate` job
