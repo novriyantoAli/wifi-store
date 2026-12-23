@@ -74,6 +74,12 @@ func DefaultMessage(code enum.ResultCode) string {
 		return "Resource not found."
 	case enum.CodeConflict:
 		return "State conflict."
+	case enum.CodePhoneAlreadyRegistered:
+		return "Phone number is already registered."
+	case enum.CodeEmailAlreadyRegistered:
+		return "Email is already registered."
+	case enum.CodeInvalidPhoneNumber:
+		return "Phone number is not a supported mobile number."
 	case enum.CodeIdempotencyConflict:
 		return "Idempotency key reused with a different payload."
 	case enum.CodeRateLimited:

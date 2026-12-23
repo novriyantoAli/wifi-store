@@ -35,8 +35,8 @@ func NewAuthHandler(service service.AuthService, logger *zap.Logger) *AuthHandle
 // @Produce json
 // @Param registration body dto.RegisterRequest true "Registration request"
 // @Success 202 {object} types.ResponseAPI "Verification code sent"
-// @Failure 400 {object} types.ResponseAPI "Invalid request body"
-// @Failure 409 {object} types.ResponseAPI "Phone number or email already registered"
+// @Failure 400 {object} types.ResponseAPI "Invalid request body (INVALID_PAYLOAD) or unsupported phone number (INVALID_PHONE_NUMBER)"
+// @Failure 409 {object} types.ResponseAPI "PHONE_ALREADY_REGISTERED or EMAIL_ALREADY_REGISTERED"
 // @Failure 429 {object} types.ResponseAPI "Verification code requested too recently"
 // @Failure 502 {object} types.ResponseAPI "SMS provider failed"
 // @Router /auth/register [post]
@@ -72,8 +72,8 @@ func (h *AuthHandler) Register(c *gin.Context) {
 // @Produce json
 // @Param verification body dto.VerifyRegistrationRequest true "Verification request"
 // @Success 201 {object} types.ResponseAPI "Account activated"
-// @Failure 400 {object} types.ResponseAPI "Invalid request body"
-// @Failure 409 {object} types.ResponseAPI "Phone number already verified"
+// @Failure 400 {object} types.ResponseAPI "Invalid request body (INVALID_PAYLOAD) or unsupported phone number (INVALID_PHONE_NUMBER)"
+// @Failure 409 {object} types.ResponseAPI "Phone number already verified (CONFLICT)"
 // @Failure 422 {object} types.ResponseAPI "Invalid or expired verification code"
 // @Failure 429 {object} types.ResponseAPI "Too many verification attempts"
 // @Router /auth/register/verify [post]
@@ -109,9 +109,9 @@ func (h *AuthHandler) VerifyRegistration(c *gin.Context) {
 // @Produce json
 // @Param resend body dto.ResendOTPRequest true "Resend request"
 // @Success 202 {object} types.ResponseAPI "Verification code sent"
-// @Failure 400 {object} types.ResponseAPI "Invalid request body"
+// @Failure 400 {object} types.ResponseAPI "Invalid request body (INVALID_PAYLOAD) or unsupported phone number (INVALID_PHONE_NUMBER)"
 // @Failure 404 {object} types.ResponseAPI "Registration not found"
-// @Failure 409 {object} types.ResponseAPI "Phone number already registered"
+// @Failure 409 {object} types.ResponseAPI "PHONE_ALREADY_REGISTERED"
 // @Failure 429 {object} types.ResponseAPI "Requested too recently"
 // @Router /auth/register/resend-otp [post]
 func (h *AuthHandler) ResendRegistrationOTP(c *gin.Context) {

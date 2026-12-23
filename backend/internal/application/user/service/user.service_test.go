@@ -62,7 +62,7 @@ func TestUpdateUser_EmailConflict(t *testing.T) {
 	_, err := newService(repo).UpdateUser(context.Background(), 1, &dto.UpdateUserRequest{
 		Name: "B", Email: &email,
 	})
-	assertCode(t, err, enum.CodeConflict)
+	assertCode(t, err, enum.CodeEmailAlreadyRegistered)
 }
 
 func TestUpdateUser_ClearsEmail(t *testing.T) {

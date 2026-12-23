@@ -178,7 +178,7 @@ func TestAuthIntegration_DuplicateRegistrationConflicts(t *testing.T) {
 	w, env := call(t, r, http.MethodPost, "/api/v1/auth/register",
 		`{"name":"John","phone":"081234567890","password":"password123"}`, "")
 	assert.Equal(t, http.StatusConflict, w.Code)
-	assert.Equal(t, "CONFLICT", string(env.Code))
+	assert.Equal(t, "PHONE_ALREADY_REGISTERED", string(env.Code))
 }
 
 func TestAuthIntegration_WrongCodeIsUnprocessable(t *testing.T) {
@@ -298,7 +298,7 @@ func TestAuthIntegration_RegistrationRejectsForeignEmail(t *testing.T) {
 	w, env := call(t, r, http.MethodPost, "/api/v1/auth/register",
 		`{"name":"Budi","phone":"081211112222","password":"password123","email":"shared@example.com"}`, "")
 	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
-	assert.Equal(t, "CONFLICT", string(env.Code))
+	assert.Equal(t, "EMAIL_ALREADY_REGISTERED", string(env.Code))
 }
 
 // A cooldown rejection must not touch the pending account: original name, email and
@@ -342,4 +342,42 @@ func TestAuthIntegration_CooldownRejectionLeavesPendingProfileUntouched(t *testi
 	w, _ = call(t, r, http.MethodPost, "/api/v1/auth/login",
 		`{"phone":"081234567890","password":"hijacked123"}`, "")
 	assert.Equal(t, http.StatusUnauthorized, w.Code, "the rejected password must not be stored")
+}
+
+// The failure causes that used to share a code are distinguishable by code alone,
+// without reading `message` (GitHub issue #1).
+func TestAuthIntegration_FailureCodesAreDisambiguated(t *testing.T) {
+	r, sender := setupAuthIntegration(t)
+
+	// 400: an unsupported phone number (passes the length rule, fails normalization)
+	// versus a body that fails validation.
+	w, env := call(t, r, http.MethodPost, "/api/v1/auth/register",
+		`{"name":"Siti","phone":"0712345678","password":"password123"}`, "")
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Equal(t, "INVALID_PHONE_NUMBER", string(env.Code))
+
+	w, env = call(t, r, http.MethodPost, "/api/v1/auth/register",
+		`{"name":"S","phone":"081234567890","password":"short"}`, "")
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Equal(t, "INVALID_PAYLOAD", string(env.Code))
+
+	// Activate an account that owns both a phone and an email.
+	w, _ = call(t, r, http.MethodPost, "/api/v1/auth/register",
+		`{"name":"Siti","phone":"081234567890","password":"password123","email":"siti@example.com"}`, "")
+	require.Equal(t, http.StatusAccepted, w.Code)
+	w, _ = call(t, r, http.MethodPost, "/api/v1/auth/register/verify",
+		`{"phone":"081234567890","otp":"`+extractCode(t, sender.last())+`"}`, "")
+	require.Equal(t, http.StatusCreated, w.Code)
+
+	// 409: the phone owns an account ...
+	w, env = call(t, r, http.MethodPost, "/api/v1/auth/register",
+		`{"name":"Siti","phone":"081234567890","password":"password123"}`, "")
+	assert.Equal(t, http.StatusConflict, w.Code)
+	assert.Equal(t, "PHONE_ALREADY_REGISTERED", string(env.Code))
+
+	// ... versus the email being owned by another (fresh phone) account.
+	w, env = call(t, r, http.MethodPost, "/api/v1/auth/register",
+		`{"name":"Budi","phone":"081211112222","password":"password123","email":"Siti@Example.com"}`, "")
+	assert.Equal(t, http.StatusConflict, w.Code)
+	assert.Equal(t, "EMAIL_ALREADY_REGISTERED", string(env.Code))
 }

@@ -103,7 +103,7 @@ func (s *userService) UpdateUser(ctx context.Context, id uint, req *dto.UpdateUs
 		existing, err := s.repo.GetByEmail(ctx, *email)
 		switch {
 		case err == nil && existing.ID != user.ID:
-			return nil, response.NewConflictException("email already exists")
+			return nil, response.NewEmailAlreadyRegisteredException("email already exists")
 		case err != nil && !errors.Is(err, gorm.ErrRecordNotFound):
 			return nil, response.NewInternalServerException("failed to check email").WithCause(err)
 		}

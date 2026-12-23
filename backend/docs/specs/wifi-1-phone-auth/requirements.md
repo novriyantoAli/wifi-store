@@ -2,7 +2,7 @@
 
 - **Jira feature**: `WIFI-1`
 - **Status**: Approved
-- **Revision**: 1
+- **Revision**: 2
 - **Owner**: Product owner (WiFi Store), backend
 - **PRD references**: — (scope established through the feature design interview)
 - **API contract**: [api-contract.md](api-contract.md) — Required
@@ -93,7 +93,8 @@ only when the code is verified.
   submitted, then the account becomes `active`, the response is `201` with code `CREATED`, and a
   token pair is returned.
 - `AC-AUTH-003`: Given an existing `active` account, when registration is submitted with that
-  phone number, then no account changes and the response is `409` with code `CONFLICT`.
+  phone number, then no account changes and the response is `409` with code
+  `PHONE_ALREADY_REGISTERED`.
 - `AC-AUTH-004`: Given an existing `pending` account, when registration is submitted again with
   that phone number, then name, email, and password are replaced, a new code is issued, and the
   response is `202` with code `ACCEPTED`.
@@ -108,9 +109,14 @@ it up, and must allow at most one non-deleted account per number.
 - `AC-AUTH-005`: Given an account registered with `0812-3456-7890`, when login is attempted with
   `6281234567890` or `+62 812 3456 7890`, then the same account is used.
 - `AC-AUTH-006`: Given a value that is not a supported Indonesian mobile number, when registration
-  or verification is submitted, then the response is `400` with code `INVALID_PAYLOAD`.
+  or verification is submitted, then the response is `400` with code `INVALID_PHONE_NUMBER`, which
+  is distinct from the `INVALID_PAYLOAD` used for body validation.
 - `AC-AUTH-007`: Given any registration format accepted by `AC-AUTH-005`, when a second account
-  would share the canonical number, then the response is `409` with code `CONFLICT`.
+  would share the canonical number, then the response is `409` with code
+  `PHONE_ALREADY_REGISTERED`.
+- `AC-AUTH-031`: Given an email already owned by another account, when registration is submitted
+  with it, then the response is `409` with code `EMAIL_ALREADY_REGISTERED`, distinguishable from
+  the phone conflict without reading the message.
 
 ### REQ-AUTH-003: OTP challenges are hashed, single-use, and throttled
 
@@ -242,8 +248,9 @@ development.
 | Condition | Expected behavior | Result code |
 |---|---|---|
 | Body fails validation (missing field, short password, bad email) | Rejected before the service is called | `400 INVALID_PAYLOAD` |
-| Phone is not a supported mobile number | Rejected with a stable message | `400 INVALID_PAYLOAD` |
-| Phone already active, or email already used | No state change | `409 CONFLICT` |
+| Phone is not a supported mobile number | Rejected with a stable code, independent of the message | `400 INVALID_PHONE_NUMBER` |
+| Phone already active | No state change | `409 PHONE_ALREADY_REGISTERED` |
+| Email already used by another account | No state change | `409 EMAIL_ALREADY_REGISTERED` |
 | Wrong password / unknown phone | Identical generic message | `401 UNAUTHORIZED` |
 | Wrong or expired code | Generic message, no state change | `422 UNPROCESSABLE_ENTITY` |
 | Code attempts exhausted, resend too soon, account locked | Throttled; resend includes `retry_after_seconds` | `429 RATE_LIMITED` |
@@ -320,7 +327,7 @@ None. Every behavior-affecting decision (Q1–Q19) was resolved by the product o
 | Requirement | Acceptance criteria | Source |
 |---|---|---|
 | `REQ-AUTH-001` | `AC-AUTH-001`–`AC-AUTH-004` | Decision Q1, Q9 |
-| `REQ-AUTH-002` | `AC-AUTH-005`–`AC-AUTH-007` | Decision Q3 |
+| `REQ-AUTH-002` | `AC-AUTH-005`–`AC-AUTH-007`, `AC-AUTH-031` | Decision Q3; GitHub issue #1 |
 | `REQ-AUTH-003` | `AC-AUTH-008`–`AC-AUTH-012` | Decision Q8, Q18 |
 | `REQ-AUTH-004` | `AC-AUTH-013`–`AC-AUTH-017` | Decision Q1, Q12 |
 | `REQ-AUTH-005` | `AC-AUTH-018`–`AC-AUTH-021` | Decision Q4, Q10, Q16 |

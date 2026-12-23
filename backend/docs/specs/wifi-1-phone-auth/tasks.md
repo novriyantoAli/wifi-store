@@ -11,7 +11,7 @@
 - **Contract status**: Approved
 - **Design status**: Approved
 - **Status**: Completed
-- **Tracker**: GitHub Issues [#2](#2)–[#12](#12) (closed records); [#1](#1) open, unrelated
+- **Tracker**: GitHub Issues [#2](#2)–[#13](#13) (closed records); [#1](#1) closed by `T-012`
 
 ## Execution Rules
 
@@ -38,11 +38,11 @@ INVALID_PAYLOAD`, without reading `message` — which this contract forbids.
 |---|---|---|---|---|---|
 | `AC-AUTH-001` | `API-AUTH-001` | `T-006` | #7 | `TestAuthIntegration_RegisterVerifyLoginMe` | [E-07](#evidence-log) |
 | `AC-AUTH-002` | `API-AUTH-002` | `T-006` | #7 | `TestAuthIntegration_RegisterVerifyLoginMe` | [E-07](#evidence-log) |
-| `AC-AUTH-003` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_RejectsActivePhone`, `TestAuthIntegration_DuplicateRegistrationConflicts` | [E-01](#evidence-log), [E-07](#evidence-log) |
+| `AC-AUTH-003` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_RejectsActivePhone`, `TestAuthIntegration_DuplicateRegistrationConflicts`, `TestAuthIntegration_FailureCodesAreDisambiguated` | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-004` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_ReusesPendingAccount`, `TestRegister_PendingAccountKeepsOwnEmail`, `TestAuthIntegration_PendingAccountResubmitsOwnEmail`, `TestRegister_ConcurrentWinnerRollsBackProfileUpdate` | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-005` | `API-AUTH-001`, `API-AUTH-004` | `T-001` | #2 | `TestNormalize` | [E-03](#evidence-log) |
-| `AC-AUTH-006` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_InvalidPhone`, `TestNormalize_Invalid` | [E-01](#evidence-log), [E-03](#evidence-log) |
-| `AC-AUTH-007` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_DuplicateDifferentFormatConflicts` | [E-01](#evidence-log) |
+| `AC-AUTH-006` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_InvalidPhone`, `TestNormalize_Invalid`, `TestAuthIntegration_FailureCodesAreDisambiguated` | [E-01](#evidence-log), [E-03](#evidence-log), [E-07](#evidence-log) |
+| `AC-AUTH-007` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_DuplicateDifferentFormatConflicts`, `TestAuthIntegration_FailureCodesAreDisambiguated` | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-008` | `API-AUTH-002` | `T-003` | #4 | `TestVerifyRegistration_ExpiredCode` | [E-01](#evidence-log) |
 | `AC-AUTH-009` | `API-AUTH-002` | `T-003` | #4 | `TestVerifyRegistration_AttemptsExhausted`, `TestVerifyRegistration_WrongCode` | [E-01](#evidence-log) |
 | `AC-AUTH-010` | `API-AUTH-001`, `API-AUTH-003` | `T-003` | #4 | `TestRegister_EnforcesResendCooldown`, `TestRegister_CooldownRejectsBeforeMutating`, `TestAuthIntegration_ResendWithinCooldownIsRateLimited` | [E-01](#evidence-log), [E-07](#evidence-log) |
@@ -66,6 +66,7 @@ INVALID_PAYLOAD`, without reading `message` — which this contract forbids.
 | `AC-AUTH-028` | `API-AUTH-001` | `T-006` | #7 | `TestAuthIntegration_RegisterVerifyLoginMe` (dev OTP path), `TestRegister_CreatesPendingAccountAndSendsCode` | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-029` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_ProviderFailureIsReported`, `TestRegister_ProviderFailureKeepsPendingAccount`, `TestRegister_ProviderFailureKeepsPendingAccountAndChallenge` | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-030` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_HidesDevOTPInProduction` | [E-01](#evidence-log) |
+| `AC-AUTH-031` | `API-AUTH-001` | `T-012` | #13 | `TestAuthIntegration_FailureCodesAreDisambiguated`, `TestRegister_RejectsEmailOwnedByAnotherAccount` | [E-01](#evidence-log), [E-07](#evidence-log) |
 
 ## Evidence Log
 
@@ -342,6 +343,30 @@ flowchart LR
     - PR/commit: `86e2904`
     - Deviations: CI has no Postgres DSN, so the row-lock test skips there and runs only when
       `TEST_POSTGRES_DSN` is provided.
+
+- [x] `T-012` Disambiguate the auth failure result codes
+  - Jira: [#13](https://github.com/novriyantoAli/wifi-store/issues/13)
+  - Depends on: `T-009`
+  - Requirements: `REQ-AUTH-001`, `REQ-AUTH-002`
+  - Acceptance criteria: `AC-AUTH-003`, `AC-AUTH-006`, `AC-AUTH-007`, `AC-AUTH-031`
+  - Contract operations: `API-AUTH-001`, `API-AUTH-002`, `API-AUTH-003`, `API-AUTH-008`
+  - Scope:
+    - Add `PHONE_ALREADY_REGISTERED`, `EMAIL_ALREADY_REGISTERED`, `INVALID_PHONE_NUMBER` to
+      `enum.ResultCode` with dedicated `response.New*Exception` constructors, gRPC mappings, and
+      default messages.
+    - Emit them from register, verify, resend, the duplicate-key paths, and `PUT /users/{id}`;
+      login keeps `401 UNAUTHORIZED` for an unparseable phone to avoid an enumeration oracle.
+    - Bump requirements to revision 2 (adds `AC-AUTH-031`) and the contract to revision 2 with a
+      compatibility note; name the codes in the Swagger responses.
+  - Verification:
+    - `go test ./internal/application/auth/... ./internal/application/user/... ./test/integration/...`
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test -count=1 -race ./internal/application/auth/... ./internal/application/user/... ./test/integration/...`
+    - Result: all packages `ok`; `TestAuthIntegration_FailureCodesAreDisambiguated` asserts the four
+      causes produce four distinct codes at HTTP level
+    - PR/commit: `HEAD` of this change (see the commit that adds this task)
+    - Deviations: none. Login is deliberately excluded (see scope).
 
 - [x] `T-008` Final verification
   - Jira: [#9](https://github.com/novriyantoAli/wifi-store/issues/9)

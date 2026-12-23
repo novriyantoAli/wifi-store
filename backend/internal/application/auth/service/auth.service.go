@@ -128,7 +128,7 @@ func registrationSubject(user *userEntity.User) (uint, *response.AppError) {
 	}
 	switch user.Status {
 	case userEntity.UserStatusActive:
-		return 0, response.NewConflictException("phone number is already registered")
+		return 0, response.NewPhoneAlreadyRegisteredException("phone number is already registered")
 	case userEntity.UserStatusSuspended:
 		return 0, response.NewForbiddenException("account is suspended")
 	}
@@ -177,7 +177,7 @@ func (s *authService) writeRegistration(
 		existing.UpdatedAt = now
 		if err := s.users.Update(ctx, existing); err != nil {
 			if errors.Is(err, gorm.ErrDuplicatedKey) {
-				return response.NewConflictException("email is already registered").WithCause(err)
+				return response.NewEmailAlreadyRegisteredException("email is already registered").WithCause(err)
 			}
 			return response.NewInternalServerException("failed to update pending account").WithCause(err)
 		}
@@ -196,7 +196,7 @@ func (s *authService) writeRegistration(
 	}
 	if err := s.users.Create(ctx, created); err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			return response.NewConflictException("phone number is already registered")
+			return response.NewPhoneAlreadyRegisteredException("phone number is already registered")
 		}
 		return response.NewInternalServerException("failed to create account").WithCause(err)
 	}
@@ -216,7 +216,7 @@ func (s *authService) ResendRegistrationOTP(
 
 	switch user.Status {
 	case userEntity.UserStatusActive:
-		return nil, response.NewConflictException("phone number is already registered")
+		return nil, response.NewPhoneAlreadyRegisteredException("phone number is already registered")
 	case userEntity.UserStatusSuspended:
 		return nil, response.NewForbiddenException("account is suspended")
 	}
@@ -427,7 +427,7 @@ func (s *authService) findAccount(
 ) (string, *userEntity.User, *response.AppError) {
 	canonical, err := phone.Normalize(rawPhone)
 	if err != nil {
-		return "", nil, response.NewBadRequestException("invalid phone number").WithCause(err)
+		return "", nil, response.NewInvalidPhoneNumberException("invalid phone number").WithCause(err)
 	}
 
 	user, err := s.users.GetByPhone(ctx, canonical)
@@ -597,7 +597,7 @@ func (s *authService) assertEmailAvailable(ctx context.Context, email string, ex
 	if exceptUserID != 0 && existing.ID == exceptUserID {
 		return nil
 	}
-	return response.NewConflictException("email is already registered")
+	return response.NewEmailAlreadyRegisteredException("email is already registered")
 }
 
 // devOTP exposes the generated code only for local development flows.

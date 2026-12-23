@@ -16,13 +16,18 @@ const (
 	CodeForbidden             ResultCode = "FORBIDDEN"
 	CodeNotFound              ResultCode = "NOT_FOUND"
 	CodeConflict              ResultCode = "CONFLICT"
-	CodeIdempotencyConflict   ResultCode = "IDEMPOTENCY_CONFLICT"
-	CodeRateLimited           ResultCode = "RATE_LIMITED"
-	CodeUnprocessableEntity   ResultCode = "UNPROCESSABLE_ENTITY"
-	CodeProviderUnavailable   ResultCode = "PROVIDER_UNAVAILABLE"
-	CodeServiceUnavailable    ResultCode = "SERVICE_UNAVAILABLE"
-	CodeTimeout               ResultCode = "TIMEOUT"
-	CodeInternalError         ResultCode = "INTERNAL_ERROR"
+	// Codes below disambiguate conflicts that used to share CONFLICT/INVALID_PAYLOAD,
+	// so clients can branch on the code alone (GitHub issue #1).
+	CodePhoneAlreadyRegistered ResultCode = "PHONE_ALREADY_REGISTERED"
+	CodeEmailAlreadyRegistered ResultCode = "EMAIL_ALREADY_REGISTERED"
+	CodeInvalidPhoneNumber     ResultCode = "INVALID_PHONE_NUMBER"
+	CodeIdempotencyConflict    ResultCode = "IDEMPOTENCY_CONFLICT"
+	CodeRateLimited            ResultCode = "RATE_LIMITED"
+	CodeUnprocessableEntity    ResultCode = "UNPROCESSABLE_ENTITY"
+	CodeProviderUnavailable    ResultCode = "PROVIDER_UNAVAILABLE"
+	CodeServiceUnavailable     ResultCode = "SERVICE_UNAVAILABLE"
+	CodeTimeout                ResultCode = "TIMEOUT"
+	CodeInternalError          ResultCode = "INTERNAL_ERROR"
 )
 
 // String returns the wire form.
@@ -37,7 +42,7 @@ func (c ResultCode) DefaultHTTPStatus() int {
 		return http.StatusCreated
 	case CodeAccepted:
 		return http.StatusAccepted
-	case CodeInvalidPayload, CodeUnsupportedAPIVersion, CodeBadRequest:
+	case CodeInvalidPayload, CodeUnsupportedAPIVersion, CodeBadRequest, CodeInvalidPhoneNumber:
 		return http.StatusBadRequest
 	case CodeUnauthorized:
 		return http.StatusUnauthorized
@@ -45,7 +50,7 @@ func (c ResultCode) DefaultHTTPStatus() int {
 		return http.StatusForbidden
 	case CodeNotFound:
 		return http.StatusNotFound
-	case CodeConflict, CodeIdempotencyConflict:
+	case CodeConflict, CodeIdempotencyConflict, CodePhoneAlreadyRegistered, CodeEmailAlreadyRegistered:
 		return http.StatusConflict
 	case CodeUnprocessableEntity:
 		return http.StatusUnprocessableEntity

@@ -191,7 +191,7 @@ func TestRegister_RejectsActivePhone(t *testing.T) {
 	_, err := newAuthService(users, repo, &fakeSender{}).Register(context.Background(), &dto.RegisterRequest{
 		Name: "John", Phone: canonicalPhone, Password: "password123",
 	})
-	assertCode(t, err, enum.CodeConflict)
+	assertCode(t, err, enum.CodePhoneAlreadyRegistered)
 }
 
 func TestRegister_ReusesPendingAccount(t *testing.T) {
@@ -547,7 +547,7 @@ func TestRegister_InvalidPhone(t *testing.T) {
 		context.Background(),
 		&dto.RegisterRequest{Name: "John", Phone: "not-a-phone", Password: "password123"},
 	)
-	assertCode(t, err, enum.CodeInvalidPayload)
+	assertCode(t, err, enum.CodeInvalidPhoneNumber)
 	users.AssertNotCalled(t, "GetByPhone", mock.Anything, mock.Anything)
 }
 
@@ -560,7 +560,7 @@ func TestRegister_DuplicateDifferentFormatConflicts(t *testing.T) {
 		context.Background(),
 		&dto.RegisterRequest{Name: "John", Phone: "0812-3456-7890", Password: "password123"},
 	)
-	assertCode(t, err, enum.CodeConflict)
+	assertCode(t, err, enum.CodePhoneAlreadyRegistered)
 	users.AssertExpectations(t)
 }
 
@@ -676,7 +676,7 @@ func TestRegister_RejectsEmailOwnedByAnotherAccount(t *testing.T) {
 	_, err := newAuthService(users, repo, &fakeSender{}).Register(context.Background(), &dto.RegisterRequest{
 		Name: "John", Phone: canonicalPhone, Password: "password123", Email: email,
 	})
-	assertCode(t, err, enum.CodeConflict)
+	assertCode(t, err, enum.CodeEmailAlreadyRegistered)
 	users.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
 	users.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
 }
@@ -720,7 +720,7 @@ func TestRegister_DuplicateKeyIsConflict(t *testing.T) {
 	_, err := newAuthService(users, repo, &fakeSender{}).Register(context.Background(), &dto.RegisterRequest{
 		Name: "John", Phone: canonicalPhone, Password: "password123",
 	})
-	assertCode(t, err, enum.CodeConflict)
+	assertCode(t, err, enum.CodePhoneAlreadyRegistered)
 }
 
 // A delivery failure leaves the account pending (AC-AUTH-029 / SC-004).
@@ -754,7 +754,7 @@ func TestVerifyRegistration_InvalidPhone(t *testing.T) {
 	_, err := newAuthService(users, new(testutil.MockAuthRepository), &fakeSender{}).VerifyRegistration(
 		context.Background(), &dto.VerifyRegistrationRequest{Phone: "not-a-phone", OTP: "123456"},
 	)
-	assertCode(t, err, enum.CodeInvalidPayload)
+	assertCode(t, err, enum.CodeInvalidPhoneNumber)
 	users.AssertNotCalled(t, "GetByPhone", mock.Anything, mock.Anything)
 }
 

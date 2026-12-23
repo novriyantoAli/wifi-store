@@ -18,9 +18,9 @@ func FromError(err error) error {
 	switch appErr.Code {
 	case enum.CodeNotFound:
 		code = codes.NotFound
-	case enum.CodeInvalidPayload, enum.CodeBadRequest:
+	case enum.CodeInvalidPayload, enum.CodeBadRequest, enum.CodeInvalidPhoneNumber:
 		code = codes.InvalidArgument
-	case enum.CodeConflict:
+	case enum.CodeConflict, enum.CodePhoneAlreadyRegistered, enum.CodeEmailAlreadyRegistered:
 		code = codes.AlreadyExists
 	case enum.CodeUnauthorized:
 		code = codes.Unauthenticated

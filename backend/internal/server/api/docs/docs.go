@@ -233,13 +233,13 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid request body",
+                        "description": "Invalid request body (INVALID_PAYLOAD) or unsupported phone number (INVALID_PHONE_NUMBER)",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
                     },
                     "409": {
-                        "description": "Phone number or email already registered",
+                        "description": "PHONE_ALREADY_REGISTERED or EMAIL_ALREADY_REGISTERED",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
@@ -291,7 +291,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid request body",
+                        "description": "Invalid request body (INVALID_PAYLOAD) or unsupported phone number (INVALID_PHONE_NUMBER)",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
@@ -303,7 +303,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "Phone number already registered",
+                        "description": "PHONE_ALREADY_REGISTERED",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
@@ -349,13 +349,13 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid request body",
+                        "description": "Invalid request body (INVALID_PAYLOAD) or unsupported phone number (INVALID_PHONE_NUMBER)",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
                     },
                     "409": {
-                        "description": "Phone number already verified",
+                        "description": "Phone number already verified (CONFLICT)",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
@@ -1111,6 +1111,9 @@ const docTemplate = `{
                 "FORBIDDEN",
                 "NOT_FOUND",
                 "CONFLICT",
+                "PHONE_ALREADY_REGISTERED",
+                "EMAIL_ALREADY_REGISTERED",
+                "INVALID_PHONE_NUMBER",
                 "IDEMPOTENCY_CONFLICT",
                 "RATE_LIMITED",
                 "UNPROCESSABLE_ENTITY",
@@ -1130,6 +1133,9 @@ const docTemplate = `{
                 "CodeForbidden",
                 "CodeNotFound",
                 "CodeConflict",
+                "CodePhoneAlreadyRegistered",
+                "CodeEmailAlreadyRegistered",
+                "CodeInvalidPhoneNumber",
                 "CodeIdempotencyConflict",
                 "CodeRateLimited",
                 "CodeUnprocessableEntity",

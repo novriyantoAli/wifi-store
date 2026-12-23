@@ -3,12 +3,12 @@
 - **Jira feature**: `WIFI-1`
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
-- **Requirements revision**: 1
-- **Contract revision**: 1
+- **Requirements revision**: 2
+- **Contract revision**: 2
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Status**: Approved
-- **Design revision**: 1
+- **Design revision**: 2
 
 ## Architecture References
 
@@ -234,9 +234,10 @@ erDiagram
 
 | Failure | Application error | Client-visible result |
 |---|---|---|
-| Invalid phone format on registration / verification / resend | `NewBadRequestException("invalid phone number")` | `400 INVALID_PAYLOAD` |
+| Invalid phone format on registration / verification / resend | `NewInvalidPhoneNumberException("invalid phone number")` | `400 INVALID_PHONE_NUMBER` |
 | Invalid phone format on login | `NewUnauthorizedException("invalid phone number or password")` — never `400`, so a malformed number cannot be used to probe which numbers exist | `401 UNAUTHORIZED` |
-| Active phone / taken email / duplicate insert | `NewConflictException(...)` | `409 CONFLICT` |
+| Active phone (incl. duplicate-key on create) | `NewPhoneAlreadyRegisteredException(...)` | `409 PHONE_ALREADY_REGISTERED` |
+| Taken email (incl. duplicate-key on update) | `NewEmailAlreadyRegisteredException(...)` | `409 EMAIL_ALREADY_REGISTERED` |
 | Suspended account | `NewForbiddenException("account is suspended")` | `403 FORBIDDEN` |
 | Unverified account at login | `NewForbiddenException("phone number is not verified")` | `403 FORBIDDEN` |
 | Wrong credential / unknown phone | `NewUnauthorizedException("invalid phone number or password")` | `401 UNAUTHORIZED` |

@@ -68,6 +68,19 @@ func NewUnauthorizedException(msg string) *AppError { return newErr(enum.CodeUna
 func NewForbiddenException(msg string) *AppError    { return newErr(enum.CodeForbidden, msg) }
 func NewNotFoundException(msg string) *AppError     { return newErr(enum.CodeNotFound, msg) }
 func NewConflictException(msg string) *AppError     { return newErr(enum.CodeConflict, msg) }
+
+// Constructors for the disambiguated failure codes (GitHub issue #1): the two
+// register conflicts and the invalid-phone rejection each get a stable code, so a
+// client never has to read Message to tell them apart.
+func NewPhoneAlreadyRegisteredException(msg string) *AppError {
+	return newErr(enum.CodePhoneAlreadyRegistered, msg)
+}
+func NewEmailAlreadyRegisteredException(msg string) *AppError {
+	return newErr(enum.CodeEmailAlreadyRegistered, msg)
+}
+func NewInvalidPhoneNumberException(msg string) *AppError {
+	return newErr(enum.CodeInvalidPhoneNumber, msg)
+}
 func NewIdempotencyConflictException(msg string) *AppError {
 	return newErr(enum.CodeIdempotencyConflict, msg)
 }
