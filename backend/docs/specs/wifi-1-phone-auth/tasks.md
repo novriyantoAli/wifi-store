@@ -38,11 +38,11 @@ INVALID_PAYLOAD`, without reading `message` — which this contract forbids.
 |---|---|---|---|---|---|
 | `AC-AUTH-001` | `API-AUTH-001` | `T-006` | #7 | `TestAuthIntegration_RegisterVerifyLoginMe` | [E-07](#evidence-log) |
 | `AC-AUTH-002` | `API-AUTH-002` | `T-006` | #7 | `TestAuthIntegration_RegisterVerifyLoginMe` | [E-07](#evidence-log) |
-| `AC-AUTH-003` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_RejectsActivePhone`, `TestAuthIntegration_DuplicateRegistrationConflicts`, `TestAuthIntegration_FailureCodesAreDisambiguated` | [E-01](#evidence-log), [E-07](#evidence-log) |
+| `AC-AUTH-003` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_RejectsActivePhone`, `TestAuthIntegration_DuplicateRegistrationConflicts`, `TestAuthIntegration_FailureCodesAreDisambiguated` | [E-01](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log) |
 | `AC-AUTH-004` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_ReusesPendingAccount`, `TestRegister_PendingAccountKeepsOwnEmail`, `TestAuthIntegration_PendingAccountResubmitsOwnEmail`, `TestRegister_ConcurrentWinnerRollsBackProfileUpdate` | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-005` | `API-AUTH-001`, `API-AUTH-004` | `T-001` | #2 | `TestNormalize` | [E-03](#evidence-log) |
-| `AC-AUTH-006` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_InvalidPhone`, `TestNormalize_Invalid`, `TestAuthIntegration_FailureCodesAreDisambiguated` | [E-01](#evidence-log), [E-03](#evidence-log), [E-07](#evidence-log) |
-| `AC-AUTH-007` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_DuplicateDifferentFormatConflicts`, `TestAuthIntegration_FailureCodesAreDisambiguated` | [E-01](#evidence-log), [E-07](#evidence-log) |
+| `AC-AUTH-006` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_InvalidPhone`, `TestNormalize_Invalid`, `TestAuthIntegration_FailureCodesAreDisambiguated` | [E-01](#evidence-log), [E-03](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log) |
+| `AC-AUTH-007` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_DuplicateDifferentFormatConflicts`, `TestAuthIntegration_FailureCodesAreDisambiguated` | [E-01](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log) |
 | `AC-AUTH-008` | `API-AUTH-002` | `T-003` | #4 | `TestVerifyRegistration_ExpiredCode` | [E-01](#evidence-log) |
 | `AC-AUTH-009` | `API-AUTH-002` | `T-003` | #4 | `TestVerifyRegistration_AttemptsExhausted`, `TestVerifyRegistration_WrongCode` | [E-01](#evidence-log) |
 | `AC-AUTH-010` | `API-AUTH-001`, `API-AUTH-003` | `T-003` | #4 | `TestRegister_EnforcesResendCooldown`, `TestRegister_CooldownRejectsBeforeMutating`, `TestAuthIntegration_ResendWithinCooldownIsRateLimited` | [E-01](#evidence-log), [E-07](#evidence-log) |
@@ -66,7 +66,7 @@ INVALID_PAYLOAD`, without reading `message` — which this contract forbids.
 | `AC-AUTH-028` | `API-AUTH-001` | `T-006` | #7 | `TestAuthIntegration_RegisterVerifyLoginMe` (dev OTP path), `TestRegister_CreatesPendingAccountAndSendsCode` | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-029` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_ProviderFailureIsReported`, `TestRegister_ProviderFailureKeepsPendingAccount`, `TestRegister_ProviderFailureKeepsPendingAccountAndChallenge` | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-030` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_HidesDevOTPInProduction` | [E-01](#evidence-log) |
-| `AC-AUTH-031` | `API-AUTH-001` | `T-012` | #13 | `TestAuthIntegration_FailureCodesAreDisambiguated`, `TestRegister_RejectsEmailOwnedByAnotherAccount` | [E-01](#evidence-log), [E-07](#evidence-log) |
+| `AC-AUTH-031` | `API-AUTH-001` | `T-012` | #13 | `TestAuthIntegration_FailureCodesAreDisambiguated`, `TestRegister_RejectsEmailOwnedByAnotherAccount` | [E-01](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log) |
 
 ## Evidence Log
 
@@ -86,6 +86,7 @@ result. `Evidence record` cells above point here instead of asserting a verdict.
 | `E-09` | booted API against Postgres with `database.sync: false`, then the HTTP flow | `86e2904` | anonym `/users` `401`; register `202`; verify `201`; `/auth/me` `200`; login `200`; refresh `200`; replay `401`; logout `200`; refresh after logout `401`; active phone `409`; in-cooldown `429` with `retry_after_seconds: 60` |
 | `E-10` | `make build`, `go vet ./...`, `make lint`, `make swagger-gen` | `86e2904` | build ok; vet silent; `0 issues`; swagger regenerated with no diff |
 | `E-11` | `make migrate-diff NAME=init_schema`, `make migrate-apply`, `make migrate-status` | `86e2904` | 11 up / 4 down statements; applied; `Total: 1 \| Applied: 1 \| Pending: 0` |
+| `E-12` | `go test -count=1 -race ./internal/application/auth/... ./internal/application/user/...` and `... ./test/integration/...` | `eec2d4a` | `ok` — auth service 8.87s, user service 1.97s, integration 15.76s; `TestAuthIntegration_FailureCodesAreDisambiguated` green |
 
 ## Task Graph
 
@@ -365,7 +366,7 @@ flowchart LR
     - Command/test: `go test -count=1 -race ./internal/application/auth/... ./internal/application/user/... ./test/integration/...`
     - Result: all packages `ok`; `TestAuthIntegration_FailureCodesAreDisambiguated` asserts the four
       causes produce four distinct codes at HTTP level
-    - PR/commit: `HEAD` of this change (see the commit that adds this task)
+    - PR/commit: `eec2d4a`
     - Deviations: none. Login is deliberately excluded (see scope).
 
 - [x] `T-008` Final verification
