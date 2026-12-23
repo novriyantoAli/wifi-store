@@ -36,9 +36,10 @@ that database instead of in-memory SQLite, expects the committed migrations to b
 (`make migrate-apply`) and truncates the owned tables before each test. Unset — the default, and what
 the CI `test` job does — keeps every test on SQLite. Row locks and partial unique indexes are only
 observable on PostgreSQL, so that is where `TestResend_ConcurrentCallsMintOneCodePostgres` and any
-concurrency proof mean anything; the harness serialises test packages behind an advisory lock, so
-`go test ./...` needs no `-p` flag. The CI `migrate` job sets the DSN against a migrated PostgreSQL,
-so those tests are exercised on every push and PR.
+concurrency proof mean anything; `testutil.PinSQLitePool` pins the pool to one connection only where
+SQLite needs it, and the harness serialises test packages behind an advisory lock, so `go test ./...`
+needs no `-p` flag. The CI `migrate` job runs the whole suite against its migrated PostgreSQL, so the
+PostgreSQL path is exercised on every push and PR.
 
 ### Migrations (Atlas, `cmd/migration`)
 

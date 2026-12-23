@@ -8,7 +8,7 @@
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Status**: Approved
-- **Design revision**: 5
+- **Design revision**: 6
 
 ## Architecture References
 
@@ -362,9 +362,10 @@ erDiagram
 - **Database-specific**: `TEST_POSTGRES_DSN` moves the whole harness (repositories and the
   integration suite) onto PostgreSQL, where row locks and the partial unique index exist at all;
   unset keeps every test on in-memory SQLite. On that path the schema comes from the committed
-  migrations rather than `AutoMigrate`, so the suite also checks them. `make test-integration-pg`
-  runs it; the CI `migrate` job still owns the only PostgreSQL run, because it is the job with a
-  Postgres service.
+  migrations rather than `AutoMigrate`, so the suite also checks them. `testutil.PinSQLitePool`
+  pins the pool to one connection only where SQLite needs it, so the same tests can race on
+  PostgreSQL. `make test-integration-pg` runs it locally, and the CI `migrate` job — which owns the
+  only migrated PostgreSQL — runs the whole suite, not one test.
 
 ## Risks and Tradeoffs
 
