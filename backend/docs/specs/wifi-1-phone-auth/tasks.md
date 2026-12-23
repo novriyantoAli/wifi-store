@@ -6,7 +6,7 @@
 - **Design**: [design.md](design.md)
 - **Requirements revision**: 2
 - **Contract revision**: 2
-- **Design revision**: 3
+- **Design revision**: 4
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Design status**: Approved
@@ -91,6 +91,7 @@ result. `Evidence record` cells above point here instead of asserting a verdict.
 | `E-13` | `go test -count=1 -race ./internal/application/user/... ./internal/application/auth/... ./test/integration/...`, `go vet ./...`, `make build`, `make lint` | `4c256b8` | `ok` — user repo 1.10s, user service 1.66s, auth repo 1.10s, auth service 6.84s, integration 18.25s; `TestRegister_DuplicateEmailKeyIsEmailConflict`, `TestUserRepository_SoftDeleteFreesPhoneButKeepsEmail`, and `TestAuthIntegration_DeletedAccountFreesPhoneButKeepsEmail` green; vet silent, build ok, `0 issues` |
 | `E-14` | CI `migrate` job: `make migrate-apply`, `make migrate-status`, `go run ./cmd/migration -diff -name=drift_check`, `go test -count=1 -race ./test/integration/ -run Postgres` with `TEST_POSTGRES_DSN` | `1a7d4aa` | `pass` (4m30s / 4m56s) — migrations applied to an empty PostgreSQL, `Pending: 0`; regenerated Atlas diff `No changes detected`; `TestResend_ConcurrentCallsMintOneCodePostgres` ran against the migrated schema |
 | `E-15` | `go test -count=1 ./...`, `go vet ./...`, `make build`, `make lint` | `7959b39` | `ok` — `TestNewDatabases_RejectsMySQL` green; MySQL config parsing tests unchanged; vet silent, build ok, `0 issues` |
+| `E-16` | CI `migrate` job (rollback step): `make migrate-rollback`, `make migrate-status`, `make migrate-apply` | `2b968f4` | `pass` (3m33s / 4m12s) — the down migration executed; `Pending: 1` after rollback, `Pending: 0` after re-apply |
 
 ## Task Graph
 
@@ -389,6 +390,8 @@ flowchart LR
       means `PHONE_ALREADY_REGISTERED`, otherwise `EMAIL_ALREADY_REGISTERED`. A failed `INSERT`
       aborts the Postgres transaction, so the disambiguating lookup cannot run inside it.
     - Ship the Atlas migration `20261223090000_reusable_phone_after_delete` (up + down, phone only).
+    - Refuse `database.driver: mysql` at service boot (`NewDatabases`), since MySQL cannot express
+      the partial index; the migration CLI stays driver-agnostic for generic boilerplate use.
     - Prove that live duplicates still conflict, a deleted row frees only the phone, and the HTTP
       flow reports the reserved email with the email code.
   - Verification:
@@ -437,8 +440,9 @@ flowchart LR
 - [x] Applicable tests, build, lint, and generated-file checks pass.
 - [x] Migration and booted-API runtime probe — first migration generated, applied, and verified on
   Postgres; the API booted with `database.sync: false` and the full auth flow was exercised over HTTP
-  (see `T-011`). CI applies the committed migrations to an empty PostgreSQL and fails on any
-  entity/migration drift, so a schema change without a migration is caught automatically (`E-14`).
+  (see `T-011`). CI applies the committed migrations to an empty PostgreSQL, round-trips the down
+  migration, and fails on any entity/migration drift, so a schema change without a migration is
+  caught automatically (`E-14`, `E-16`).
 - [x] Deviations are recorded in the design and in ADR 0001 rather than only here.
 
 ## Approval

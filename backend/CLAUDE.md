@@ -221,8 +221,8 @@ Their underlying skills are loaded automatically by `/deliver-domain` when appli
 
 CI (`.github/workflows/ci.yml`) enforces on push/PR: vet + race tests + build, REPO-MAP
 freshness (`scripts/repo-map-check.sh`), agentic registry integrity
-(`scripts/agentic-docs-check.sh`), swagger drift, migration apply + entity/migration drift with the
-Postgres row-lock test, and a booted-API smoke probe.
+(`scripts/agentic-docs-check.sh`), swagger drift, migration apply + rollback round-trip + entity/
+migration drift, the Postgres row-lock test, and a booted-API smoke probe.
 
 **Skills** (auto-trigger by topic):
 

@@ -8,7 +8,7 @@
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Status**: Approved
-- **Design revision**: 3
+- **Design revision**: 4
 
 ## Architecture References
 
@@ -367,8 +367,9 @@ erDiagram
 - The first Atlas migration is committed (`migrations/20261223004546_init_schema.*`) and the API
   boots on it with `database.sync: false`. The CI `migrate` job applies the committed migrations to
   an empty PostgreSQL, asserts `Pending: 0`, regenerates an Atlas diff from the registered entities
-  and fails unless it is empty, then runs the Postgres-only row-lock test. An entity change without
-  a matching migration therefore no longer lands silently.
+  and fails unless it is empty, round-trips the down migration, then runs the Postgres-only row-lock
+  test. An entity change without a matching migration therefore no longer lands silently, and the
+  rollback path is exercised.
 - `sms.LogSender` is the only provider; production must register a real `sms.Sender` before launch
   or codes reach only the log.
 - gRPC `CreateUser` and `UpdateUserPassword` fall through to `Unimplemented` because `protoc` is
