@@ -195,13 +195,20 @@ then drops the temporary namespace. See [`cmd/migration/README.md`](cmd/migratio
 ## Testing
 
 ```bash
-make test              # race + cover across all packages
-make test-integration  # full handler→service→repo flow over in-memory SQLite
-make proto             # regenerate gRPC stubs under internal/server/grpc/proto
+make test                   # race + cover across all packages
+make test-integration       # full handler→service→repo flow over in-memory SQLite
+TEST_POSTGRES_DSN='host=127.0.0.1 port=5432 user=postgres password=postgres dbname=vibe_test sslmode=disable' \
+  make test-integration-pg  # the same suite on PostgreSQL (migrate it first)
+make proto                  # regenerate gRPC stubs under internal/server/grpc/proto
 ```
 
 Handler and integration tests run real requests through the envelope middleware and assert
 the `code` + `requestId` shape.
+
+`TEST_POSTGRES_DSN` (any test target) moves the whole harness onto that PostgreSQL: the schema must
+already carry the migrations (`make migrate-apply`), and the database must be disposable because the
+harness truncates the tables it owns. Leave it unset and everything runs on in-memory SQLite. Row
+locks and partial unique indexes only exist on PostgreSQL, so the concurrency proofs live there.
 
 ## Docker
 

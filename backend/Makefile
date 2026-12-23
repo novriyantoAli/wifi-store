@@ -1,6 +1,6 @@
 .PHONY: build build-migration build-all run run-migration \
         migrate-status migrate-apply migrate-rollback migrate-init migrate-diff \
-        test test-coverage test-unit test-integration test-repo test-service test-handler \
+        test test-coverage test-unit test-integration test-integration-pg test-repo test-service test-handler \
         test-user test-payment test-verbose clean deps lint lint-fix lint-verbose lint-new \
         lint-linter format format-strict tools dev-setup quality pre-commit install-hooks ci \
         swagger-gen swagger-clean swagger-tools proto proto-tools agentic-check docker-build docker-run help
@@ -90,6 +90,18 @@ test-unit:
 
 test-integration:
 	$(GOTEST) -race -timeout 60s ./test/...
+
+# Same suite on real PostgreSQL, which is the only place row locks and partial
+# unique indexes are observable. Needs TEST_POSTGRES_DSN pointing at a disposable
+# database already carrying the migrations (make migrate-apply). The harness
+# serialises test packages itself, so -p is not needed.
+test-integration-pg:
+	@test -n "$(TEST_POSTGRES_DSN)" || { \
+		echo "TEST_POSTGRES_DSN is unset: point it at a disposable, migrated PostgreSQL"; \
+		echo "  e.g. TEST_POSTGRES_DSN='host=127.0.0.1 port=5432 user=postgres password=postgres dbname=vibe_test sslmode=disable'"; \
+		exit 1; \
+	}
+	$(GOTEST) -race -timeout 300s ./test/...
 
 test-repo:
 	$(GOTEST) -race -timeout 60s ./internal/application/*/repository/...
@@ -188,7 +200,7 @@ help:
 	@echo "Build:      build build-migration build-all"
 	@echo "Run:        run"
 	@echo "Migrate:    migrate-status migrate-apply migrate-rollback migrate-init(NAME=) migrate-diff(NAME= [DEV_DSN=])"
-	@echo "Test:       test test-coverage test-unit test-integration test-repo test-service test-handler test-auth test-user test-payment test-verbose"
+	@echo "Test:       test test-coverage test-unit test-integration test-integration-pg test-repo test-service test-handler test-auth test-user test-payment test-verbose"
 	@echo "Lint:       lint lint-fix lint-verbose lint-new lint-linter(LINTER=)"
 	@echo "Format:     format format-strict"
 	@echo "Swagger:    swagger-gen swagger-clean swagger-tools"

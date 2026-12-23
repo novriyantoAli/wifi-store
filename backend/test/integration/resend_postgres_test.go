@@ -3,7 +3,6 @@ package integration
 import (
 	"context"
 	"fmt"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -16,16 +15,12 @@ import (
 	userRepo "vibe-ddd-golang/internal/application/user/repository"
 	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/common/params"
-	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/jwt"
 	"vibe-ddd-golang/internal/pkg/response"
 	"vibe-ddd-golang/internal/pkg/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 // TestResend_ConcurrentCallsMintOneCodePostgres is the Postgres counterpart of the
@@ -33,20 +28,16 @@ import (
 // proves the row lock serializes concurrent resends for one phone.
 //
 // Skipped unless TEST_POSTGRES_DSN points at a disposable database; CI leaves it
-// unset. The test creates a uniquely numbered pending account and removes it again.
+// unset. The phone is still uniquely numbered per run, because the harness only
+// promises an empty database to whoever asks for it.
 func TestResend_ConcurrentCallsMintOneCodePostgres(t *testing.T) {
-	dsn := os.Getenv("TEST_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("set TEST_POSTGRES_DSN to a disposable Postgres to run the row-lock check")
+	if !testutil.OnPostgres() {
+		t.Skip("set " + testutil.PostgresDSNEnv + " to a disposable Postgres to run the row-lock check")
 	}
 
-	gormDB, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-		Logger:         logger.Default.LogMode(logger.Silent),
-		TranslateError: true,
-	})
+	db, err := testutil.SetupTestDatabase()
 	require.NoError(t, err)
 
-	db := &database.Database{DB: gormDB}
 	phone := fmt.Sprintf("+6281%09d", time.Now().UnixNano()%1_000_000_000)
 
 	users := userRepo.NewUserRepository(params.Params{MainDB: db}, testutil.NewSilentLogger())
@@ -57,8 +48,8 @@ func TestResend_ConcurrentCallsMintOneCodePostgres(t *testing.T) {
 	}))
 
 	t.Cleanup(func() {
-		gormDB.Where("phone = ?", phone).Delete(&authEntity.OTPChallenge{})
-		gormDB.Where("phone = ?", phone).Delete(&userEntity.User{})
+		db.Where("phone = ?", phone).Delete(&authEntity.OTPChallenge{})
+		db.Where("phone = ?", phone).Delete(&userEntity.User{})
 	})
 
 	cfg := integrationAuthConfig()
@@ -98,7 +89,7 @@ func TestResend_ConcurrentCallsMintOneCodePostgres(t *testing.T) {
 	assert.Equal(t, contenders-1, throttled)
 
 	var live int64
-	require.NoError(t, gormDB.Model(&authEntity.OTPChallenge{}).
+	require.NoError(t, db.Model(&authEntity.OTPChallenge{}).
 		Where("phone = ? AND purpose = ? AND consumed_at IS NULL", phone, authEntity.OTPPurposeRegister).
 		Count(&live).Error)
 	assert.Equal(t, int64(1), live, "Postgres must leave a single live challenge")
