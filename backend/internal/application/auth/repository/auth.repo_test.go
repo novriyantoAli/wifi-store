@@ -204,9 +204,7 @@ func TestRotateRefreshToken_ConcurrentCallsStoreOneSuccessor(t *testing.T) {
 	require.NoError(t, err)
 
 	gormDB := db.DB // the embedded *gorm.DB; Database.DB shadows the method name
-	sqlDB, err := gormDB.DB()
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1) // SQLite memory is per connection
+	require.NoError(t, testutil.PinSQLitePool(gormDB))
 
 	repo := repository.NewAuthRepository(params.Params{MainDB: db}, testutil.NewSilentLogger())
 

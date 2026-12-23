@@ -47,9 +47,7 @@ func TestRegister_ConcurrentWinnerRollsBackAccountCreation(t *testing.T) {
 	require.NoError(t, err)
 
 	gormDB := db.DB // the embedded *gorm.DB; Database.DB shadows the method name
-	sqlDB, err := gormDB.DB()
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1)
+	require.NoError(t, testutil.PinSQLitePool(gormDB))
 
 	log := testutil.NewSilentLogger()
 	users := userRepo.NewUserRepository(params.Params{MainDB: db}, log)
@@ -77,10 +75,8 @@ func TestRegister_ConcurrentWinnerRollsBackProfileUpdate(t *testing.T) {
 	db, err := testutil.SetupTestDatabase()
 	require.NoError(t, err)
 
-	gormDB := db.DB
-	sqlDB, err := gormDB.DB()
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1)
+	gormDB := db.DB // the embedded *gorm.DB; Database.DB shadows the method name
+	require.NoError(t, testutil.PinSQLitePool(gormDB))
 
 	log := testutil.NewSilentLogger()
 	users := userRepo.NewUserRepository(params.Params{MainDB: db}, log)
