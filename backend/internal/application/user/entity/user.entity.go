@@ -7,12 +7,16 @@ import (
 )
 
 // User is the account aggregate. The canonical identity is the E.164 phone
-// number issued by the auth domain; email is optional profile data.
+// number issued by the auth domain; email is optional profile data. Phone is
+// unique only among live accounts: its index is partial on `deleted_at IS NULL`,
+// so a soft-deleted account keeps its history while the number becomes available
+// for registration again. Email stays unique across every row, soft-deleted or
+// not.
 type User struct {
 	ID       uint       `json:"id" gorm:"primaryKey"`
 	Name     string     `json:"name" gorm:"size:150;not null"`
-	Phone    string     `json:"phone" gorm:"size:20;uniqueIndex;not null"`
-	Email    *string    `json:"email" gorm:"size:255;uniqueIndex"`
+	Phone    string     `json:"phone" gorm:"size:20;not null;uniqueIndex:idx_users_phone,where:deleted_at IS NULL"`
+	Email    *string    `json:"email" gorm:"size:255;uniqueIndex:idx_users_email"`
 	Password string     `json:"-" gorm:"not null"`
 	Role     UserRole   `json:"role" gorm:"size:20;not null;default:customer"`
 	Status   UserStatus `json:"status" gorm:"size:20;not null;default:pending"`

@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,7 +14,9 @@ import (
 	authHandler "vibe-ddd-golang/internal/application/auth/handler"
 	authRepo "vibe-ddd-golang/internal/application/auth/repository"
 	authService "vibe-ddd-golang/internal/application/auth/service"
+	userHandler "vibe-ddd-golang/internal/application/user/handler"
 	userRepo "vibe-ddd-golang/internal/application/user/repository"
+	userService "vibe-ddd-golang/internal/application/user/service"
 	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/common/params"
 	types "vibe-ddd-golang/internal/common/type"
@@ -68,7 +71,8 @@ func integrationAuthConfig() *config.Config {
 }
 
 // setupAuthIntegration wires real repositories, the auth service, and the
-// access-token middleware over in-memory SQLite.
+// access-token middleware over in-memory SQLite. The user handler is mounted on
+// the same protected group so lifecycle tests (delete) exercise the real routes.
 func setupAuthIntegration(t *testing.T, tune ...func(*config.Config)) (*gin.Engine, *capturingSender) {
 	t.Helper()
 	db, err := testutil.SetupTestDatabase()
@@ -92,6 +96,7 @@ func setupAuthIntegration(t *testing.T, tune ...func(*config.Config)) (*gin.Engi
 	api := r.Group("/api/v1")
 	protected := api.Group("", middleware.Auth(tokens))
 	h.RegisterRoutes(api, protected)
+	userHandler.NewUserHandler(userService.NewUserService(users, log), log).RegisterRoutes(protected)
 	return r, sender
 }
 
@@ -110,21 +115,32 @@ func call(t *testing.T, r *gin.Engine, method, path, body, token string) (*httpt
 	return w, env
 }
 
+// register posts a registration body and requires the accepted envelope.
+func register(t *testing.T, r *gin.Engine, body string) types.ResponseAPI {
+	t.Helper()
+	w, env := call(t, r, http.MethodPost, "/api/v1/auth/register", body, "")
+	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+	return env
+}
+
+// verifyRegistration submits the last delivered code for the phone.
+func verifyRegistration(
+	t *testing.T, r *gin.Engine, sender *capturingSender, phone string,
+) types.ResponseAPI {
+	t.Helper()
+	w, env := call(t, r, http.MethodPost, "/api/v1/auth/register/verify",
+		`{"phone":"`+phone+`","otp":"`+extractCode(t, sender.last())+`"}`, "")
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	return env
+}
+
 func registerAndVerify(t *testing.T, r *gin.Engine, sender *capturingSender) map[string]any {
 	t.Helper()
 
-	w, env := call(t, r, http.MethodPost, "/api/v1/auth/register",
-		`{"name":"John","phone":"081234567890","password":"password123"}`, "")
-	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
-	data := env.Data.(map[string]any)
-	require.Equal(t, itPhone, data["phone"])
+	env := register(t, r, `{"name":"John","phone":"081234567890","password":"password123"}`)
+	require.Equal(t, itPhone, env.Data.(map[string]any)["phone"])
 
-	code := extractCode(t, sender.last())
-
-	w, env = call(t, r, http.MethodPost, "/api/v1/auth/register/verify",
-		`{"phone":"081234567890","otp":"`+code+`"}`, "")
-	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
-	return env.Data.(map[string]any)
+	return verifyRegistration(t, r, sender, "081234567890").Data.(map[string]any)
 }
 
 func extractCode(t *testing.T, message string) string {
@@ -380,4 +396,57 @@ func TestAuthIntegration_FailureCodesAreDisambiguated(t *testing.T) {
 		`{"name":"Budi","phone":"081211112222","password":"password123","email":"Siti@Example.com"}`, "")
 	assert.Equal(t, http.StatusConflict, w.Code)
 	assert.Equal(t, "EMAIL_ALREADY_REGISTERED", string(env.Code))
+}
+
+// Deleting an account releases its phone for registration again while the deleted
+// row keeps its history and its email stays reserved (partial phone index,
+// unconditional email index).
+func TestAuthIntegration_DeletedAccountFreesPhoneButKeepsEmail(t *testing.T) {
+	r, sender := setupAuthIntegration(t)
+
+	const phone = "081234567890"
+	register(t, r, `{"name":"John","phone":"`+phone+`","password":"password123","email":"john@example.com"}`)
+	env := verifyRegistration(t, r, sender, phone)
+	access := env.Data.(map[string]any)["token"].(map[string]any)["access_token"].(string)
+
+	w, env := call(t, r, http.MethodGet, "/api/v1/auth/me", "", access)
+	require.Equal(t, http.StatusOK, w.Code)
+	id := uint(env.Data.(map[string]any)["id"].(float64))
+
+	// Re-registering while the account is live still conflicts on the phone.
+	w, env = call(t, r, http.MethodPost, "/api/v1/auth/register",
+		`{"name":"John","phone":"`+phone+`","password":"password123"}`, "")
+	assert.Equal(t, http.StatusConflict, w.Code)
+	assert.Equal(t, "PHONE_ALREADY_REGISTERED", string(env.Code))
+
+	w, _ = call(t, r, http.MethodDelete, fmt.Sprintf("/api/v1/users/%d", id), "", access)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	// The deleted account no longer authenticates and /auth/me rejects its token.
+	w, _ = call(t, r, http.MethodPost, "/api/v1/auth/login",
+		`{"phone":"`+phone+`","password":"password123"}`, "")
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+	w, _ = call(t, r, http.MethodGet, "/api/v1/auth/me", "", access)
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+
+	// The email stays reserved by the deleted row, with its own code rather than
+	// the phone conflict code.
+	w, env = call(t, r, http.MethodPost, "/api/v1/auth/register",
+		`{"name":"John Again","phone":"`+phone+`","password":"newpassword123","email":"john@example.com"}`, "")
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Equal(t, "EMAIL_ALREADY_REGISTERED", string(env.Code))
+
+	// A fresh email lets the released phone register and activate again.
+	register(t, r, `{"name":"John Again","phone":"`+phone+`","password":"newpassword123","email":"john.again@example.com"}`)
+	env = verifyRegistration(t, r, sender, phone)
+	newID := uint(env.Data.(map[string]any)["user"].(map[string]any)["id"].(float64))
+	assert.NotEqual(t, id, newID, "a fresh account row takes over the number")
+
+	w, _ = call(t, r, http.MethodPost, "/api/v1/auth/login",
+		`{"phone":"`+phone+`","password":"password123"}`, "")
+	assert.Equal(t, http.StatusUnauthorized, w.Code, "the deleted account's password is gone")
+
+	w, _ = call(t, r, http.MethodPost, "/api/v1/auth/login",
+		`{"phone":"`+phone+`","password":"newpassword123"}`, "")
+	assert.Equal(t, http.StatusOK, w.Code)
 }

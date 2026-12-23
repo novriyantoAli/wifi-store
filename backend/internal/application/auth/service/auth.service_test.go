@@ -723,6 +723,30 @@ func TestRegister_DuplicateKeyIsConflict(t *testing.T) {
 	assertCode(t, err, enum.CodePhoneAlreadyRegistered)
 }
 
+// Email is unique across soft-deleted rows too, so a duplicate-key on create that
+// has no live phone owner must surface the email code, not the phone code.
+func TestRegister_DuplicateEmailKeyIsEmailConflict(t *testing.T) {
+	users := new(testutil.MockUserRepository)
+	repo := new(testutil.MockAuthRepository)
+	email := "reserved@example.com"
+
+	users.On("GetByPhone", mock.Anything, canonicalPhone).Return(nil, gorm.ErrRecordNotFound).Once()
+	repo.On("LatestOTPChallenge", mock.Anything, canonicalPhone, authEntity.OTPPurposeRegister).
+		Return(nil, gorm.ErrRecordNotFound)
+	// Scoped lookup misses the soft-deleted owner, which is why the pre-check
+	// passes and the unique index rejects the insert.
+	users.On("GetByEmail", mock.Anything, email).Return(nil, gorm.ErrRecordNotFound).Once()
+	users.On("Create", mock.Anything, mock.AnythingOfType("*entity.User")).
+		Return(gorm.ErrDuplicatedKey).Once()
+	users.On("PhoneExists", mock.Anything, canonicalPhone).Return(false, nil).Once()
+
+	_, err := newAuthService(users, repo, &fakeSender{}).Register(context.Background(), &dto.RegisterRequest{
+		Name: "John", Phone: canonicalPhone, Password: "password123", Email: email,
+	})
+	assertCode(t, err, enum.CodeEmailAlreadyRegistered)
+	users.AssertExpectations(t)
+}
+
 // A delivery failure leaves the account pending (AC-AUTH-029 / SC-004).
 func TestRegister_ProviderFailureKeepsPendingAccount(t *testing.T) {
 	users := new(testutil.MockUserRepository)
