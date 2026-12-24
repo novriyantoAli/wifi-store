@@ -24,20 +24,20 @@
 
 ## Coverage
 
-Every acceptance criterion appears once. The foundation task recorded its verification in `E-01`;
-every acceptance criterion still awaits its owner's evidence, so every `Evidence record` cell is `—`.
+Every acceptance criterion appears once. The foundation task recorded its verification in `E-01` and
+`T-001` in `E-02`; every other acceptance criterion still awaits its owner's evidence.
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
-| `AC-PROV-001` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | — |
+| `AC-PROV-001` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | E-02 |
 | `AC-PROV-002` | API-STORE-001, API-ORDER-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound, TestCheckout_UnapprovedProviderRejected | — |
-| `AC-PROV-003` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_GrantsProviderRole | — |
-| `AC-PROV-004` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_BankHolderMismatchRejected | — |
-| `AC-PROV-005` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_RejectRecordsReason | — |
+| `AC-PROV-003` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_GrantsProviderRole | E-02 |
+| `AC-PROV-004` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_BankHolderMismatchRejected | E-02 |
+| `AC-PROV-005` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_RejectRecordsReason | E-02 |
 | `AC-PROV-006` | API-SETTLE-002 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_UnapprovedProviderBlocked | — |
-| `AC-PROV-007` | API-PROV-004, API-ORDER-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_SalesSuspendedBlocksCheckout | — |
-| `AC-PROV-008` | API-PROV-004 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_SuspendedProviderStillProvisions | — |
-| `AC-PROV-009` | API-PROV-004, API-SETTLE-002 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_FrozenSettlementBlocksWithdrawal | — |
-| `AC-PROV-010` | API-PROV-004 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_Independent | — |
+| `AC-PROV-007` | API-PROV-004, API-ORDER-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_SalesSuspendedBlocksCheckout | E-02 |
+| `AC-PROV-008` | API-PROV-004 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_SuspendedProviderStillProvisions | E-02 |
+| `AC-PROV-009` | API-PROV-004, API-SETTLE-002 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_FrozenSettlementBlocksWithdrawal | E-02 |
+| `AC-PROV-010` | API-PROV-004 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_Independent | E-02 |
 | `AC-PROV-011` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_CrossProviderForbidden | — |
 | `AC-PROV-012` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_MissingMembershipForbidden | — |
 | `AC-PROV-013` | API-PROV-003, API-SETTLE-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_ProviderCannotDecide | — |
@@ -117,6 +117,7 @@ the command, the commit, and the observed result.
 | ID | Command | Commit | Observed result |
 |---|---|---|---|
 | `E-01` | `make build`, `go vet ./...`, `make swagger-gen`, `go test ./...`, `make lint`; then booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `c2c3286` | build ok; vet silent; lint `0 issues`; all packages `ok` (incl. `secretbox`, `config`, `enum`, `test/integration`); Swagger regenerated showing the five new codes and no route drift; booted API: `/healthz` `200`, public `POST /api/v1/auth/register` (empty body) `400 INVALID_PAYLOAD` without a bearer token, protected `GET /api/v1/users` `401 UNAUTHORIZED`, and `/swagger/doc.json` lists `INSUFFICIENT_BALANCE`, `CAPTIVE_SESSION_EXPIRED`, `PRODUCT_UNAVAILABLE`, `PROVISIONING_REJECTED`, `SETTLEMENT_BLOCKED` |
+| `E-02` | `go test -race ./internal/application/provider/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_provider_aggregate`, `make migrate-apply`, `make migrate-rollback` then regenerate/reapply, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh` | `62d1e93` | provider package `ok`; full suite `ok` (incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists the four provider operations; migration `20261224033324_add_provider_aggregate` applies and rolls back cleanly and status shows 3 applied / 0 pending; repo-map and agentic-docs checks pass |
 
 ## Task Graph
 
@@ -149,7 +150,7 @@ flowchart LR
 secretbox, module and route wiring, Swagger). Task IDs are stable identifiers, not a sequence, so
 the block stays where it is; the graph below shows the real order.
 
-- [ ] `T-001` Build the `provider` domain
+- [x] `T-001` Build the `provider` domain
   - Jira: [#27](https://github.com/novriyantoAli/wifi-store/issues/27)
   - Depends on: `T-011`
   - Requirements: `REQ-PROV-001`, `REQ-PROV-002`
@@ -160,7 +161,25 @@ the block stays where it is; the graph below shows the real order.
     `ProviderMember`; repository, service, handler, module; decision grants `Role=provider`.
   - Verification: `go test ./internal/application/provider/...`
     Registers `Provider`, `ProviderMember` in `internal/server/migration` and adds its Atlas migration.
-  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test -race ./internal/application/provider/...`, `go test -race ./...`,
+      `go vet ./...`, `make build`, `make lint`, `make swagger-gen`,
+      `make migrate-diff NAME=add_provider_aggregate`, `make migrate-apply`,
+      `make migrate-rollback` then regenerate/reapply, `bash scripts/repo-map-check.sh`,
+      `bash scripts/agentic-docs-check.sh`
+    - Result: provider package and full suite `ok` (including `test/integration`); vet silent; build
+      ok; lint `0 issues`; Swagger lists the four provider operations; migration
+      `20261224033324_add_provider_aggregate` applies and rolls back cleanly (3 applied, 0 pending);
+      repo-map and agentic-docs checks pass (see `E-02`)
+    - PR/commit: `62d1e93`
+    - Deviations: the checkout-, provisioning-, and settlement-facing behaviour claimed by
+      `AC-PROV-007`–`AC-PROV-009` is proved here at the Provider service seams (`Sellable`,
+      `ProvisioningConfig`, `AssertWithdrawable`) that those domains will call; their end-to-end
+      evidence remains with the owning tickets. Admin authorization is enforced in the provider
+      handler for this ticket; `T-002` replaces it with the shared role route groups. The
+      `provider` Role value is added now because approval grants it; `T-002` adds
+      `customer_service` and `middleware.ProviderScope`.
 
 - [ ] `T-002` Add Provider scoping and the two staff roles
   - Jira: [#29](https://github.com/novriyantoAli/wifi-store/issues/29)
