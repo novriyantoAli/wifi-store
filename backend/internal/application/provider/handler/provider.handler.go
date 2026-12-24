@@ -6,7 +6,6 @@ import (
 
 	"vibe-ddd-golang/internal/application/provider/dto"
 	"vibe-ddd-golang/internal/application/provider/service"
-	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	"vibe-ddd-golang/internal/common/enum"
 	types "vibe-ddd-golang/internal/common/type"
 	"vibe-ddd-golang/internal/pkg/reqbind"
@@ -46,15 +45,16 @@ func principal(c *gin.Context) (reqctx.Principal, bool) {
 	return p, true
 }
 
-// requireAdmin gates the approval and switch routes. T-002 replaces this with
-// the shared admin route group; the rule stays "admin only".
-func requireAdmin(c *gin.Context) (reqctx.Principal, bool) {
+// providerScope returns the Provider that middleware.ProviderScope resolved for
+// this request. Refusing a zero id is defense in depth: if this handler were ever
+// mounted without the gate, it fails closed instead of widening access (ADR 0006).
+func providerScope(c *gin.Context) (reqctx.Principal, bool) {
 	p, ok := principal(c)
 	if !ok {
 		return reqctx.Principal{}, false
 	}
-	if p.Role != userEntity.UserRoleAdmin.String() {
-		response.Render(c, response.NewForbiddenException("admin role required"))
+	if p.ProviderID == 0 {
+		response.Render(c, response.NewForbiddenException("provider scope required"))
 		return reqctx.Principal{}, false
 	}
 	return p, true
@@ -150,7 +150,7 @@ func (h *ProviderHandler) Me(c *gin.Context) {
 // @Failure 409 {object} types.ResponseAPI "Provider is not pending"
 // @Router /admin/providers/{id}/decision [post]
 func (h *ProviderHandler) Decide(c *gin.Context) {
-	p, ok := requireAdmin(c)
+	p, ok := principal(c)
 	if !ok {
 		return
 	}
@@ -199,7 +199,7 @@ func (h *ProviderHandler) Decide(c *gin.Context) {
 // @Failure 409 {object} types.ResponseAPI "Provider is not approved"
 // @Router /admin/providers/{id}/switches [patch]
 func (h *ProviderHandler) SetSwitches(c *gin.Context) {
-	p, ok := requireAdmin(c)
+	p, ok := principal(c)
 	if !ok {
 		return
 	}
@@ -231,18 +231,53 @@ func (h *ProviderHandler) SetSwitches(c *gin.Context) {
 	})
 }
 
-// RegisterRoutes mounts the Provider application and Admin decision routes on
-// the authenticated group. Admin routes additionally require the admin Role.
-func (h *ProviderHandler) RegisterRoutes(protected *gin.RouterGroup) {
+// OwnProfile godoc
+// @Summary Read my Provider profile
+// @Description Returns the Provider resolved from the caller's membership. The Provider id is never read from the request.
+// @Tags provider
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} types.ResponseAPI "Provider profile"
+// @Failure 401 {object} types.ResponseAPI "Authentication required"
+// @Failure 403 {object} types.ResponseAPI "provider Role with a live membership required"
+// @Failure 404 {object} types.ResponseAPI "Provider not found"
+// @Router /provider/me [get]
+func (h *ProviderHandler) OwnProfile(c *gin.Context) {
+	p, ok := providerScope(c)
+	if !ok {
+		return
+	}
+
+	res, err := h.service.Me(c.Request.Context(), p.ProviderID)
+	if err != nil {
+		response.Render(c, err)
+		return
+	}
+
+	response.Send(c, &types.Response{
+		HTTPStatus: http.StatusOK,
+		Code:       enum.CodeOK,
+		Message:    "OK",
+		Data:       res,
+	})
+}
+
+// RegisterRoutes mounts the routes on three groups the composition root already
+// gated: `protected` (any authenticated Account), `provider` (ProviderScope), and
+// `admin` (Role=admin). Role rules live in one place there, not here, so a route
+// cannot disagree with the group it was mounted on.
+func (h *ProviderHandler) RegisterRoutes(protected, provider, admin *gin.RouterGroup) {
 	applications := protected.Group("/provider-applications")
 	{
 		applications.POST("", h.Apply)
 		applications.GET("/me", h.Me)
 	}
 
-	admin := protected.Group("/admin/providers")
+	provider.GET("/me", h.OwnProfile)
+
+	decisions := admin.Group("/providers")
 	{
-		admin.POST("/:id/decision", h.Decide)
-		admin.PATCH("/:id/switches", h.SetSwitches)
+		decisions.POST("/:id/decision", h.Decide)
+		decisions.PATCH("/:id/switches", h.SetSwitches)
 	}
 }

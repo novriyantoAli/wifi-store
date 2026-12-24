@@ -2,17 +2,7 @@ package api_test
 
 import (
 	"testing"
-	"time"
 
-	authHandler "vibe-ddd-golang/internal/application/auth/handler"
-	paymentHandler "vibe-ddd-golang/internal/application/payment/handler"
-	providerHandler "vibe-ddd-golang/internal/application/provider/handler"
-	userHandler "vibe-ddd-golang/internal/application/user/handler"
-	"vibe-ddd-golang/internal/pkg/jwt"
-	"vibe-ddd-golang/internal/pkg/testutil"
-	"vibe-ddd-golang/internal/server/api"
-
-	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -21,19 +11,7 @@ import (
 // call RegisterRoutes. The list is checked for presence only, so adding routes
 // later does not break it.
 func TestSetupRoutes_MountsEveryDomain(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	server := api.NewServer(
-		&authHandler.AuthHandler{},
-		&userHandler.UserHandler{},
-		&paymentHandler.PaymentHandler{},
-		&providerHandler.ProviderHandler{},
-		jwt.NewManager("test-secret-with-enough-length", "wifi-store-test", time.Minute),
-		testutil.NewSilentLogger(),
-	)
-
-	router := gin.New()
-	server.SetupRoutes(router)
+	router, _ := setupServer(t)
 
 	mounted := make(map[string]bool, len(router.Routes()))
 	for _, route := range router.Routes() {
@@ -68,6 +46,7 @@ func TestSetupRoutes_MountsEveryDomain(t *testing.T) {
 
 		"POST /api/v1/provider-applications",
 		"GET /api/v1/provider-applications/me",
+		"GET /api/v1/provider/me",
 		"POST /api/v1/admin/providers/:id/decision",
 		"PATCH /api/v1/admin/providers/:id/switches",
 	}

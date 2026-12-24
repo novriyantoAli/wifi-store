@@ -18,5 +18,6 @@ var Module = fx.Options(
 		service.NewAccountRepository,
 		service.NewProviderService,
 		handler.NewProviderHandler,
+		NewScopeResolver,
 	),
 )

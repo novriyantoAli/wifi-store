@@ -84,7 +84,7 @@ internal/common/type       | envelope DTOs                                      
 internal/pkg/response      | envelope render + business errors                  | Send, Render, Validate, New*Exception(msg).WithCause(err)
 internal/pkg/reqbind       | body/query binding seam                            | Bind, BindQuery, Query
 internal/pkg/reqctx        | request-scoped accessors                           | RequestID, StartTime, Requested/SelectedVersion, Principal
-internal/pkg/middleware    | global chain, order matters                        | CorsMiddleware → RequestInit → ResponseInit → Recovery; Auth (protected groups)
+internal/pkg/middleware    | global chain, order matters                        | CorsMiddleware → RequestInit → ResponseInit → Recovery; Auth (protected groups); RequireRole (staff groups); ProviderScope (Provider groups)
 internal/pkg/jwt           | HS256 access tokens                                | Manager.Issue, Manager.Parse, Claims, ErrInvalidToken
 internal/pkg/sms           | transactional SMS delivery port                    | Sender, LogSender
 internal/pkg/secretbox     | AES-256-GCM for reversible credentials (ADR 0005) | Box, New, Seal, Open
@@ -158,8 +158,11 @@ Tripay keys, and `credential_key` (production must override the development defa
 
 **Routing.** Health (`/healthz`, `/readyz`) mounts at the root; domains mount under
 `/api/v1`. Auth credential routes, the Storefront, and captive sessions mount on the public
-group; every other domain route mounts on the authenticated group. Swagger UI at
-`/swagger/index.html`.
+group; every other domain route mounts on the authenticated group. Inside it, the composition
+root declares one gated group per role — `/provider` (`middleware.ProviderScope`),
+`/admin` (`middleware.RequireRole(admin)`), and `/cs` (`RequireRole(customer_service, admin)`) —
+and handlers mount on them; a handler never re-checks a Role its group already enforced.
+Swagger UI at `/swagger/index.html`.
 
 **Authentication.** Phone number is the account identity. `POST /auth/register` creates a
 `pending` account plus a hashed OTP challenge; `POST /auth/register/verify` activates it and
@@ -168,7 +171,8 @@ refresh tokens stored hashed and rotated on use; access tokens are HS256 JWTs ve
 `middleware.Auth` and surfaced as `reqctx.Principal`. All credential state lives in PostgreSQL
 because Redis is optional here, and the service refuses `database.driver: mysql` at boot: releasing
 a deleted account's phone relies on a partial unique index, which MySQL cannot express. Every domain route except the public auth endpoints is mounted on
-the authenticated group, so a new domain's `RegisterRoutes` receives the protected group. Auth
+the authenticated group, so a new domain's `RegisterRoutes` receives the protected group — plus
+any gated group it needs (see **Routing**). Auth
 knobs live in `config.AuthConfig` (`auth.*`); SMS goes through `sms.Sender` (`log` provider by
 default). Accounts are created only through auth — the `user` domain owns profile reads/updates.
 See [ADR 0001](docs/adr/0001-phone-otp-auth-and-jwt-tokens.md) and

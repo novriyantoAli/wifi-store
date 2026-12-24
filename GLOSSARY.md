@@ -50,7 +50,8 @@ _Avoid_: Device, connection, cookie
 
 **Principal**:
 The authenticated caller of a request: an **Account** id plus its **Role**, derived from the
-Access Token.
+Access Token. For a `provider` Role, the **Provider** id is added per request from
+`provider_members`, never from the token.
 _Avoid_: Current user, identity context
 
 **Role**:

@@ -28,11 +28,29 @@ func withPrincipal(userID uint, role userEntity.UserRole) gin.HandlerFunc {
 	}
 }
 
+func withProviderPrincipal(userID, providerID uint, role userEntity.UserRole) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		reqctx.SetPrincipal(c, reqctx.Principal{UserID: userID, Role: role.String(), ProviderID: providerID})
+		c.Next()
+	}
+}
+
+// setup mirrors the composition root: one authenticated group, one Provider
+// group, one Admin group. The gates themselves are tested at the middleware and
+// route-composition seams, so this harness only injects the principal the gate
+// would have published.
 func setup(svc *testutil.MockProviderService, userID uint, role userEntity.UserRole) *gin.Engine {
+	return setupScoped(svc, userID, 0, role)
+}
+
+func setupScoped(
+	svc *testutil.MockProviderService, userID, providerID uint, role userEntity.UserRole,
+) *gin.Engine {
 	r := testutil.NewTestRouter()
-	r.Use(withPrincipal(userID, role))
+	r.Use(withProviderPrincipal(userID, providerID, role))
 	h := handler.NewProviderHandler(svc, testutil.NewSilentLogger())
-	h.RegisterRoutes(r.Group("/api/v1"))
+	apiV1 := r.Group("/api/v1")
+	h.RegisterRoutes(apiV1, apiV1.Group("/provider"), apiV1.Group("/admin"))
 	return r
 }
 
@@ -88,17 +106,6 @@ func TestProviderApply_InvalidPayload(t *testing.T) {
 	svc.AssertNotCalled(t, "Apply", mock.Anything, mock.Anything, mock.Anything)
 }
 
-func TestProviderDecide_NonAdminForbidden(t *testing.T) {
-	svc := new(testutil.MockProviderService)
-
-	w := do(setup(svc, 1, userEntity.UserRoleCustomer), http.MethodPost,
-		"/api/v1/admin/providers/9/decision", `{"decision":"approve"}`)
-
-	assert.Equal(t, http.StatusForbidden, w.Code)
-	assert.Equal(t, "FORBIDDEN", string(decode(t, w).Code))
-	svc.AssertNotCalled(t, "Decide", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-}
-
 func TestProviderDecide_InvalidID(t *testing.T) {
 	svc := new(testutil.MockProviderService)
 
@@ -135,9 +142,47 @@ func TestProviderRoutes_RequirePrincipal(t *testing.T) {
 	svc := new(testutil.MockProviderService)
 	r := testutil.NewTestRouter()
 	h := handler.NewProviderHandler(svc, testutil.NewSilentLogger())
-	h.RegisterRoutes(r.Group("/api/v1"))
+	apiV1 := r.Group("/api/v1")
+	h.RegisterRoutes(apiV1, apiV1.Group("/provider"), apiV1.Group("/admin"))
 
 	w := do(r, http.MethodGet, "/api/v1/provider-applications/me", "")
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
 	assert.Equal(t, "UNAUTHORIZED", string(decode(t, w).Code))
+}
+
+// API-PROV-005 / AC-PROV-011: the Provider comes from the principal the scope
+// middleware resolved. A provider_id in the request is ignored, so one Provider
+// token cannot read another Provider's profile.
+func TestProviderOwnProfile_UsesScopeFromPrincipal(t *testing.T) {
+	svc := new(testutil.MockProviderService)
+	svc.On("Me", mock.Anything, uint(42)).Return(&dto.ProviderProfileResponse{
+		ID:     42,
+		Name:   "Kopi Net",
+		Status: "approved",
+		Balance: dto.ProviderBalance{
+			Currency: "IDR",
+		},
+	}, nil)
+
+	w := do(setupScoped(svc, 7, 42, userEntity.UserRoleProvider), http.MethodGet,
+		"/api/v1/provider/me?provider_id=99", "")
+
+	require.Equal(t, http.StatusOK, w.Code)
+	svc.AssertCalled(t, "Me", mock.Anything, uint(42))
+	profile, ok := decode(t, w).Data.(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, float64(42), profile["id"])
+}
+
+// Defense in depth: the handler refuses to answer when it was mounted without
+// ProviderScope, so a missing gate cannot silently widen access (ADR 0006).
+func TestProviderOwnProfile_WithoutScopeForbidden(t *testing.T) {
+	svc := new(testutil.MockProviderService)
+
+	w := do(setupScoped(svc, 7, 0, userEntity.UserRoleProvider), http.MethodGet,
+		"/api/v1/provider/me", "")
+
+	assert.Equal(t, http.StatusForbidden, w.Code)
+	assert.Equal(t, "FORBIDDEN", string(decode(t, w).Code))
+	svc.AssertNotCalled(t, "Me", mock.Anything, mock.Anything)
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 type passthroughTransactor struct{}
@@ -399,4 +400,64 @@ func TestProviderApply_ExistingMembershipConflicts(t *testing.T) {
 	)
 	_, err = svc.Apply(context.Background(), account.ID, applyRequest())
 	assertCode(t, err, enum.CodeConflict)
+}
+
+// API-PROV-005: the Provider is the one resolved from membership, so the caller
+// cannot ask for another Provider's profile.
+func TestProviderMe_ReturnsTheMembershipProvider(t *testing.T) {
+	repo := new(testutil.MockProviderRepository)
+	repo.On("GetByID", mock.Anything, uint(42)).Return(&entity.Provider{
+		ID:               42,
+		Name:             "Kopi Net",
+		Status:           entity.ProviderStatusApproved,
+		SalesSuspended:   true,
+		SettlementFrozen: false,
+	}, nil)
+
+	res, err := newService(repo, new(testutil.MockUserRepository)).Me(context.Background(), 42)
+
+	require.NoError(t, err)
+	assert.Equal(t, uint(42), res.ID)
+	assert.Equal(t, "Kopi Net", res.Name)
+	assert.Equal(t, string(entity.ProviderStatusApproved), res.Status)
+	assert.True(t, res.SalesSuspended)
+	assert.False(t, res.SettlementFrozen)
+	assert.Equal(t, "IDR", res.Balance.Currency)
+}
+
+// A membership that outlives its Provider has nothing to show; the response is a
+// 404 rather than an empty profile.
+func TestProviderMe_UnknownProviderNotFound(t *testing.T) {
+	repo := new(testutil.MockProviderRepository)
+	repo.On("GetByID", mock.Anything, uint(404)).
+		Return(nil, gorm.ErrRecordNotFound)
+
+	_, err := newService(repo, new(testutil.MockUserRepository)).Me(context.Background(), 404)
+
+	assertCode(t, err, enum.CodeNotFound)
+}
+
+// AC-PROV-013: nobody approves the Provider they own. The route group already
+// refuses a `provider` Role, so this is the second lock: it holds even for an
+// Account whose Role and ownership disagree.
+func TestProviderDecision_AdminCannotApproveOwnProvider(t *testing.T) {
+	repo := new(testutil.MockProviderRepository)
+	users := new(testutil.MockUserRepository)
+
+	repo.On("GetByID", mock.Anything, uint(3)).Return(&entity.Provider{
+		ID:          3,
+		Name:        "Kopi Net",
+		Status:      entity.ProviderStatusPending,
+		OwnerUserID: 99,
+		AdapterKind: entity.AdapterKindPull,
+	}, nil)
+
+	_, err := newService(repo, users).Decide(context.Background(), 99, 3, &dto.DecisionRequest{
+		Decision: "approve",
+	})
+
+	assertCode(t, err, enum.CodeForbidden)
+	repo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+	repo.AssertNotCalled(t, "CreateMember", mock.Anything, mock.Anything)
+	users.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
 }
