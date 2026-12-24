@@ -18,6 +18,158 @@
     "host": "localhost:8080",
     "basePath": "/api/v1",
     "paths": {
+        "/admin/providers/{id}/decision": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Approves or rejects a pending Provider. Approval grants the applicant Role=provider; rejection records the reason.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "provider"
+                ],
+                "summary": "Decide a Provider application",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Provider ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Decision",
+                        "name": "decision",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.DecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Decision recorded",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid decision or missing fingerprint/reason",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "Admin role required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "Provider not found",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "409": {
+                        "description": "Provider is not pending",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/providers/{id}/switches": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Full replacement of sales_suspended and settlement_frozen. Only these two columns are written.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "provider"
+                ],
+                "summary": "Set the two Provider switches",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Provider ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Switches",
+                        "name": "switches",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.SetSwitchesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Switches set",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Both flags are required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "Admin role required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "Provider not found",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "409": {
+                        "description": "Provider is not approved",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/login": {
             "post": {
                 "consumes": [
@@ -649,6 +801,106 @@
                 }
             }
         },
+        "/provider-applications": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Creates the pending Provider aggregate for the active Account. A pull adapter returns its token once.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "provider"
+                ],
+                "summary": "Apply as a Provider",
+                "parameters": [
+                    {
+                        "description": "Provider application",
+                        "name": "application",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ApplyProviderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Provider stored as pending",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body or bank holder mismatch",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "Account is not active",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "409": {
+                        "description": "Application already exists",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
+        "/provider-applications/me": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the authenticated Account's most recent application. Adapter secrets and bank details are never returned.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "provider"
+                ],
+                "summary": "Read my Provider application",
+                "responses": {
+                    "200": {
+                        "description": "Provider application",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "No application",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
         "/readyz": {
             "get": {
                 "produces": [
@@ -935,6 +1187,83 @@
         }
     },
     "definitions": {
+        "dto.Adapter": {
+            "type": "object",
+            "required": [
+                "kind"
+            ],
+            "properties": {
+                "endpoint": {
+                    "type": "string",
+                    "maxLength": 255
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "pull",
+                        "grpc"
+                    ]
+                }
+            }
+        },
+        "dto.ApplyProviderRequest": {
+            "type": "object",
+            "required": [
+                "adapter",
+                "bank",
+                "contact_phone",
+                "legal_name",
+                "name"
+            ],
+            "properties": {
+                "adapter": {
+                    "$ref": "#/definitions/dto.Adapter"
+                },
+                "bank": {
+                    "$ref": "#/definitions/dto.BankDetail"
+                },
+                "contact_phone": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "minLength": 8
+                },
+                "legal_name": {
+                    "type": "string",
+                    "maxLength": 150,
+                    "minLength": 3
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 150,
+                    "minLength": 3
+                }
+            }
+        },
+        "dto.BankDetail": {
+            "type": "object",
+            "required": [
+                "account_holder",
+                "account_number",
+                "bank_name"
+            ],
+            "properties": {
+                "account_holder": {
+                    "type": "string",
+                    "maxLength": 150,
+                    "minLength": 3
+                },
+                "account_number": {
+                    "type": "string",
+                    "maxLength": 34,
+                    "minLength": 4
+                },
+                "bank_name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 2
+                }
+            }
+        },
         "dto.CreatePaymentRequest": {
             "type": "object",
             "required": [
@@ -955,6 +1284,30 @@
                 },
                 "user_id": {
                     "type": "integer"
+                }
+            }
+        },
+        "dto.DecisionRequest": {
+            "type": "object",
+            "required": [
+                "decision"
+            ],
+            "properties": {
+                "certificate_fingerprint": {
+                    "type": "string",
+                    "maxLength": 128
+                },
+                "decision": {
+                    "type": "string",
+                    "enum": [
+                        "approve",
+                        "reject"
+                    ]
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "minLength": 5
                 }
             }
         },
@@ -1033,6 +1386,21 @@
                     "type": "string",
                     "maxLength": 20,
                     "minLength": 9
+                }
+            }
+        },
+        "dto.SetSwitchesRequest": {
+            "type": "object",
+            "required": [
+                "sales_suspended",
+                "settlement_frozen"
+            ],
+            "properties": {
+                "sales_suspended": {
+                    "type": "boolean"
+                },
+                "settlement_frozen": {
+                    "type": "boolean"
                 }
             }
         },

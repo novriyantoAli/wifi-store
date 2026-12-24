@@ -5,6 +5,7 @@ import (
 
 	authHandler "vibe-ddd-golang/internal/application/auth/handler"
 	paymentHandler "vibe-ddd-golang/internal/application/payment/handler"
+	providerHandler "vibe-ddd-golang/internal/application/provider/handler"
 	userHandler "vibe-ddd-golang/internal/application/user/handler"
 	"vibe-ddd-golang/internal/common/enum"
 	types "vibe-ddd-golang/internal/common/type"
@@ -30,26 +31,29 @@ type readinessResponse struct {
 }
 
 type Server struct {
-	authHandler    *authHandler.AuthHandler
-	userHandler    *userHandler.UserHandler
-	paymentHandler *paymentHandler.PaymentHandler
-	tokenManager   *jwt.Manager
-	logger         *zap.Logger
+	authHandler     *authHandler.AuthHandler
+	userHandler     *userHandler.UserHandler
+	paymentHandler  *paymentHandler.PaymentHandler
+	providerHandler *providerHandler.ProviderHandler
+	tokenManager    *jwt.Manager
+	logger          *zap.Logger
 }
 
 func NewServer(
 	authHandler *authHandler.AuthHandler,
 	userHandler *userHandler.UserHandler,
 	paymentHandler *paymentHandler.PaymentHandler,
+	providerHandler *providerHandler.ProviderHandler,
 	tokenManager *jwt.Manager,
 	logger *zap.Logger,
 ) *Server {
 	return &Server{
-		authHandler:    authHandler,
-		userHandler:    userHandler,
-		paymentHandler: paymentHandler,
-		tokenManager:   tokenManager,
-		logger:         logger,
+		authHandler:     authHandler,
+		userHandler:     userHandler,
+		paymentHandler:  paymentHandler,
+		providerHandler: providerHandler,
+		tokenManager:    tokenManager,
+		logger:          logger,
 	}
 }
 
@@ -82,6 +86,7 @@ func (s *Server) SetupRoutes(router *gin.Engine) {
 		s.authHandler.RegisterRoutes(public, protected)
 		s.userHandler.RegisterRoutes(protected)
 		s.paymentHandler.RegisterRoutes(protected)
+		s.providerHandler.RegisterRoutes(protected)
 	}
 }
 

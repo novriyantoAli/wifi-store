@@ -10,6 +10,7 @@ import (
 
 	authEntity "vibe-ddd-golang/internal/application/auth/entity"
 	"vibe-ddd-golang/internal/application/payment/entity"
+	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	database "vibe-ddd-golang/internal/pkg/db"
 
@@ -35,7 +36,10 @@ import (
 const PostgresDSNEnv = "TEST_POSTGRES_DSN"
 
 // testTables lists the tables the harness owns, children before parents.
-var testTables = []string{"refresh_tokens", "otp_challenges", "payments", "users"}
+var testTables = []string{
+	"provider_members", "providers",
+	"refresh_tokens", "otp_challenges", "payments", "users",
+}
 
 // testAdvisoryLockKey is the session advisory lock every Postgres test process
 // takes ("WIST"). Recipe: 0x57495 3D1... spelled out below so a stray grep finds it.
@@ -77,6 +81,8 @@ func setupSQLiteTestDB() (*gorm.DB, error) {
 		&entity.Payment{},
 		&authEntity.RefreshToken{},
 		&authEntity.OTPChallenge{},
+		&providerEntity.Provider{},
+		&providerEntity.ProviderMember{},
 	)
 	if err != nil {
 		return nil, err

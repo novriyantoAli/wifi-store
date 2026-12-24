@@ -1,11 +1,21 @@
-// Package provider is part of the provider marketplace (wifi-2).
-//
-// Module is registered in internal/server/api/providers.go before the domain
-// lands so composition lives in one place; the domain ticket adds its
-// repository, service, and handler providers to this file.
+// Package provider is the marketplace Provider aggregate (wifi-2, ADR 0006):
+// applications, Admin decisions, the two independent switches, and the scoped
+// reads other domains use.
 package provider
 
-import "go.uber.org/fx"
+import (
+	"vibe-ddd-golang/internal/application/provider/handler"
+	"vibe-ddd-golang/internal/application/provider/repository"
+	"vibe-ddd-golang/internal/application/provider/service"
+
+	"go.uber.org/fx"
+)
 
 // Module provides the provider domain's dependencies.
-var Module = fx.Options()
+var Module = fx.Options(
+	fx.Provide(
+		repository.NewProviderRepository,
+		service.NewProviderService,
+		handler.NewProviderHandler,
+	),
+)
