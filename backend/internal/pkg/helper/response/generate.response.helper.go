@@ -92,6 +92,16 @@ func DefaultMessage(code enum.ResultCode) string {
 		return "Service temporarily unavailable."
 	case enum.CodeTimeout:
 		return "Operation timed out."
+	case enum.CodeInsufficientBalance:
+		return "Insufficient wallet balance."
+	case enum.CodeCaptiveSessionExpired:
+		return "Captive session expired."
+	case enum.CodeProductUnavailable:
+		return "Product is not available for purchase."
+	case enum.CodeProvisioningRejected:
+		return "Provisioning was rejected by the provider."
+	case enum.CodeSettlementBlocked:
+		return "Settlement is blocked for this provider."
 	default:
 		return "Internal server error."
 	}

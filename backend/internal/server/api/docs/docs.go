@@ -1120,7 +1120,12 @@ const docTemplate = `{
                 "PROVIDER_UNAVAILABLE",
                 "SERVICE_UNAVAILABLE",
                 "TIMEOUT",
-                "INTERNAL_ERROR"
+                "INTERNAL_ERROR",
+                "INSUFFICIENT_BALANCE",
+                "CAPTIVE_SESSION_EXPIRED",
+                "PRODUCT_UNAVAILABLE",
+                "PROVISIONING_REJECTED",
+                "SETTLEMENT_BLOCKED"
             ],
             "x-enum-varnames": [
                 "CodeOK",
@@ -1142,7 +1147,12 @@ const docTemplate = `{
                 "CodeProviderUnavailable",
                 "CodeServiceUnavailable",
                 "CodeTimeout",
-                "CodeInternalError"
+                "CodeInternalError",
+                "CodeInsufficientBalance",
+                "CodeCaptiveSessionExpired",
+                "CodeProductUnavailable",
+                "CodeProvisioningRejected",
+                "CodeSettlementBlocked"
             ]
         },
         "types.ResponseAPI": {

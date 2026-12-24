@@ -53,6 +53,7 @@ func main() {
 			infrastructure.NewRabbitMQ,
 			infrastructure.NewJWTManager,
 			infrastructure.NewSMSSender,
+			infrastructure.NewSecretBox,
 		),
 		// Process init runs before the graph is built.
 		fx.Invoke(infrastructure.InitializeLogger),

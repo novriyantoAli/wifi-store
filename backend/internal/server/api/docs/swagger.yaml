@@ -133,6 +133,11 @@ definitions:
     - SERVICE_UNAVAILABLE
     - TIMEOUT
     - INTERNAL_ERROR
+    - INSUFFICIENT_BALANCE
+    - CAPTIVE_SESSION_EXPIRED
+    - PRODUCT_UNAVAILABLE
+    - PROVISIONING_REJECTED
+    - SETTLEMENT_BLOCKED
     type: string
     x-enum-varnames:
     - CodeOK
@@ -155,6 +160,11 @@ definitions:
     - CodeServiceUnavailable
     - CodeTimeout
     - CodeInternalError
+    - CodeInsufficientBalance
+    - CodeCaptiveSessionExpired
+    - CodeProductUnavailable
+    - CodeProvisioningRejected
+    - CodeSettlementBlocked
   types.ResponseAPI:
     properties:
       code:

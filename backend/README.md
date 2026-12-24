@@ -174,7 +174,9 @@ return `*response.AppError`.
 `config.yaml` (copy from `config.sample.yaml`); any value is overridable by an env var of the
 same UPPER_SNAKE path (e.g. `DATABASE_HOST`, `API_PORT`). Notable knobs: `app.environment`
 (gates gin/zap mode), `api.grpc_port`, `database.sync`, `database.max_open_conns`,
-`redis.host` (empty → redis disabled), `rabbitmq.uri` (empty → eventing disabled).
+`redis.host` (empty → redis disabled), `rabbitmq.uri` (empty → eventing disabled), and
+`marketplace.*` (provider-marketplace business defaults, Tripay keys, and `credential_key` —
+production must override the development default).
 
 ## Migrations
 

@@ -58,6 +58,26 @@ auth:
   sms_provider: log          # log = write codes to the app log
   expose_dev_otp: true       # echo the OTP in responses outside production only
 
+# Provider marketplace and captive checkout (wifi-2). Amounts are whole IDR.
+# These are provisional business defaults: changing one changes money behaviour.
+marketplace:
+  credential_key: "dev-only-insecure-credential-key-change-me"  # REQUIRED override in production
+  captive_session_ttl: 30m
+  rebind_budget: 2
+  topup_ttl: 15m
+  topup_min_amount: 5000
+  topup_max_amount: 2000000
+  adjustment_cap: 250000
+  provider_hold: 168h        # 7 x 24h
+  withdrawal_threshold: 100000
+  provisioning_retry_window: 24h
+  margin_min: 0
+  margin_max: 100000
+  status_poll_interval: 3s
+  tripay_api_key: ""         # Tripay merchant API key
+  tripay_private_key: ""     # verifies the X-Callback-Signature HMAC
+  tripay_merchant_code: ""   # Tripay merchant code
+
 # migrate-diff uses database.* by default; DEV_DSN may override the connection.
 migration:
   migrations_dir: migrations

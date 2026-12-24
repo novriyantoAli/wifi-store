@@ -71,12 +71,15 @@ func (s *Server) SetupRoutes(router *gin.Engine) {
 	router.GET("/healthz", s.healthCheck)
 	router.GET("/readyz", s.readinessCheck)
 
-	// API routes under /api/v1. Credential routes are public; every other domain
-	// route is mounted on the authenticated group and requires a Bearer token.
+	// API routes under /api/v1. Public routes (auth credentials, the Storefront,
+	// and captive sessions) mount on `public` and must authorize from their own
+	// payload; every other domain route mounts on `protected` and requires a
+	// Bearer token.
 	apiV1 := router.Group("/api/v1")
+	public := apiV1.Group("")
 	protected := apiV1.Group("", middleware.Auth(s.tokenManager))
 	{
-		s.authHandler.RegisterRoutes(apiV1, protected)
+		s.authHandler.RegisterRoutes(public, protected)
 		s.userHandler.RegisterRoutes(protected)
 		s.paymentHandler.RegisterRoutes(protected)
 	}

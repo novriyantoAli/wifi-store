@@ -28,72 +28,78 @@ const (
 	CodeServiceUnavailable     ResultCode = "SERVICE_UNAVAILABLE"
 	CodeTimeout                ResultCode = "TIMEOUT"
 	CodeInternalError          ResultCode = "INTERNAL_ERROR"
+	// Marketplace and captive checkout codes (wifi-2). Stable once shipped;
+	// see docs/specs/wifi-2-provider-marketplace/api-contract.md.
+	CodeInsufficientBalance   ResultCode = "INSUFFICIENT_BALANCE"
+	CodeCaptiveSessionExpired ResultCode = "CAPTIVE_SESSION_EXPIRED"
+	CodeProductUnavailable    ResultCode = "PRODUCT_UNAVAILABLE"
+	CodeProvisioningRejected  ResultCode = "PROVISIONING_REJECTED"
+	CodeSettlementBlocked     ResultCode = "SETTLEMENT_BLOCKED"
 )
 
 // String returns the wire form.
 func (c ResultCode) ToString() string { return string(c) }
 
-// DefaultHTTPStatus maps a result code to its conventional HTTP status
+// resultCodeHTTPStatuses maps each code to its conventional HTTP status. Codes
+// that are not listed render as 500 so an unmapped code cannot look successful.
+var resultCodeHTTPStatuses = map[ResultCode]int{
+	CodeOK:                     http.StatusOK,
+	CodeCreated:                http.StatusCreated,
+	CodeAccepted:               http.StatusAccepted,
+	CodeInvalidPayload:         http.StatusBadRequest,
+	CodeUnsupportedAPIVersion:  http.StatusBadRequest,
+	CodeBadRequest:             http.StatusBadRequest,
+	CodeInvalidPhoneNumber:     http.StatusBadRequest,
+	CodeUnauthorized:           http.StatusUnauthorized,
+	CodeForbidden:              http.StatusForbidden,
+	CodeNotFound:               http.StatusNotFound,
+	CodeConflict:               http.StatusConflict,
+	CodeIdempotencyConflict:    http.StatusConflict,
+	CodePhoneAlreadyRegistered: http.StatusConflict,
+	CodeEmailAlreadyRegistered: http.StatusConflict,
+	CodeProductUnavailable:     http.StatusConflict,
+	CodeSettlementBlocked:      http.StatusConflict,
+	CodeUnprocessableEntity:    http.StatusUnprocessableEntity,
+	CodeProvisioningRejected:   http.StatusUnprocessableEntity,
+	CodeInsufficientBalance:    http.StatusPaymentRequired,
+	CodeCaptiveSessionExpired:  http.StatusGone,
+	CodeRateLimited:            http.StatusTooManyRequests,
+	CodeProviderUnavailable:    http.StatusBadGateway,
+	CodeServiceUnavailable:     http.StatusServiceUnavailable,
+	CodeTimeout:                http.StatusGatewayTimeout,
+}
+
+// DefaultHTTPStatus maps a result code to its conventional HTTP status.
 func (c ResultCode) DefaultHTTPStatus() int {
-	switch c {
-	case CodeOK:
-		return http.StatusOK
-	case CodeCreated:
-		return http.StatusCreated
-	case CodeAccepted:
-		return http.StatusAccepted
-	case CodeInvalidPayload, CodeUnsupportedAPIVersion, CodeBadRequest, CodeInvalidPhoneNumber:
-		return http.StatusBadRequest
-	case CodeUnauthorized:
-		return http.StatusUnauthorized
-	case CodeForbidden:
-		return http.StatusForbidden
-	case CodeNotFound:
-		return http.StatusNotFound
-	case CodeConflict, CodeIdempotencyConflict, CodePhoneAlreadyRegistered, CodeEmailAlreadyRegistered:
-		return http.StatusConflict
-	case CodeUnprocessableEntity:
-		return http.StatusUnprocessableEntity
-	case CodeRateLimited:
-		return http.StatusTooManyRequests
-	case CodeProviderUnavailable:
-		return http.StatusBadGateway
-	case CodeServiceUnavailable:
-		return http.StatusServiceUnavailable
-	case CodeTimeout:
-		return http.StatusGatewayTimeout
-	default:
-		return http.StatusInternalServerError
+	if status, ok := resultCodeHTTPStatuses[c]; ok {
+		return status
 	}
+	return http.StatusInternalServerError
+}
+
+// defaultResultCodes maps an HTTP status back to a code when a handler supplied
+// none. Statuses that several codes share (409) resolve to the generic code.
+var defaultResultCodes = map[int]ResultCode{
+	http.StatusOK:                  CodeOK,
+	http.StatusCreated:             CodeCreated,
+	http.StatusAccepted:            CodeAccepted,
+	http.StatusBadRequest:          CodeBadRequest,
+	http.StatusUnauthorized:        CodeUnauthorized,
+	http.StatusForbidden:           CodeForbidden,
+	http.StatusNotFound:            CodeNotFound,
+	http.StatusConflict:            CodeConflict,
+	http.StatusGone:                CodeCaptiveSessionExpired,
+	http.StatusPaymentRequired:     CodeInsufficientBalance,
+	http.StatusUnprocessableEntity: CodeUnprocessableEntity,
+	http.StatusTooManyRequests:     CodeRateLimited,
+	http.StatusBadGateway:          CodeProviderUnavailable,
+	http.StatusServiceUnavailable:  CodeServiceUnavailable,
+	http.StatusGatewayTimeout:      CodeTimeout,
 }
 
 func DefaultResultCode(code int) ResultCode {
-	switch code {
-	case http.StatusOK:
-		return CodeOK
-	case http.StatusCreated:
-		return CodeCreated
-	case http.StatusAccepted:
-		return CodeAccepted
-	case http.StatusBadRequest:
-		return CodeBadRequest
-	case http.StatusUnauthorized:
-		return CodeUnauthorized
-	case http.StatusForbidden:
-		return CodeForbidden
-	case http.StatusNotFound:
-		return CodeNotFound
-	case http.StatusConflict:
-		return CodeConflict
-	case http.StatusTooManyRequests:
-		return CodeRateLimited
-	case http.StatusBadGateway:
-		return CodeProviderUnavailable
-	case http.StatusServiceUnavailable:
-		return CodeServiceUnavailable
-	case http.StatusGatewayTimeout:
-		return CodeTimeout
-	default:
-		return CodeInternalError
+	if result, ok := defaultResultCodes[code]; ok {
+		return result
 	}
+	return CodeInternalError
 }
