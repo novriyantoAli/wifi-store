@@ -1,20 +1,8 @@
 package api_test
 
 import (
-	"context"
 	"testing"
-	"time"
 
-	authHandler "vibe-ddd-golang/internal/application/auth/handler"
-	paymentHandler "vibe-ddd-golang/internal/application/payment/handler"
-	providerHandler "vibe-ddd-golang/internal/application/provider/handler"
-	userHandler "vibe-ddd-golang/internal/application/user/handler"
-	"vibe-ddd-golang/internal/pkg/jwt"
-	"vibe-ddd-golang/internal/pkg/middleware"
-	"vibe-ddd-golang/internal/pkg/testutil"
-	"vibe-ddd-golang/internal/server/api"
-
-	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -22,29 +10,8 @@ import (
 // have perfect unit tests and still be unreachable if SetupRoutes forgets to
 // call RegisterRoutes. The list is checked for presence only, so adding routes
 // later does not break it.
-// noMembershipResolver keeps the mount test free of a membership table: no
-// request in it reaches a Provider handler.
-type noMembershipResolver struct{}
-
-func (noMembershipResolver) ProviderIDForUser(ctx context.Context, userID uint) (uint, error) {
-	return 0, middleware.ErrNoMembership
-}
-
 func TestSetupRoutes_MountsEveryDomain(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	server := api.NewServer(
-		&authHandler.AuthHandler{},
-		&userHandler.UserHandler{},
-		&paymentHandler.PaymentHandler{},
-		&providerHandler.ProviderHandler{},
-		noMembershipResolver{},
-		jwt.NewManager("test-secret-with-enough-length", "wifi-store-test", time.Minute),
-		testutil.NewSilentLogger(),
-	)
-
-	router := gin.New()
-	server.SetupRoutes(router)
+	router, _ := setupServer(t)
 
 	mounted := make(map[string]bool, len(router.Routes()))
 	for _, route := range router.Routes() {
