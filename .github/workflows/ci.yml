@@ -97,18 +97,7 @@ jobs:
       - name: Committed migrations match the registered entities
         # A new entity change must ship a generated migration: regenerate a diff
         # against the migrated schema and fail if Atlas reports any change.
-        run: |
-          output=$(go run ./cmd/migration -diff -name=drift_check 2>&1 || true)
-          echo "$output"
-          if ! grep -q "No changes detected" <<<"$output"; then
-            echo "--- drift detected: regenerate with 'make migrate-diff NAME=...' ---"
-            for f in migrations/*drift_check*; do
-              [ -e "$f" ] && { echo "== $f"; cat "$f"; }
-            done
-            exit 1
-          fi
-          test -z "$(git status --porcelain migrations/)" \
-            || { echo "migrate-diff wrote files despite reporting no changes"; exit 1; }
+        run: ./scripts/migration-drift-check.sh
       - name: Down migration round-trips
         # Re-applying from an empty database proves the down SQL is executable, not
         # only parseable; a duplicate row would make it fail on purpose.

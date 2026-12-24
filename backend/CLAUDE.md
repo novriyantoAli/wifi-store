@@ -28,6 +28,7 @@ Run inside `backend/`:
 | `make format` | gofmt + gofumpt + goimports |
 | `make swagger-gen` | Regenerate Swagger into `internal/server/api/docs/` (`swag init`) |
 | `make check` | Local CI drift mirror: repo map, agentic docs, spec tasks, Swagger |
+| `make check-migrations` | Compare committed migrations with registered entities (needs a migrated DB; `MIGRATION_DEV_DSN` overrides config) |
 | `make proto` | Regenerate gRPC stubs under `internal/server/grpc/proto` |
 | `make deps` | `go mod download && go mod tidy` |
 
