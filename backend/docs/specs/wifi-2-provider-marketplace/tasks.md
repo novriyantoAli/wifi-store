@@ -117,7 +117,7 @@ the command, the commit, and the observed result.
 | ID | Command | Commit | Observed result |
 |---|---|---|---|
 | `E-01` | `make build`, `go vet ./...`, `make swagger-gen`, `go test ./...`, `make lint`; then booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `c2c3286` | build ok; vet silent; lint `0 issues`; all packages `ok` (incl. `secretbox`, `config`, `enum`, `test/integration`); Swagger regenerated showing the five new codes and no route drift; booted API: `/healthz` `200`, public `POST /api/v1/auth/register` (empty body) `400 INVALID_PAYLOAD` without a bearer token, protected `GET /api/v1/users` `401 UNAUTHORIZED`, and `/swagger/doc.json` lists `INSUFFICIENT_BALANCE`, `CAPTIVE_SESSION_EXPIRED`, `PRODUCT_UNAVAILABLE`, `PROVISIONING_REJECTED`, `SETTLEMENT_BLOCKED` |
-| `E-02` | `go test -race ./internal/application/provider/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_provider_aggregate`, `make migrate-apply`, `make migrate-rollback` then regenerate/reapply, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh` | `62d1e93` | provider package `ok`; full suite `ok` (incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists the four provider operations; migration `20261224033324_add_provider_aggregate` applies and rolls back cleanly and status shows 3 applied / 0 pending; repo-map and agentic-docs checks pass |
+| `E-02` | `go test -race ./internal/application/provider/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_provider_aggregate`, `make migrate-apply`, `make migrate-rollback` then regenerate/reapply, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh` | `ce4e014` | provider package `ok`; full suite `ok` (incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists the four provider operations; migration `20261224040157_add_provider_aggregate` applies and rolls back cleanly and status shows 3 applied / 0 pending; repo-map and agentic-docs checks pass |
 
 ## Task Graph
 
@@ -170,9 +170,9 @@ the block stays where it is; the graph below shows the real order.
       `bash scripts/agentic-docs-check.sh`
     - Result: provider package and full suite `ok` (including `test/integration`); vet silent; build
       ok; lint `0 issues`; Swagger lists the four provider operations; migration
-      `20261224033324_add_provider_aggregate` applies and rolls back cleanly (3 applied, 0 pending);
+      `20261224040157_add_provider_aggregate` applies and rolls back cleanly (3 applied, 0 pending);
       repo-map and agentic-docs checks pass (see `E-02`)
-    - PR/commit: `62d1e93`
+    - PR/commit: `ce4e014`
     - Deviations: the checkout-, provisioning-, and settlement-facing behaviour claimed by
       `AC-PROV-007`–`AC-PROV-009` is proved here at the Provider service seams (`Sellable`,
       `ProvisioningConfig`, `AssertWithdrawable`) that those domains will call; their end-to-end
