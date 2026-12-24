@@ -45,9 +45,11 @@ the templates outside the team.
 ```bash
 cd backend
 make quality          # format + lint + full test suite
+make check            # repo map, agentic docs, spec tasks, Swagger drift
+make check-migrations # committed migrations vs registered entities (needs a DB)
 make swagger-gen      # regenerate API docs (CI fails on drift)
 ```
 
 CI (`.github/workflows/ci.yml`) lints, tests with `-race`, builds both binaries, checks repo-map,
-agentic-docs, and Swagger drift, then boots the API against a Postgres service and probes the
-envelope and the authenticated route surface.
+agentic-docs, spec task evidence, and Swagger drift, then boots the API against a Postgres service
+and probes the envelope and the authenticated route surface.

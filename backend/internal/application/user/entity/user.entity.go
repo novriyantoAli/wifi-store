@@ -35,13 +35,16 @@ type UserRole string
 const (
 	UserRoleCustomer UserRole = "customer"
 	UserRoleAdmin    UserRole = "admin"
+	// UserRoleProvider is bound to exactly one Provider through provider_members;
+	// the Role alone never authorizes access to another Provider (ADR 0006).
+	UserRoleProvider UserRole = "provider"
 )
 
 func (r UserRole) String() string { return string(r) }
 
 func (r UserRole) IsValid() bool {
 	switch r {
-	case UserRoleCustomer, UserRoleAdmin:
+	case UserRoleCustomer, UserRoleAdmin, UserRoleProvider:
 		return true
 	default:
 		return false

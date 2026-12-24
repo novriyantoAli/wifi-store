@@ -19,6 +19,11 @@ const (
 	// DefaultDevJWTSecret is the development-only signing secret. Production must
 	// override auth.jwt_secret; Config.Validate rejects the default there.
 	DefaultDevJWTSecret = "dev-only-insecure-jwt-secret-change-me"
+
+	// DefaultDevCredentialKey is the development-only AES-256-GCM key for
+	// reversible provisioning credentials. Production must override
+	// marketplace.credential_key; Config.Validate rejects the default there.
+	DefaultDevCredentialKey = "dev-only-insecure-credential-key-change-me"
 )
 
 type Config struct {
@@ -30,6 +35,9 @@ type Config struct {
 	Rabbit    RabbitConfig    `mapstructure:"rabbitmq" validate:"required"`
 	Migration MigrationConfig `mapstructure:"migration" validate:"required"`
 	Auth      AuthConfig      `mapstructure:"auth" validate:"required"`
+	// Marketplace carries the provider marketplace business knobs, the Tripay
+	// gateway keys, and the credential encryption key (wifi-2).
+	Marketplace MarketplaceConfig `mapstructure:"marketplace" validate:"required"`
 }
 
 type AppConfig struct {
@@ -142,6 +150,40 @@ type AuthConfig struct {
 	ExposeDevOTP bool `mapstructure:"expose_dev_otp" default:"true"`
 }
 
+// MarketplaceConfig holds the provider marketplace knobs: session and top-up
+// lifetimes, withdrawal policy, margins, Tripay gateway credentials, and the key
+// that encrypts provisioning credentials. The amount defaults are provisional
+// and reviewable; changing one changes money behavior (requirements D32).
+type MarketplaceConfig struct {
+	// CredentialKey derives the AES-256-GCM key used by internal/pkg/secretbox.
+	CredentialKey string `mapstructure:"credential_key" validate:"required,min=32" default:"dev-only-insecure-credential-key-change-me"`
+
+	CaptiveSessionTTL time.Duration `mapstructure:"captive_session_ttl" validate:"gt=0" default:"30m"`
+	RebindBudget      int           `mapstructure:"rebind_budget" validate:"gte=0" default:"2"`
+
+	TopUpTTL            time.Duration `mapstructure:"topup_ttl" validate:"gt=0" default:"15m"`
+	TopUpMinAmount      int64         `mapstructure:"topup_min_amount" validate:"gt=0" default:"5000"`
+	TopUpMaxAmount      int64         `mapstructure:"topup_max_amount" validate:"gt=0" default:"2000000"`
+	AdjustmentCap       int64         `mapstructure:"adjustment_cap" validate:"gte=0" default:"250000"`
+	ProviderHold        time.Duration `mapstructure:"provider_hold" validate:"gt=0" default:"168h"`
+	WithdrawalThreshold int64         `mapstructure:"withdrawal_threshold" validate:"gte=0" default:"100000"`
+
+	ProvisioningRetryWindow time.Duration `mapstructure:"provisioning_retry_window" validate:"gt=0" default:"24h"`
+
+	MarginMin int64 `mapstructure:"margin_min" validate:"gte=0" default:"0"`
+	MarginMax int64 `mapstructure:"margin_max" validate:"gte=0" default:"100000"`
+
+	// StatusPollInterval is the interval the portal page should poll a Captive
+	// Session status while provisioning is in flight.
+	StatusPollInterval time.Duration `mapstructure:"status_poll_interval" validate:"gt=0" default:"3s"`
+
+	// TripayAPIKey and TripayMerchantCode open a transaction; TripayPrivateKey
+	// verifies the X-Callback-Signature HMAC on the raw callback body.
+	TripayAPIKey       string `mapstructure:"tripay_api_key"`
+	TripayPrivateKey   string `mapstructure:"tripay_private_key"`
+	TripayMerchantCode string `mapstructure:"tripay_merchant_code"`
+}
+
 // IsProduction reports whether the process is running in the production env.
 func (c *Config) IsProduction() bool {
 	return c.App.Environment == enum.PRODUCTION
@@ -154,6 +196,15 @@ func (c *Config) Validate() error {
 	}
 	if c.IsProduction() && c.Auth.JWTSecret == DefaultDevJWTSecret {
 		return errors.New("auth.jwt_secret must not be the development default in production")
+	}
+	if c.IsProduction() && c.Marketplace.CredentialKey == DefaultDevCredentialKey {
+		return errors.New("marketplace.credential_key must not be the development default in production")
+	}
+	if c.Marketplace.TopUpMaxAmount < c.Marketplace.TopUpMinAmount {
+		return errors.New("marketplace.topup_max_amount must be greater than or equal to marketplace.topup_min_amount")
+	}
+	if c.Marketplace.MarginMax < c.Marketplace.MarginMin {
+		return errors.New("marketplace.margin_max must be greater than or equal to marketplace.margin_min")
 	}
 	return nil
 }

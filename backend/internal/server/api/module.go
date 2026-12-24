@@ -5,6 +5,7 @@ import (
 
 	authHandler "vibe-ddd-golang/internal/application/auth/handler"
 	paymentHandler "vibe-ddd-golang/internal/application/payment/handler"
+	providerHandler "vibe-ddd-golang/internal/application/provider/handler"
 	userHandler "vibe-ddd-golang/internal/application/user/handler"
 	"vibe-ddd-golang/internal/common/enum"
 	types "vibe-ddd-golang/internal/common/type"
@@ -30,26 +31,29 @@ type readinessResponse struct {
 }
 
 type Server struct {
-	authHandler    *authHandler.AuthHandler
-	userHandler    *userHandler.UserHandler
-	paymentHandler *paymentHandler.PaymentHandler
-	tokenManager   *jwt.Manager
-	logger         *zap.Logger
+	authHandler     *authHandler.AuthHandler
+	userHandler     *userHandler.UserHandler
+	paymentHandler  *paymentHandler.PaymentHandler
+	providerHandler *providerHandler.ProviderHandler
+	tokenManager    *jwt.Manager
+	logger          *zap.Logger
 }
 
 func NewServer(
 	authHandler *authHandler.AuthHandler,
 	userHandler *userHandler.UserHandler,
 	paymentHandler *paymentHandler.PaymentHandler,
+	providerHandler *providerHandler.ProviderHandler,
 	tokenManager *jwt.Manager,
 	logger *zap.Logger,
 ) *Server {
 	return &Server{
-		authHandler:    authHandler,
-		userHandler:    userHandler,
-		paymentHandler: paymentHandler,
-		tokenManager:   tokenManager,
-		logger:         logger,
+		authHandler:     authHandler,
+		userHandler:     userHandler,
+		paymentHandler:  paymentHandler,
+		providerHandler: providerHandler,
+		tokenManager:    tokenManager,
+		logger:          logger,
 	}
 }
 
@@ -71,14 +75,18 @@ func (s *Server) SetupRoutes(router *gin.Engine) {
 	router.GET("/healthz", s.healthCheck)
 	router.GET("/readyz", s.readinessCheck)
 
-	// API routes under /api/v1. Credential routes are public; every other domain
-	// route is mounted on the authenticated group and requires a Bearer token.
+	// API routes under /api/v1. Public routes (auth credentials, the Storefront,
+	// and captive sessions) mount on `public` and must authorize from their own
+	// payload; every other domain route mounts on `protected` and requires a
+	// Bearer token.
 	apiV1 := router.Group("/api/v1")
+	public := apiV1.Group("")
 	protected := apiV1.Group("", middleware.Auth(s.tokenManager))
 	{
-		s.authHandler.RegisterRoutes(apiV1, protected)
+		s.authHandler.RegisterRoutes(public, protected)
 		s.userHandler.RegisterRoutes(protected)
 		s.paymentHandler.RegisterRoutes(protected)
+		s.providerHandler.RegisterRoutes(protected)
 	}
 }
 

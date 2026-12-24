@@ -1,0 +1,408 @@
+# Tasks: Provider Marketplace and Captive Checkout
+
+- **Jira feature**: Unassigned (package directory chosen by the product owner)
+- **Requirements**: [requirements.md](requirements.md)
+- **API contract**: [api-contract.md](api-contract.md) — Required
+- **Design**: [design.md](design.md)
+- **Requirements revision**: 1
+- **Contract revision**: 1
+- **Design revision**: 1
+- **Requirements status**: Approved
+- **Contract status**: Approved
+- **Design status**: Approved
+- **Status**: Approved
+- **Tracker**: GitHub Issues of `novriyantoAli/wifi-store`, label `wifi-2`: #26, #27, #28, #29, #30, #31, #32, #33, #34, #35, #36, #37, #38, #39, #40 (one issue per task, blocking edges as native dependencies)
+
+## Execution Rules
+
+- Implement only the requirement and acceptance IDs assigned to the task.
+- Stop when requirements, design, ADRs, diagrams, or existing contracts contradict.
+- One acceptance criterion has exactly one primary evidence owner.
+- Required verification is never optional.
+- A task is complete only after recording actual verification evidence.
+- Provisional defaults from `requirements.md` are confirmed before the task that uses them starts.
+
+## Coverage
+
+Every acceptance criterion appears once. The foundation task recorded its verification in `E-01` and
+`T-001` in `E-02`; every other acceptance criterion still awaits its owner's evidence.
+| Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
+|---|---|---|---|---|---|
+| `AC-PROV-001` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | E-02 |
+| `AC-PROV-002` | API-STORE-001, API-ORDER-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound, TestCheckout_UnapprovedProviderRejected | — |
+| `AC-PROV-003` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_GrantsProviderRole | E-02 |
+| `AC-PROV-004` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_BankHolderMismatchRejected | E-02 |
+| `AC-PROV-005` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_RejectRecordsReason | E-02 |
+| `AC-PROV-006` | API-SETTLE-002 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_UnapprovedProviderBlocked | — |
+| `AC-PROV-007` | API-PROV-004, API-ORDER-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_SalesSuspendedBlocksCheckout | E-02 |
+| `AC-PROV-008` | API-PROV-004 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_SuspendedProviderStillProvisions | E-02 |
+| `AC-PROV-009` | API-PROV-004, API-SETTLE-002 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_FrozenSettlementBlocksWithdrawal | E-02 |
+| `AC-PROV-010` | API-PROV-004 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_Independent | E-02 |
+| `AC-PROV-011` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_CrossProviderForbidden | — |
+| `AC-PROV-012` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_MissingMembershipForbidden | — |
+| `AC-PROV-013` | API-PROV-003, API-SETTLE-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_ProviderCannotDecide | — |
+| `AC-CATALOG-001` | API-CATALOG-001, API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductCreate_RequiresDeclaredFacts | — |
+| `AC-CATALOG-002` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductPublish_RequiresApprovedProvider | — |
+| `AC-CATALOG-003` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductArchive_HidesFromStorefront | — |
+| `AC-CATALOG-004` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_UnknownProductNotFound | — |
+| `AC-CATALOG-005` | API-CATALOG-003, API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProviderMarginDefault | — |
+| `AC-CATALOG-006` | API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProductOverrideWins | — |
+| `AC-CATALOG-007` | API-CATALOG-003, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_RejectsOutOfBounds | — |
+| `AC-CATALOG-008` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestOrder_SnapshotUnaffectedByPriceChange | — |
+| `AC-CATALOG-009` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_ChargesDisplayedFinalPrice | — |
+| `AC-CATALOG-010` | API-CATALOG-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestMargin_ProviderRoleForbidden | — |
+| `AC-STORE-001` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_ListsPublishedProducts | — |
+| `AC-STORE-002` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound | — |
+| `AC-STORE-003` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_OmitsPrivateFields | — |
+| `AC-STORE-004` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_SalesSuspendedNotPurchasable | — |
+| `AC-STORE-005` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_Create | — |
+| `AC-STORE-006` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestPortalRuntime_ClassifiedFromUserAgent | — |
+| `AC-STORE-007` | API-STORE-002, API-ORDER-001 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_ExpiredRejectsCheckout | — |
+| `AC-STORE-008` | API-STORE-004 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestRebind_BudgetExhausted | — |
+| `AC-STORE-009` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_DoesNotEchoClientValues | — |
+| `AC-STORE-010` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_FromPortalTokenWithoutApp | — |
+| `AC-STORE-011` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_AfterPortalRegistration | — |
+| `AC-STORE-012` | API-ORDER-001, API-STORE-003 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCheckout_IgnoresCookies | — |
+| `AC-WALLET-001` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestLedger_BalanceIsSumOfEntries | — |
+| `AC-WALLET-002` | API-ORDER-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestCheckout_InsufficientBalanceWritesNothing | — |
+| `AC-WALLET-003` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_OtherAccountNotFound | — |
+| `AC-WALLET-004` | API-WALLET-001 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestWallet_DebitConcurrentPostgres | — |
+| `AC-WALLET-005` | API-WALLET-002, API-WALLET-003 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTopUpRequest_ReturnsLocalQr | — |
+| `AC-WALLET-006` | API-WALLET-004 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTripayCallback_RejectsBadSignature | — |
+| `AC-WALLET-007` | API-WALLET-004 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTripayCallback_UnknownReference | — |
+| `AC-WALLET-008` | API-WALLET-004 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTripayCallback_DuplicateCreditsOnce | — |
+| `AC-WALLET-009` | API-WALLET-004 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTripayCallback_AmountMismatch | — |
+| `AC-WALLET-010` | API-WALLET-004 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTripayCallback_ExpiredTopUp | — |
+| `AC-WALLET-011` | API-WALLET-002 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTopUpRequest_Bounds | — |
+| `AC-WALLET-012` | API-WALLET-005 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestManualTopUp_RecordsActor | — |
+| `AC-WALLET-013` | API-WALLET-006 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestWalletAdjust_CapAppliesToCustomerService | — |
+| `AC-WALLET-014` | API-WALLET-001, API-WALLET-006 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_NoSensitiveFields | — |
+| `AC-ORDER-001` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_CreatesPaidOrderAndSingleDebit | — |
+| `AC-ORDER-002` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_RequiresAccessToken | — |
+| `AC-ORDER-003` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_IdempotentReplay | — |
+| `AC-ORDER-004` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_IdempotencyConflict | — |
+| `AC-ORDER-005` | API-ORDER-001 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestCheckout_ConcurrentIdempotencyPostgres | — |
+| `AC-ORDER-006` | API-ORDER-001 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestCheckout_CredentialStoredEncrypted | — |
+| `AC-ORDER-007` | API-ORDER-001 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestCheckout_GrpcAdapterReturnsActive | — |
+| `AC-ORDER-008` | API-ORDER-001, API-STORE-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestCheckout_PullAdapterReturnsProvisioning | — |
+| `AC-ORDER-009` | API-PROV-006, API-PROV-007 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestProvisioning_RetryReusesCredential | — |
+| `AC-ORDER-010` | API-PROV-007 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestProvisioning_DefinitiveRejectionRefundsOnce | — |
+| `AC-ORDER-011` | API-ORDER-001 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestProvisioning_TimeoutKeepsOrderProvisioning | — |
+| `AC-ORDER-012` | API-ORDER-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestProvisioning_RetryWindowExhausted | — |
+| `AC-ORDER-013` | API-ORDER-002 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCancel_BeforeDispatchRefunds | — |
+| `AC-ORDER-014` | API-ORDER-002 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCancel_AfterDispatchConflicts | — |
+| `AC-ORDER-015` | API-STORE-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestSessionStatus_CredentialOnlyForOwningSession | — |
+| `AC-ORDER-016` | API-STORE-004, API-PROV-007 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestRebind_UpdatesCredentialBinding | — |
+| `AC-ORDER-017` | API-STORE-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestSessionStatus_NoCredentialBeforeActive | — |
+| `AC-ORDER-018` | API-ORDER-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestOrder_ExpiresAfterActivePeriod | — |
+| `AC-ORDER-019` | API-ORDER-003, API-ORDER-004, API-CS-001 | `T-010` | [#37](https://github.com/novriyantoAli/wifi-store/issues/37) | TestOrderTimeline_VisibleToOwnerAndCustomerService | — |
+| `AC-ORDER-020` | API-ORDER-003, API-CS-001 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestLogs_CarryNoCredentialOrAdapterSecret | — |
+| `AC-SETTLE-001` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_CreditsBasePriceOnly | — |
+| `AC-SETTLE-002` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_PendingUntilAccepted | — |
+| `AC-SETTLE-003` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_NoEntryOnRejection | — |
+| `AC-SETTLE-004` | API-CS-002 | `T-010` | [#37](https://github.com/novriyantoAli/wifi-store/issues/37) | TestOrderRefund_WritesReversalEntry | — |
+| `AC-SETTLE-005` | API-SETTLE-002, API-SETTLE-003 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_RequestWithinPolicy | — |
+| `AC-SETTLE-006` | API-SETTLE-002 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_HoldAndThresholdBlock | — |
+| `AC-SETTLE-007` | API-SETTLE-002 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_NegativeBalanceBlocked | — |
+| `AC-SETTLE-008` | API-SETTLE-004 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_ProviderCannotDecide | — |
+| `AC-SETTLE-009` | API-SETTLE-004 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_DecisionRecordsActor | — |
+| `AC-SETTLE-010` | API-SETTLE-002 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestWithdrawal_ConcurrentClaimsPostgres | — |
+| `AC-SETTLE-011` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_ClaimedIsNotAvailable | — |
+
+## Evidence Log
+
+Nothing had been run when this package was written. Each completed task appends one row here with
+the command, the commit, and the observed result.
+
+| ID | Command | Commit | Observed result |
+|---|---|---|---|
+| `E-01` | `make build`, `go vet ./...`, `make swagger-gen`, `go test ./...`, `make lint`; then booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `c2c3286` | build ok; vet silent; lint `0 issues`; all packages `ok` (incl. `secretbox`, `config`, `enum`, `test/integration`); Swagger regenerated showing the five new codes and no route drift; booted API: `/healthz` `200`, public `POST /api/v1/auth/register` (empty body) `400 INVALID_PAYLOAD` without a bearer token, protected `GET /api/v1/users` `401 UNAUTHORIZED`, and `/swagger/doc.json` lists `INSUFFICIENT_BALANCE`, `CAPTIVE_SESSION_EXPIRED`, `PRODUCT_UNAVAILABLE`, `PROVISIONING_REJECTED`, `SETTLEMENT_BLOCKED` |
+| `E-02` | `go test -race ./internal/application/provider/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_provider_aggregate`, `make migrate-apply`, `make migrate-rollback` then regenerate/reapply, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh` | `ce4e014` | provider package `ok`; full suite `ok` (incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists the four provider operations; migration `20261224040157_add_provider_aggregate` applies and rolls back cleanly and status shows 3 applied / 0 pending; repo-map and agentic-docs checks pass |
+
+## Task Graph
+
+```mermaid
+flowchart LR
+  T11["T-011 Foundation: codes, config, secretbox, wiring"] --> T1["T-001 Provider aggregate"]
+  T11 --> T4["T-004 Wallet ledger"]
+  T1 --> T2["T-002 Roles and scoping"]
+  T1 --> T3["T-003 Catalog and Storefront"]
+  T2 --> T6["T-006 Captive sessions"]
+  T4 --> T5["T-005 Tripay and CS money"]
+  T3 --> T7["T-007 Checkout and cancel"]
+  T4 --> T7
+  T6 --> T7
+  T7 --> T8["T-008 Provisioning port and credentials"]
+  T8 --> T9["T-009 Settlement"]
+  T8 --> T10["T-010 Timeline, CS surfaces, refund"]
+  T6 --> T12["T-012 Portal template integration"]
+  T7 --> T12
+  T7 --> T13["T-013 PostgreSQL concurrency evidence"]
+  T9 --> T13
+  T12 --> T14["T-014 Device matrix and adapter fixtures"]
+  T13 --> T15["T-015 Final verification"]
+  T14 --> T15
+```
+
+## Tasks
+
+`T-011` runs **first**: it is the foundation every domain ticket needs (result codes, config,
+secretbox, module and route wiring, Swagger). Task IDs are stable identifiers, not a sequence, so
+the block stays where it is; the graph below shows the real order.
+
+- [x] `T-001` Build the `provider` domain
+  - Jira: [#27](https://github.com/novriyantoAli/wifi-store/issues/27)
+  - Depends on: `T-011`
+  - Requirements: `REQ-PROV-001`, `REQ-PROV-002`
+  - Acceptance criteria: `AC-PROV-001`–`AC-PROV-010`
+  - Contract operations: `API-PROV-001`–`API-PROV-004`
+  - Scope: `Provider` entity with `pending`/`approved`/`rejected`, bank-vs-legal-name check,
+    adapter config (pull token hash, gRPC fingerprint), margin default, both switch columns;
+    `ProviderMember`; repository, service, handler, module; decision grants `Role=provider`.
+  - Verification: `go test ./internal/application/provider/...`
+    Registers `Provider`, `ProviderMember` in `internal/server/migration` and adds its Atlas migration.
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test -race ./internal/application/provider/...`, `go test -race ./...`,
+      `go vet ./...`, `make build`, `make lint`, `make swagger-gen`,
+      `make migrate-diff NAME=add_provider_aggregate`, `make migrate-apply`,
+      `make migrate-rollback` then regenerate/reapply, `bash scripts/repo-map-check.sh`,
+      `bash scripts/agentic-docs-check.sh`
+    - Result: provider package and full suite `ok` (including `test/integration`); vet silent; build
+      ok; lint `0 issues`; Swagger lists the four provider operations; migration
+      `20261224040157_add_provider_aggregate` applies and rolls back cleanly (3 applied, 0 pending);
+      repo-map and agentic-docs checks pass (see `E-02`)
+    - PR/commit: `ce4e014`
+    - Deviations: the checkout-, provisioning-, and settlement-facing behaviour claimed by
+      `AC-PROV-007`–`AC-PROV-009` is proved here at the Provider service seams (`Sellable`,
+      `ProvisioningConfig`, `AssertWithdrawable`) that those domains will call; their end-to-end
+      evidence remains with the owning tickets. Admin authorization is enforced in the provider
+      handler for this ticket; `T-002` replaces it with the shared role route groups. The
+      `provider` Role value is added now because approval grants it; `T-002` adds
+      `customer_service` and `middleware.ProviderScope`.
+
+- [ ] `T-002` Add Provider scoping and the two staff roles
+  - Jira: [#29](https://github.com/novriyantoAli/wifi-store/issues/29)
+  - Depends on: `T-001`
+  - Requirements: `REQ-PROV-003`
+  - Acceptance criteria: `AC-PROV-011`, `AC-PROV-012`, `AC-PROV-013`, `AC-CATALOG-010`
+  - Contract operations: `API-PROV-005`
+  - Scope: `Role=provider|customer_service` in `user.entity.UserRole`; `middleware.ProviderScope`
+    resolving the membership from the token; admin/CS route groups; rejection of self-approval.
+  - Verification: `go test ./internal/pkg/middleware/... ./internal/application/provider/...`
+  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+
+- [ ] `T-003` Build the `catalog` domain and the public Storefront
+  - Jira: [#30](https://github.com/novriyantoAli/wifi-store/issues/30)
+  - Depends on: `T-001`
+  - Requirements: `REQ-CATALOG-001`, `REQ-CATALOG-002`, `REQ-STORE-001`
+  - Acceptance criteria: `AC-CATALOG-001`–`AC-CATALOG-003`, `AC-CATALOG-005`–`AC-CATALOG-007`,
+    `AC-STORE-001`–`AC-STORE-004`
+  - Contract operations: `API-CATALOG-001`–`API-CATALOG-004`, `API-STORE-001`
+  - Scope: `Product` entity with jsonb specifications and `profile_ref`; price computation
+    (`base + (override ?? provider.margin)`); public projection containing no private field;
+    publish/archive transitions.
+  - Verification: `go test ./internal/application/catalog/...`
+    Registers `Product` in `internal/server/migration` and adds its Atlas migration.
+  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+
+- [ ] `T-004` Build the `wallet` ledger and the checkout debit
+  - Jira: [#28](https://github.com/novriyantoAli/wifi-store/issues/28)
+  - Depends on: `T-011`
+  - Requirements: `REQ-WALLET-001`
+  - Acceptance criteria: `AC-WALLET-001`–`AC-WALLET-004`, `AC-WALLET-014`
+  - Contract operations: `API-WALLET-001`
+  - Scope: one `ledger_entries` table with two owner kinds; derived balance; `ForUpdate` debit
+    helper used by `order.Checkout`; scoped reads; no sensitive fields in responses.
+  - Verification: `go test ./internal/application/wallet/...`
+    Registers `LedgerEntry` in `internal/server/migration` and adds its Atlas migration.
+  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+
+- [ ] `T-005` Integrate Tripay and the Customer-Service money paths
+  - Jira: [#32](https://github.com/novriyantoAli/wifi-store/issues/32)
+  - Depends on: `T-004`
+  - Requirements: `REQ-WALLET-002`, `REQ-WALLET-003`
+  - Acceptance criteria: `AC-WALLET-005`–`AC-WALLET-013`
+  - Contract operations: `API-WALLET-002`–`API-WALLET-006`
+  - Scope: `internal/pkg/tripay` client and HMAC verification; locally renderable QR payload;
+    top-up lifecycle with expiry; duplicate-safe callback; manual top-up with `evidence_ref`;
+    capped adjustments with actor attribution.
+  - Verification: `go test ./internal/pkg/tripay/... ./internal/application/wallet/...`
+    Registers `TopUp` in `internal/server/migration` and adds its Atlas migration.
+  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+
+- [ ] `T-006` Add Captive Sessions and portal runtime classification
+  - Jira: [#31](https://github.com/novriyantoAli/wifi-store/issues/31)
+  - Depends on: `T-002`
+  - Requirements: `REQ-STORE-002`, `REQ-STORE-003`
+  - Acceptance criteria: `AC-STORE-005`–`AC-STORE-009`, `AC-STORE-012`
+  - Contract operations: `API-STORE-002`, `API-STORE-003`, `API-STORE-004`
+  - Scope: opaque session ids; `portals.Classify(userAgent)`; `handoff_allowed` only for
+    `browser`; MAC/IP stored and never echoed; re-bind budget updated atomically; expiry.
+  - Verification: `go test ./internal/application/store/... ./internal/pkg/portals/...`
+    Registers `CaptiveSession` in `internal/server/migration` and adds its Atlas migration.
+  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+
+- [ ] `T-007` Build `order` checkout, snapshotting, idempotency, and cancellation
+  - Jira: [#33](https://github.com/novriyantoAli/wifi-store/issues/33)
+  - Depends on: `T-003`, `T-004`, `T-006`
+  - Requirements: `REQ-ORDER-001`, `REQ-STORE-003`
+  - Acceptance criteria: `AC-ORDER-001`–`AC-ORDER-005`, `AC-ORDER-013`, `AC-ORDER-014`,
+    `AC-STORE-010`, `AC-STORE-011`, `AC-CATALOG-004`, `AC-CATALOG-008`, `AC-CATALOG-009`,
+    `AC-WALLET-002`
+  - Contract operations: `API-ORDER-001`, `API-ORDER-002`
+  - Scope: one transaction over debit + Order + snapshot + first timeline row; idempotency key
+    scoped to the Account; refusal paths (`402`, `409`, `410`); cancel only before dispatch.
+  - Verification: `go test ./internal/application/order/...`
+    Registers `Order`, `OrderEvent` in `internal/server/migration` and adds its Atlas migration.
+  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+
+- [ ] `T-008` Build `provisioning`: port, adapters, credential storage, retries, acknowledgements
+  - Jira: [#34](https://github.com/novriyantoAli/wifi-store/issues/34)
+  - Depends on: `T-007`
+  - Requirements: `REQ-ORDER-002`, `REQ-ORDER-003`, `REQ-ORDER-004`
+  - Acceptance criteria: `AC-ORDER-006`–`AC-ORDER-012`, `AC-ORDER-015`–`AC-ORDER-018`,
+    `AC-ORDER-020`
+  - Contract operations: `API-PROV-006`, `API-PROV-007`, `API-STORE-003`, `API-STORE-004`
+  - Scope: `internal/pkg/secretbox`; one credential per Order with encrypted password;
+    `Adapter` port with gRPC and pull implementations; RouterOS `.rsc` and JSON documents with
+    golden files; acknowledgement port implemented by `order`; retry schedule and window;
+    credential returned only to the owning session.
+  - Verification: `go test ./internal/pkg/secretbox/... ./internal/application/provisioning/...`
+    Registers `Credential` in `internal/server/migration` and adds its Atlas migration.
+  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+
+- [ ] `T-009` Build `settlement`: earnings view, withdrawal policy, decisions
+  - Jira: [#36](https://github.com/novriyantoAli/wifi-store/issues/36)
+  - Depends on: `T-008`
+  - Requirements: `REQ-SETTLE-001`, `REQ-SETTLE-002`
+  - Acceptance criteria: `AC-SETTLE-001`–`AC-SETTLE-003`, `AC-SETTLE-005`–`AC-SETTLE-011`
+  - Contract operations: `API-SETTLE-001`–`API-SETTLE-004`
+  - Scope: earning/reversal entries written by the acknowledgement path; pending, held,
+    available, claimed split; withdrawal reservation with unique claims; Admin decisions and
+    actor recording; negative balance handling.
+  - Verification: `go test ./internal/application/settlement/...`
+    Registers `Withdrawal`, `WithdrawalClaim` in `internal/server/migration` and adds its Atlas migration.
+  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+
+- [ ] `T-010` Add the Order timeline and Customer-Service surfaces
+  - Jira: [#37](https://github.com/novriyantoAli/wifi-store/issues/37)
+  - Depends on: `T-008`
+  - Requirements: `REQ-ORDER-004`, `REQ-SETTLE-001`
+  - Acceptance criteria: `AC-ORDER-019`, `AC-SETTLE-004`
+  - Contract operations: `API-ORDER-003`, `API-ORDER-004`, `API-CS-001`, `API-CS-002`
+  - Scope: timeline writes on every transition; CS search by account, provider, phone, status;
+    refund with reversal entry and cap; owner/provider/CS visibility rules.
+  - Verification: `go test ./internal/application/order/... ./internal/application/settlement/...`
+  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+
+- [x] `T-011` Wire the foundation: configuration, result codes, secretbox, and Swagger
+  - Jira: [#26](https://github.com/novriyantoAli/wifi-store/issues/26)
+  - Depends on: `None` — this ticket runs before every domain ticket
+  - Requirements: all (enabling work)
+  - Acceptance criteria: none directly; supplies the others
+  - Contract operations: all
+  - Scope: `config.MarketplaceConfig`; the five new stable codes; `internal/pkg/secretbox`;
+    modules in `providers.go`; the public route group for Storefront and captive sessions;
+    `ResultSink` registration; Swagger regeneration. **Migration policy:** this ticket adds
+    no tables. Each domain ticket registers its own entities in
+    `internal/server/migration` (`entities()`, `ListTableEntity()`) and adds its own Atlas
+    migration via `make migrate-diff`, so no two tickets edit the same migration file.
+  - Verification: `make build`, `go vet ./...`, `make swagger-gen`, and a booted API against
+    PostgreSQL with `database.sync: false` showing the five codes and the public route group
+    registered (no migration is generated by this ticket)
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `make build`, `go vet ./...`, `make swagger-gen`, `go test ./...`, `make lint`;
+      booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false`
+    - Result: build ok; vet silent; lint `0 issues`; all packages `ok`; Swagger regenerated with
+      the five codes and no route drift; `/healthz` `200`; public `POST /api/v1/auth/register`
+      `400 INVALID_PAYLOAD` (no bearer) while protected `GET /api/v1/users` `401 UNAUTHORIZED`;
+      `/swagger/doc.json` lists all five codes (see `E-01`)
+    - PR/commit: `c2c3286`
+    - Deviations: `provisioning.ResultSink` and each domain's repository/service/handler land with
+      the owning domain ticket (T-001–T-008), because those types do not exist yet. This ticket
+      registers a placeholder module package per marketplace domain in `providers.go` and exposes
+      the public route group, so domain tickets add providers and routes without touching
+      composition again.
+
+- [ ] `T-012` Integrate the hotspot template Storefront and status polling
+  - Jira: [#35](https://github.com/novriyantoAli/wifi-store/issues/35)
+  - Depends on: `T-006`, `T-007`
+  - Requirements: `REQ-STORE-001`, `REQ-STORE-002`, `REQ-ORDER-003`
+  - Acceptance criteria: `AC-STORE-001`, `AC-STORE-004`, `AC-STORE-012`, `AC-ORDER-015`,
+    `AC-ORDER-017`
+  - Contract operations: `API-STORE-001`, `API-STORE-003`, `API-STORE-004`
+  - Scope: `config/data/voucher.js` gains `providerKey` and `storefrontPath`; product list renders
+    `final_price`; credential status polling with `visibilitychange` handling; no cookies, no
+    `localStorage`, no off-site redirect; QR rendered from `qr_string`.
+  - Verification: manual page walk against the booted API (recorded in the evidence log)
+  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+
+- [ ] `T-013` Prove the concurrency claims on PostgreSQL
+  - Jira: [#38](https://github.com/novriyantoAli/wifi-store/issues/38)
+  - Depends on: `T-007`, `T-009`
+  - Requirements: `REQ-WALLET-001`, `REQ-ORDER-001`, `REQ-SETTLE-002`
+  - Acceptance criteria: `AC-WALLET-004`, `AC-ORDER-005`, `AC-SETTLE-010`
+  - Contract operations: `API-ORDER-001`, `API-SETTLE-002`
+  - Scope: the three row-lock / unique-claim tests, each skipped without `TEST_POSTGRES_DSN` and
+    run by the CI `migrate` job; mutation check that removing the lock or the claim index turns
+    each test red.
+  - Verification: `make test-integration-pg` and the same three tests under
+    `TEST_POSTGRES_DSN=… go test ./test/integration/ -run Postgres`
+  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+
+- [ ] `T-014` Run the portal device matrix and lock adapter fixtures
+  - Jira: [#39](https://github.com/novriyantoAli/wifi-store/issues/39)
+  - Depends on: `T-012`
+  - Requirements: `REQ-STORE-002`
+  - Acceptance criteria: `AC-STORE-006`, `AC-STORE-009`
+  - Contract operations: `API-STORE-002`
+  - Scope: iOS 15–18 (CNA, Safari) and Android 10–15 (CPL, Chrome, Samsung Internet, WebView)
+    recorded for: HTTPS fetch inside the walled garden, custom-scheme navigation, `localStorage`
+    persistence, timer throttling in the background, and MAC stability across logins; RouterOS
+    versions accepted for `fetch` + `import`, captured as golden fixtures.
+  - Verification: matrix table recorded in the evidence log; fixtures committed with `T-008`
+  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+
+- [ ] `T-015` Final verification
+  - Jira: [#40](https://github.com/novriyantoAli/wifi-store/issues/40)
+  - Depends on: `T-013`, `T-014`
+  - Requirements: all
+  - Acceptance criteria: all 80
+  - Contract operations: all 31
+  - Scope: whole-feature gates.
+  - Verification:
+    - `make build` — pending.
+    - `go vet ./...` — pending.
+    - `make test` — pending.
+    - `make lint` — pending.
+    - `make swagger-gen` and contract diff — pending.
+    - `TEST_POSTGRES_DSN=… go test -count=1 -race ./...` — pending.
+    - `bash scripts/repo-map-check.sh` and `bash scripts/agentic-docs-check.sh` — pending.
+  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+
+## Final Verification
+
+- [ ] Every acceptance criterion has passing evidence.
+- [ ] No externally observable behavior lacks a requirement ID.
+- [ ] No out-of-scope behavior was implemented (Transfer, RADIUS, usage accounting, cart, coupons).
+- [ ] Required ADRs (0003–0006) match the implementation.
+- [ ] Generated Swagger matches the approved contract for all 31 operations.
+- [ ] Applicable tests, build, lint, and generated-file checks pass.
+- [ ] Migration generated, applied, and verified; the API booted with `database.sync: false` and the
+  portal flow walked (fake gateway callback, fake provider adapter).
+- [ ] PostgreSQL-only concurrency claims pass under `TEST_POSTGRES_DSN`.
+- [ ] Device matrix recorded and RouterOS fixtures committed.
+- [ ] Deviations are recorded in the design and ADRs rather than only here.
+
+## Approval
+
+- [ ] Requirements and design are Approved and revision-pinned above.
+- [ ] Applicable API contract is Approved and revision-pinned above.
+- [ ] Every acceptance criterion has exactly one evidence owner.
+- [ ] Every task has bounded scope, dependencies, tracker mapping, and verification.
+- [ ] Task graph includes all required work and ends at Final Verification.
+- [ ] No task introduces behavior or architectural rationale absent from predecessor artifacts.
+- **Approved by**: Product owner (grill session), delivery plan
+- **Approved at**: 2026-12-23

@@ -8,13 +8,14 @@ A general-purpose Go DDD boilerplate for service APIs: an fx composition root, a
 standardized response envelope, a reusable `internal/pkg` library layer, and Atlas migrations.
 Phone-number authentication (OTP-verified registration, password login, JWT access tokens with
 rotating refresh tokens) lives in `internal/application/auth/` and is described in
-[ADR 0001](docs/adr/0001-phone-otp-auth-and-jwt-tokens.md). Field-level encryption is still
-intentionally **not** included. Two example domains (`user`, `payment`) demonstrate the domain
-pattern; `auth` is the reference for authenticated flows.
+[ADR 0001](docs/adr/0001-phone-otp-auth-and-jwt-tokens.md). Field-level encryption exists only for
+reversible provisioning credentials (`internal/pkg/secretbox`, AES-256-GCM); it is not a general
+layer. Two example domains (`user`, `payment`) demonstrate the domain pattern; `auth` is the
+reference for authenticated flows.
 
 ## Common commands
 
-Run inside the repo root:
+Run inside `backend/`:
 
 | Target | Purpose |
 |--------|---------|
@@ -26,6 +27,8 @@ Run inside the repo root:
 | `make lint` / `lint-fix` | golangci-lint |
 | `make format` | gofmt + gofumpt + goimports |
 | `make swagger-gen` | Regenerate Swagger into `internal/server/api/docs/` (`swag init`) |
+| `make check` | Local CI drift mirror: repo map, agentic docs, spec tasks, Swagger |
+| `make check-migrations` | Compare committed migrations with registered entities (needs a migrated DB; `MIGRATION_DEV_DSN` overrides config) |
 | `make proto` | Regenerate gRPC stubs under `internal/server/grpc/proto` |
 | `make deps` | `go mod download && go mod tidy` |
 
@@ -73,7 +76,7 @@ grepping; open source files only for the symbol you actually need.
 ```
 cmd/api                    | HTTP+gRPC bootstrap: signals + fx graph + shutdown | main.go, server.go
 cmd/migration              | Atlas migration CLI                                | config/
-infrastructure             | composition root: fx providers                     | database.go (named "main_db"), redis.go, rabbitmq.go, auth.go (JWT + SMS), lifecycle.go, common.go
+infrastructure             | composition root: fx providers                     | database.go (named "main_db"), redis.go, rabbitmq.go, auth.go (JWT + SMS), secretbox.go, lifecycle.go, common.go
 internal/config            | Viper config structs — ALL runtime knobs           | Config, AuthConfig, IsProduction()
 internal/common/enum       | stable result codes clients branch on              | result_code.enum.go
 internal/common/params     | fx DI bundle injected into repositories            | Params{Ctx, MainDB, Redis*, RabbitMQ*, Publisher*} (*nilable)
@@ -84,6 +87,7 @@ internal/pkg/reqctx        | request-scoped accessors                           
 internal/pkg/middleware    | global chain, order matters                        | CorsMiddleware → RequestInit → ResponseInit → Recovery; Auth (protected groups)
 internal/pkg/jwt           | HS256 access tokens                                | Manager.Issue, Manager.Parse, Claims, ErrInvalidToken
 internal/pkg/sms           | transactional SMS delivery port                    | Sender, LogSender
+internal/pkg/secretbox     | AES-256-GCM for reversible credentials (ADR 0005) | Box, New, Seal, Open
 internal/pkg/db            | gorm wrapper + transactions + pagination/jsonraw/cache | Database (embeds *gorm.DB), WithContext (joins ambient tx), Transaction/Transactor, paginate
 internal/pkg/redis         | optional Redis client + pagination                 | connect, action, paginate
 internal/pkg/rabbitmq      | optional AMQP events pub/sub                       | Publisher, Subscriber, Event, Message
@@ -96,6 +100,13 @@ internal/pkg/testutil      | test harness                                       
 internal/application/auth  | phone auth — registration/OTP, login, sessions     | entity, dto, repository, service, handler (+tests), module.go
 internal/application/user  | REFERENCE domain — mirror this                     | entity, dto, repository, service, handler (+gRPC), module.go, *_test.go
 internal/application/payment | 2nd example; cross-domain dep on user            | same shape
+internal/application/provider | marketplace provider domain (wifi-2)              | module.go
+internal/application/catalog | marketplace products + Storefront (wifi-2)         | module.go
+internal/application/wallet | marketplace ledger, top-ups, adjustments (wifi-2)  | module.go
+internal/application/store | marketplace captive sessions (wifi-2)              | module.go
+internal/application/order | marketplace checkout, timeline, refunds (wifi-2)   | module.go
+internal/application/provisioning | marketplace credentials + adapters (wifi-2)  | module.go
+internal/application/settlement | marketplace earnings + withdrawals (wifi-2)   | module.go
 internal/server/api        | route composition, swagger, health                 | providers.go (register domain Modules), module.go (Server, RegisterRoutes)
 internal/server/grpc       | in-process gRPC server + stubs                     | proto/{user,payment}
 internal/server/migration  | entity registry — single source of truth           | entities(), ListTableEntity()
@@ -142,9 +153,13 @@ all mounted globally in [`internal/server/api/module.go`](internal/server/api/mo
 env. `internal/config/config.go` holds the structs; `cfg.IsProduction()` gates gin mode /
 zap encoder. Redis (`redis.host`) and RabbitMQ (`rabbitmq.uri`) are optional — leave them
 empty to boot on Postgres alone. `database.sync: true` runs GORM auto-migrate on boot (dev).
+The marketplace feature adds `config.MarketplaceConfig` (`marketplace.*`): business defaults,
+Tripay keys, and `credential_key` (production must override the development default).
 
 **Routing.** Health (`/healthz`, `/readyz`) mounts at the root; domains mount under
-`/api/v1`. Swagger UI at `/swagger/index.html`.
+`/api/v1`. Auth credential routes, the Storefront, and captive sessions mount on the public
+group; every other domain route mounts on the authenticated group. Swagger UI at
+`/swagger/index.html`.
 
 **Authentication.** Phone number is the account identity. `POST /auth/register` creates a
 `pending` account plus a hashed OTP challenge; `POST /auth/register/verify` activates it and
@@ -228,7 +243,8 @@ Their underlying skills are loaded automatically by `/deliver-domain` when appli
 
 CI (`.github/workflows/ci.yml`) enforces on push/PR: vet + race tests + build, REPO-MAP
 freshness (`scripts/repo-map-check.sh`), agentic registry integrity
-(`scripts/agentic-docs-check.sh`), swagger drift, migration apply + rollback round-trip + entity/
+(`scripts/agentic-docs-check.sh`), spec task/evidence consistency
+(`scripts/spec-tasks-check.sh`), swagger drift, migration apply + rollback round-trip + entity/
 migration drift, the Postgres row-lock test, and a booted-API smoke probe.
 
 **Skills** (auto-trigger by topic):
@@ -249,3 +265,20 @@ migration drift, the Postgres row-lock test, and a booted-API smoke probe.
 |---|---|
 | [`ddd-reviewer`](.claude/agents/ddd-reviewer.md) | read-only domain and approved-contract compliance review |
 | [`docs-writer`](.claude/agents/docs-writer.md) | drafting ADRs/diagrams as part of a larger change |
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues of `novriyantoAli/wifi-store` via the `gh` CLI; specs stay versioned
+under `docs/specs/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary; `ready-for-agent` gates agent-pickable work. See
+`docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` at the repository root, ADRs and diagrams under `backend/docs/`. See
+`docs/agents/domain.md`.

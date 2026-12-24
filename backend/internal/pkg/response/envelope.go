@@ -91,6 +91,35 @@ func NewUnprocessableException(msg string) *AppError {
 func NewProviderUnavailableException(msg string) *AppError {
 	return newErr(enum.CodeProviderUnavailable, msg)
 }
+
+// Marketplace codes (wifi-2).
+
+// NewInsufficientBalanceException reports a Wallet that cannot cover an Order.
+func NewInsufficientBalanceException(msg string) *AppError {
+	return newErr(enum.CodeInsufficientBalance, msg)
+}
+
+// NewCaptiveSessionExpiredException reports a Captive Session past expires_at.
+func NewCaptiveSessionExpiredException(msg string) *AppError {
+	return newErr(enum.CodeCaptiveSessionExpired, msg)
+}
+
+// NewProductUnavailableException reports an archived Product, unapproved
+// Provider, or suspended sales.
+func NewProductUnavailableException(msg string) *AppError {
+	return newErr(enum.CodeProductUnavailable, msg)
+}
+
+// NewProvisioningRejectedException reports a definitive Provider rejection.
+func NewProvisioningRejectedException(msg string) *AppError {
+	return newErr(enum.CodeProvisioningRejected, msg)
+}
+
+// NewSettlementBlockedException reports a withdrawal blocked by the hold,
+// threshold, freeze, or a negative balance.
+func NewSettlementBlockedException(msg string) *AppError {
+	return newErr(enum.CodeSettlementBlocked, msg)
+}
 func NewUnavailableException(msg string) *AppError    { return newErr(enum.CodeServiceUnavailable, msg) }
 func NewTimeoutException(msg string) *AppError        { return newErr(enum.CodeTimeout, msg) }
 func NewInternalServerException(msg string) *AppError { return newErr(enum.CodeInternalError, msg) }

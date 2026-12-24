@@ -7,6 +7,8 @@ import (
 	authEntity "vibe-ddd-golang/internal/application/auth/entity"
 	"vibe-ddd-golang/internal/application/payment/dto"
 	"vibe-ddd-golang/internal/application/payment/entity"
+	providerDto "vibe-ddd-golang/internal/application/provider/dto"
+	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
 	userDto "vibe-ddd-golang/internal/application/user/dto"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
 
@@ -346,4 +348,144 @@ func (m *MockAuthService) Me(ctx context.Context, userID uint) (*authDto.UserRes
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*authDto.UserResponse), args.Error(1)
+}
+
+// MockProviderRepository is a mock implementation of ProviderRepository.
+type MockProviderRepository struct {
+	mock.Mock
+}
+
+func (m *MockProviderRepository) Create(ctx context.Context, provider *providerEntity.Provider) error {
+	return m.Called(ctx, provider).Error(0)
+}
+
+func (m *MockProviderRepository) Update(ctx context.Context, provider *providerEntity.Provider) error {
+	return m.Called(ctx, provider).Error(0)
+}
+
+func (m *MockProviderRepository) UpdateSwitches(
+	ctx context.Context, id uint, salesSuspended, settlementFrozen bool,
+) error {
+	return m.Called(ctx, id, salesSuspended, settlementFrozen).Error(0)
+}
+
+func (m *MockProviderRepository) GetByID(ctx context.Context, id uint) (*providerEntity.Provider, error) {
+	args := m.Called(ctx, id)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerEntity.Provider), args.Error(1)
+}
+
+func (m *MockProviderRepository) GetByOwnerUserID(
+	ctx context.Context, userID uint,
+) (*providerEntity.Provider, error) {
+	args := m.Called(ctx, userID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerEntity.Provider), args.Error(1)
+}
+
+func (m *MockProviderRepository) GetByKey(ctx context.Context, key string) (*providerEntity.Provider, error) {
+	args := m.Called(ctx, key)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerEntity.Provider), args.Error(1)
+}
+
+func (m *MockProviderRepository) GetActiveByName(
+	ctx context.Context, name string,
+) (*providerEntity.Provider, error) {
+	args := m.Called(ctx, name)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerEntity.Provider), args.Error(1)
+}
+
+func (m *MockProviderRepository) CreateMember(
+	ctx context.Context, member *providerEntity.ProviderMember,
+) error {
+	return m.Called(ctx, member).Error(0)
+}
+
+func (m *MockProviderRepository) GetMemberByUserID(
+	ctx context.Context, userID uint,
+) (*providerEntity.ProviderMember, error) {
+	args := m.Called(ctx, userID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerEntity.ProviderMember), args.Error(1)
+}
+
+// MockProviderService is a mock implementation of ProviderService.
+type MockProviderService struct {
+	mock.Mock
+}
+
+func (m *MockProviderService) Apply(
+	ctx context.Context, applicantID uint, req *providerDto.ApplyProviderRequest,
+) (*providerDto.ProviderApplyResponse, error) {
+	args := m.Called(ctx, applicantID, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerDto.ProviderApplyResponse), args.Error(1)
+}
+
+func (m *MockProviderService) GetMine(
+	ctx context.Context, accountID uint,
+) (*providerDto.ProviderResponse, error) {
+	args := m.Called(ctx, accountID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerDto.ProviderResponse), args.Error(1)
+}
+
+func (m *MockProviderService) Decide(
+	ctx context.Context, adminID, providerID uint, req *providerDto.DecisionRequest,
+) (*providerDto.ProviderDecisionResponse, error) {
+	args := m.Called(ctx, adminID, providerID, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerDto.ProviderDecisionResponse), args.Error(1)
+}
+
+func (m *MockProviderService) SetSwitches(
+	ctx context.Context, adminID, providerID uint, req *providerDto.SetSwitchesRequest,
+) (*providerDto.ProviderSwitchesResponse, error) {
+	args := m.Called(ctx, adminID, providerID, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerDto.ProviderSwitchesResponse), args.Error(1)
+}
+
+func (m *MockProviderService) Sellable(
+	ctx context.Context, providerID uint,
+) (*providerEntity.Provider, error) {
+	args := m.Called(ctx, providerID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerEntity.Provider), args.Error(1)
+}
+
+func (m *MockProviderService) ProvisioningConfig(
+	ctx context.Context, providerID uint,
+) (*providerDto.ProvisioningConfig, error) {
+	args := m.Called(ctx, providerID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerDto.ProvisioningConfig), args.Error(1)
+}
+
+func (m *MockProviderService) AssertWithdrawable(ctx context.Context, providerID uint) error {
+	return m.Called(ctx, providerID).Error(0)
 }

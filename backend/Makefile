@@ -3,7 +3,7 @@
         test test-coverage test-unit test-integration test-integration-pg test-repo test-service test-handler \
         test-user test-payment test-verbose clean deps lint lint-fix lint-verbose lint-new \
         lint-linter format format-strict tools dev-setup quality pre-commit install-hooks ci \
-        swagger-gen swagger-clean swagger-tools proto proto-tools agentic-check docker-build docker-run help
+        swagger-gen swagger-clean swagger-tools proto proto-tools agentic-check check check-migrations docker-build docker-run help
 
 # Go parameters
 GOCMD=go
@@ -75,6 +75,19 @@ proto-tools:
 # Agentic tooling documentation integrity
 agentic-check:
 	./scripts/agentic-docs-check.sh
+
+# Local mirror of the CI drift checks. Migration drift needs a database, so it
+# stays in CI (and the candidate follow-up) rather than this target.
+check:
+	./scripts/repo-map-check.sh
+	./scripts/agentic-docs-check.sh
+	./scripts/spec-tasks-check.sh
+	./scripts/swagger-drift-check.sh
+
+# PostgreSQL-backed: diffs the registered entities against the migrated schema.
+# MIGRATION_DEV_DSN optionally overrides the configured database.
+check-migrations:
+	./scripts/migration-drift-check.sh
 
 # ---- Tests ----
 test:
@@ -207,4 +220,5 @@ help:
 	@echo "Proto:      proto proto-tools"
 	@echo "Quality:    quality pre-commit ci agentic-check"
 	@echo "Docker:     docker-build docker-run"
+	@echo "Check:      check check-migrations"
 	@echo "Other:      clean deps tools dev-setup help"

@@ -3,6 +3,9 @@
 # Install pre-commit hooks script
 set -e
 
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+config="$root/.pre-commit-config.yaml"
+
 echo "Installing pre-commit hooks..."
 
 # Check if pre-commit is available
@@ -24,8 +27,9 @@ if ! command -v pre-commit &> /dev/null; then
     fi
 fi
 
-# Install the git hook scripts
-pre-commit install
+# Install the git hook scripts against this backend config explicitly: the git
+# hook runs from the repository root, where pre-commit would not discover it.
+pre-commit install --config "$config"
 
 # Install required Go tools
 echo "Installing Go development tools..."

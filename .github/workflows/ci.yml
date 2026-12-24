@@ -51,6 +51,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The spec-task check resolves the commits cited as evidence.
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
@@ -58,12 +61,12 @@ jobs:
         run: ./scripts/repo-map-check.sh
       - name: Agentic docs registered
         run: ./scripts/agentic-docs-check.sh
+      - name: Spec task evidence consistent
+        run: ./scripts/spec-tasks-check.sh
       - name: Swagger docs up to date
         run: |
           go install github.com/swaggo/swag/cmd/swag@v1.16.4
-          make swagger-gen
-          git diff --exit-code internal/server/api/docs \
-            || { echo "Swagger drift — run 'make swagger-gen' and commit."; exit 1; }
+          ./scripts/swagger-drift-check.sh
 
   migrate:
     runs-on: ubuntu-latest
@@ -94,18 +97,7 @@ jobs:
       - name: Committed migrations match the registered entities
         # A new entity change must ship a generated migration: regenerate a diff
         # against the migrated schema and fail if Atlas reports any change.
-        run: |
-          output=$(go run ./cmd/migration -diff -name=drift_check 2>&1 || true)
-          echo "$output"
-          if ! grep -q "No changes detected" <<<"$output"; then
-            echo "--- drift detected: regenerate with 'make migrate-diff NAME=...' ---"
-            for f in migrations/*drift_check*; do
-              [ -e "$f" ] && { echo "== $f"; cat "$f"; }
-            done
-            exit 1
-          fi
-          test -z "$(git status --porcelain migrations/)" \
-            || { echo "migrate-diff wrote files despite reporting no changes"; exit 1; }
+        run: ./scripts/migration-drift-check.sh
       - name: Down migration round-trips
         # Re-applying from an empty database proves the down SQL is executable, not
         # only parseable; a duplicate row would make it fail on purpose.
@@ -162,8 +154,11 @@ jobs:
           echo "$body" | jq -e '.requestId and .code and (.debug != null)' \
             || { echo "Envelope shape broken: $body"; exit 1; }
           # Business routes are authenticated: an anonymous call must be rejected
-          # with the standard envelope and the stable UNAUTHORIZED code.
-          status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/v1/users)
-          code=$(curl -s http://localhost:8080/api/v1/users | jq -r '.code')
-          test "$status" = "401" || { echo "expected 401 for anonymous /users, got $status"; exit 1; }
-          test "$code" = "UNAUTHORIZED" || { echo "expected UNAUTHORIZED code, got $code"; exit 1; }
+          # with the standard envelope and the stable UNAUTHORIZED code. Probe one
+          # route per mounted domain so a missing RegisterRoutes call fails here.
+          for path in /api/v1/users /api/v1/provider-applications/me; do
+            status=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:8080${path}")
+            code=$(curl -s "http://localhost:8080${path}" | jq -r '.code')
+            test "$status" = "401" || { echo "expected 401 for anonymous ${path}, got $status"; exit 1; }
+            test "$code" = "UNAUTHORIZED" || { echo "expected UNAUTHORIZED for ${path}, got $code"; exit 1; }
+          done
