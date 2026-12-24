@@ -15,6 +15,7 @@ import (
 var Module = fx.Options(
 	fx.Provide(
 		repository.NewProviderRepository,
+		service.NewAccountRepository,
 		service.NewProviderService,
 		handler.NewProviderHandler,
 	),

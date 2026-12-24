@@ -16,6 +16,7 @@ import (
 	"vibe-ddd-golang/internal/application/provider/entity"
 	"vibe-ddd-golang/internal/application/provider/repository"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
+	userRepository "vibe-ddd-golang/internal/application/user/repository"
 	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/response"
@@ -24,13 +25,19 @@ import (
 	"gorm.io/gorm"
 )
 
-// accountRepository is the small slice of the user aggregate this domain needs:
+// AccountRepository is the small slice of the user aggregate this domain needs:
 // read the applicant and, on approval, grant Role=provider. Keeping it an
 // interface means the provider service depends on the user contract rather than
 // its concrete repository.
-type accountRepository interface {
+type AccountRepository interface {
 	GetByID(ctx context.Context, id uint) (*userEntity.User, error)
 	Update(ctx context.Context, user *userEntity.User) error
+}
+
+// NewAccountRepository adapts the user repository to the smaller interface above.
+// Fx matches exact types, so this binding is what makes the graph buildable.
+func NewAccountRepository(repo userRepository.UserRepository) AccountRepository {
+	return repo
 }
 
 // ProviderService owns Provider application, Admin decisions, the two switches,
@@ -52,7 +59,7 @@ type ProviderService interface {
 
 type providerService struct {
 	repo     repository.ProviderRepository
-	accounts accountRepository
+	accounts AccountRepository
 	tx       database.Transactor
 	config   *config.Config
 	logger   *zap.Logger
@@ -60,7 +67,7 @@ type providerService struct {
 
 func NewProviderService(
 	repo repository.ProviderRepository,
-	accounts accountRepository,
+	accounts AccountRepository,
 	tx database.Transactor,
 	cfg *config.Config,
 	logger *zap.Logger,
