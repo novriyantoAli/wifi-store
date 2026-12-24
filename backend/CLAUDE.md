@@ -135,6 +135,11 @@ them after the boundary. See [ADR 0002](docs/adr/0002-context-carried-transactio
 bundle and may be **nil** (both are optional — see Config). Repository methods take
 `context.Context` and call `r.db.WithContext(ctx)...` so request ids propagate.
 
+**Layering.** Dependencies point one way: `internal/application` may import
+`internal/pkg`, never the reverse. When a shared package needs something from a domain, the
+package declares a narrow port and the domain adapts it — `middleware.ProviderScopeResolver` is
+the worked example. `depguard` enforces this in `make lint`.
+
 **Domain anatomy.** Handlers stay thin: `reqbind.Bind`/`BindQuery` → `response.Validate`
 → service → `response.Send` (success) or `response.Render` (error). Business rules live in
 `service`, which returns `*response.AppError` constructors (`NewNotFoundException`,

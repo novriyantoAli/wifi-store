@@ -17,6 +17,7 @@ linters:
     - lll
     - nilerr # returns nil after checking err != nil
     - nilnil # simultaneous nil error and nil value
+    - depguard
   settings:
     funlen:
       lines: 80
@@ -28,6 +29,18 @@ linters:
       line-length: 140
     misspell:
       locale: US
+    depguard:
+      rules:
+        # internal/pkg is the layer every domain imports, so it must not import a
+        # domain back: that inverts the dependency and drags a domain's wiring into
+        # the shared library. Declare a narrow port here and adapt it in the domain
+        # (see middleware.ProviderScopeResolver and provider.NewScopeResolver).
+        library-layer-imports-no-domain:
+          files:
+            - "**/internal/pkg/**"
+          deny:
+            - pkg: vibe-ddd-golang/internal/application
+              desc: internal/pkg must not import internal/application; declare a port in pkg and adapt it in the domain.
   exclusions:
     paths:
       - internal/pkg/testutil
