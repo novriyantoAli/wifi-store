@@ -154,8 +154,11 @@ jobs:
           echo "$body" | jq -e '.requestId and .code and (.debug != null)' \
             || { echo "Envelope shape broken: $body"; exit 1; }
           # Business routes are authenticated: an anonymous call must be rejected
-          # with the standard envelope and the stable UNAUTHORIZED code.
-          status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/v1/users)
-          code=$(curl -s http://localhost:8080/api/v1/users | jq -r '.code')
-          test "$status" = "401" || { echo "expected 401 for anonymous /users, got $status"; exit 1; }
-          test "$code" = "UNAUTHORIZED" || { echo "expected UNAUTHORIZED code, got $code"; exit 1; }
+          # with the standard envelope and the stable UNAUTHORIZED code. Probe one
+          # route per mounted domain so a missing RegisterRoutes call fails here.
+          for path in /api/v1/users /api/v1/provider-applications/me; do
+            status=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:8080${path}")
+            code=$(curl -s "http://localhost:8080${path}" | jq -r '.code')
+            test "$status" = "401" || { echo "expected 401 for anonymous ${path}, got $status"; exit 1; }
+            test "$code" = "UNAUTHORIZED" || { echo "expected UNAUTHORIZED for ${path}, got $code"; exit 1; }
+          done
