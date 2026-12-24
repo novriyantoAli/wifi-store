@@ -95,6 +95,10 @@ Check. Required ADRs must be Accepted before design approval. Promote a feature-
 - API operations use `API-<CAPABILITY>-NNN` and link to `REQ-*` and `AC-*`.
 - Every acceptance criterion has exactly one evidence owner responsible for final verification.
 - Every completed task records test or runtime evidence.
+- Evidence rows cite a commit that already exists, because a commit cannot name itself. Commit the
+  implementation, then write the `E-NN` row with that SHA (`git rev-parse --short HEAD`) and commit
+  the docs; `spec-tasks-check` runs in CI and in the pre-commit hook, so a placeholder is never
+  green. To keep one commit, write the row after the first commit and use `git commit --amend`.
 - Jira descriptions link the spec directory and list the assigned requirement/acceptance IDs.
 - Requirements, contract when applicable, and design have explicit revisions before tasks are approved.
 
