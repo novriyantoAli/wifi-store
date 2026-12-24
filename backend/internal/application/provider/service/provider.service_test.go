@@ -19,12 +19,6 @@ import (
 	"gorm.io/gorm"
 )
 
-type passthroughTransactor struct{}
-
-func (passthroughTransactor) Transaction(ctx context.Context, fn func(context.Context) error) error {
-	return fn(ctx)
-}
-
 func testConfig() *config.Config {
 	cfg := &config.Config{}
 	cfg.App.Environment = enum.DEVELOPMENT
@@ -37,7 +31,7 @@ func newService(
 	repo *testutil.MockProviderRepository, users *testutil.MockUserRepository,
 ) service.ProviderService {
 	return service.NewProviderService(
-		repo, users, passthroughTransactor{}, testConfig(), testutil.NewSilentLogger(),
+		repo, users, testutil.PassthroughTransactor{}, testConfig(), testutil.NewSilentLogger(),
 	)
 }
 

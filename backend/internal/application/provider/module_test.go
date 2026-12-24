@@ -19,12 +19,6 @@ import (
 	"go.uber.org/zap"
 )
 
-type passthroughTransactor struct{}
-
-func (passthroughTransactor) Transaction(ctx context.Context, fn func(context.Context) error) error {
-	return fn(ctx)
-}
-
 // TestModule_BuildsGraph catches fx wiring errors that compile fine: a service
 // parameter that the module never binds fails here, not only in the booted API.
 func TestModule_BuildsGraph(t *testing.T) {
@@ -33,7 +27,7 @@ func TestModule_BuildsGraph(t *testing.T) {
 		fx.Provide(
 			func() *zap.Logger { return testutil.NewSilentLogger() },
 			func() userRepository.UserRepository { return new(testutil.MockUserRepository) },
-			func() database.Transactor { return passthroughTransactor{} },
+			func() database.Transactor { return testutil.PassthroughTransactor{} },
 			func() *config.Config { return &config.Config{} },
 			fx.Annotate(
 				func() context.Context { return context.Background() },

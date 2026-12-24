@@ -13,13 +13,12 @@ const (
 
 func (t OwnerType) String() string { return string(t) }
 
-func (t OwnerType) IsValid() bool {
-	switch t {
-	case OwnerTypeAccount, OwnerTypeProvider:
-		return true
-	default:
-		return false
-	}
+// LedgerOwner names one owner of ledger entries. Passing the pair as a value
+// keeps every repository signature from carrying two same-shaped arguments that
+// a caller could transpose.
+type LedgerOwner struct {
+	Type OwnerType
+	ID   uint
 }
 
 // LedgerKind is the reason a movement exists. Kinds that reference a source
@@ -43,25 +42,29 @@ const (
 
 func (k LedgerKind) String() string { return string(k) }
 
-func (k LedgerKind) IsValid() bool {
-	switch k {
-	case KindTopUp, KindCheckout, KindEarning, KindReversal, KindAdjustment:
-		return true
-	default:
-		return false
-	}
-}
+// ReferenceType names the aggregate a movement points at.
+type ReferenceType string
+
+const (
+	// ReferenceTypeTopUp names a Top-Up as the source of an entry.
+	ReferenceTypeTopUp ReferenceType = "topup"
+	// ReferenceTypeOrder names an Order as the source of an entry.
+	ReferenceTypeOrder ReferenceType = "order"
+	// ReferenceTypeAdjustment names a Customer-Service correction.
+	ReferenceTypeAdjustment ReferenceType = "adjustment"
+)
+
+func (t ReferenceType) String() string { return string(t) }
+
+// Currency is a ledger amount's unit. The marketplace settles in IDR only.
+type Currency string
 
 const (
 	// CurrencyIDR is the only currency the marketplace settles in.
-	CurrencyIDR = "IDR"
-	// ReferenceTypeTopUp names a Top-Up as the source of an entry.
-	ReferenceTypeTopUp = "topup"
-	// ReferenceTypeOrder names an Order as the source of an entry.
-	ReferenceTypeOrder = "order"
-	// ReferenceTypeAdjustment names a Customer-Service correction.
-	ReferenceTypeAdjustment = "adjustment"
+	CurrencyIDR Currency = "IDR"
 )
+
+func (c Currency) String() string { return string(c) }
 
 // LedgerEntry is one append-only movement in the ledger. There is no stored
 // balance anywhere: a balance is SUM(amount) over an owner's entries. Amount is
@@ -77,10 +80,10 @@ type LedgerEntry struct {
 	OwnerID   uint       `json:"owner_id" gorm:"not null;uniqueIndex:idx_ledger_entries_owner_reference,priority:2"`
 	Kind      LedgerKind `json:"kind" gorm:"size:20;not null;uniqueIndex:idx_ledger_entries_owner_reference,priority:5"`
 	Amount    int64      `json:"amount" gorm:"not null"`
-	Currency  string     `json:"currency" gorm:"size:3;not null;default:IDR"`
+	Currency  Currency   `json:"currency" gorm:"size:3;not null;default:IDR"`
 
-	ReferenceType string `json:"reference_type" gorm:"size:40;not null;uniqueIndex:idx_ledger_entries_owner_reference,priority:3"`
-	ReferenceID   uint   `json:"reference_id" gorm:"not null;uniqueIndex:idx_ledger_entries_owner_reference,priority:4"`
+	ReferenceType ReferenceType `json:"reference_type" gorm:"size:40;not null;uniqueIndex:idx_ledger_entries_owner_reference,priority:3"`
+	ReferenceID   uint          `json:"reference_id" gorm:"not null;uniqueIndex:idx_ledger_entries_owner_reference,priority:4"`
 
 	// AvailableAt delays a Provider earning until a hold passes. Nil means
 	// immediately available.

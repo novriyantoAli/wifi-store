@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
-	"strings"
 
 	"vibe-ddd-golang/internal/application/wallet/dto"
 	"vibe-ddd-golang/internal/application/wallet/entity"
@@ -14,15 +12,35 @@ import (
 	"go.uber.org/zap"
 )
 
+// DebitInput is the checkout seam T-007 calls inside its own transaction.
+// Amount is the positive amount to remove; the ledger stores it negated. The
+// movement is always an Order checkout, so the kind and reference type are not
+// caller-supplied and cannot be mislabelled.
+type DebitInput struct {
+	AccountID   uint
+	Amount      int64
+	ReferenceID uint
+}
+
+// DebitResult reports the movement and the balance after it, so a caller can
+// show the post-checkout Wallet without a second read. DebitedAmount is
+// positive; Entry.Amount carries the ledger's negative sign.
+type DebitResult struct {
+	AccountID     uint
+	DebitedAmount int64
+	Balance       int64
+	Entry         dto.WalletEntry
+}
+
 // WalletService owns the append-only ledger. It never stores a balance; every
-// read derives one from the entries, and every debit is a single locked append.
+// read derives one from the entries, and every debit is a locked append.
 type WalletService interface {
 	// Get is API-WALLET-001. Only the owning Account can address a Wallet.
 	Get(ctx context.Context, requesterID, accountID uint) (*dto.WalletResponse, error)
 	// Debit is the checkout seam T-007 calls inside its own transaction. It
 	// locks the Wallet, rejects a shortfall without writing, and appends the
 	// negative checkout entry (AC-WALLET-002).
-	Debit(ctx context.Context, req *dto.DebitRequest) (*dto.DebitResponse, error)
+	Debit(ctx context.Context, req *DebitInput) (*DebitResult, error)
 }
 
 type walletService struct {
@@ -44,30 +62,26 @@ func (s *walletService) Get(
 		return nil, response.NewNotFoundException("wallet not found")
 	}
 
-	balance, err := s.repo.Balance(ctx, entity.OwnerTypeAccount, accountID)
-	if err != nil {
-		return nil, response.NewInternalServerException("failed to read wallet balance").WithCause(err)
-	}
-	entries, err := s.repo.ListEntries(ctx, entity.OwnerTypeAccount, accountID)
+	entries, err := s.repo.ListEntries(ctx, account(entity.OwnerTypeAccount, accountID))
 	if err != nil {
 		return nil, response.NewInternalServerException("failed to read wallet entries").WithCause(err)
 	}
 
 	res := &dto.WalletResponse{
 		AccountID: accountID,
-		Balance:   balance,
-		Currency:  entity.CurrencyIDR,
+		Currency:  entity.CurrencyIDR.String(),
 		Entries:   make([]dto.WalletEntry, 0, len(entries)),
 	}
 	for i := range entries {
+		res.Balance += entries[i].Amount
 		res.Entries = append(res.Entries, entryResponse(&entries[i]))
 	}
 	return res, nil
 }
 
 func (s *walletService) Debit(
-	ctx context.Context, req *dto.DebitRequest,
-) (*dto.DebitResponse, error) {
+	ctx context.Context, req *DebitInput,
+) (*DebitResult, error) {
 	if req == nil {
 		return nil, response.NewBadRequestException("debit request is required")
 	}
@@ -77,43 +91,56 @@ func (s *walletService) Debit(
 	if req.Amount <= 0 {
 		return nil, response.NewBadRequestException("debit amount must be positive")
 	}
-	referenceType := strings.TrimSpace(req.ReferenceType)
-	if referenceType == "" || req.ReferenceID == 0 {
+	if req.ReferenceID == 0 {
 		return nil, response.NewBadRequestException("debit reference is required")
 	}
 
+	owner := account(entity.OwnerTypeAccount, req.AccountID)
 	entry := &entity.LedgerEntry{
-		OwnerType:     entity.OwnerTypeAccount,
-		OwnerID:       req.AccountID,
+		OwnerType:     owner.Type,
+		OwnerID:       owner.ID,
 		Kind:          entity.KindCheckout,
 		Amount:        -req.Amount,
 		Currency:      entity.CurrencyIDR,
-		ReferenceType: referenceType,
+		ReferenceType: entity.ReferenceTypeOrder,
 		ReferenceID:   req.ReferenceID,
 	}
 
 	var balance int64
 	err := s.tx.Transaction(ctx, func(ctx context.Context) error {
-		var err error
-		balance, err = s.repo.Debit(ctx, entry)
-		return err
+		if err := s.repo.LockOwner(ctx, owner); err != nil {
+			return err
+		}
+		current, err := s.repo.Balance(ctx, owner)
+		if err != nil {
+			return err
+		}
+		if current < req.Amount {
+			return response.NewInsufficientBalanceException("wallet balance is insufficient")
+		}
+		if err := s.repo.Create(ctx, entry); err != nil {
+			return err
+		}
+		balance = current + entry.Amount
+		return nil
 	})
 	if err != nil {
-		if errors.Is(err, repository.ErrInsufficientBalance) {
-			return nil, response.NewInsufficientBalanceException("wallet balance is insufficient")
-		}
-		if errors.Is(err, repository.ErrNotDebit) {
-			return nil, response.NewBadRequestException("debit amount must be negative")
+		if appErr, ok := response.As(err); ok {
+			return nil, appErr
 		}
 		return nil, response.NewInternalServerException("failed to debit wallet").WithCause(err)
 	}
 
-	return &dto.DebitResponse{
-		AccountID: req.AccountID,
-		Amount:    req.Amount,
-		Balance:   balance,
-		Entry:     entryResponse(entry),
+	return &DebitResult{
+		AccountID:     req.AccountID,
+		DebitedAmount: req.Amount,
+		Balance:       balance,
+		Entry:         entryResponse(entry),
 	}, nil
+}
+
+func account(ownerType entity.OwnerType, id uint) entity.LedgerOwner {
+	return entity.LedgerOwner{Type: ownerType, ID: id}
 }
 
 func entryResponse(entry *entity.LedgerEntry) dto.WalletEntry {
@@ -121,7 +148,7 @@ func entryResponse(entry *entity.LedgerEntry) dto.WalletEntry {
 		ID:            entry.ID,
 		Kind:          entry.Kind.String(),
 		Amount:        entry.Amount,
-		ReferenceType: entry.ReferenceType,
+		ReferenceType: entry.ReferenceType.String(),
 		ReferenceID:   entry.ReferenceID,
 		CreatedAt:     entry.CreatedAt,
 	}

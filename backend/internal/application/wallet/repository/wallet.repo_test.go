@@ -13,6 +13,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func newRepo(t *testing.T) (repository.LedgerRepository, *database.Database) {
@@ -25,8 +27,12 @@ func newRepo(t *testing.T) (repository.LedgerRepository, *database.Database) {
 	), db
 }
 
+func owner(ownerType entity.OwnerType, id uint) entity.LedgerOwner {
+	return entity.LedgerOwner{Type: ownerType, ID: id}
+}
+
 func entry(ownerType entity.OwnerType, ownerID uint, kind entity.LedgerKind,
-	amount int64, refType string, refID uint,
+	amount int64, refType entity.ReferenceType, refID uint,
 ) *entity.LedgerEntry {
 	return &entity.LedgerEntry{
 		OwnerType:     ownerType,
@@ -56,15 +62,15 @@ func TestLedger_BalanceIsSumOfEntries(t *testing.T) {
 		require.NoError(t, repo.Create(ctx, e))
 	}
 
-	balance, err := repo.Balance(ctx, entity.OwnerTypeAccount, 5)
+	balance, err := repo.Balance(ctx, owner(entity.OwnerTypeAccount, 5))
 	require.NoError(t, err)
 	assert.Equal(t, int64(35000), balance)
 
-	providerBalance, err := repo.Balance(ctx, entity.OwnerTypeProvider, 9)
+	providerBalance, err := repo.Balance(ctx, owner(entity.OwnerTypeProvider, 9))
 	require.NoError(t, err)
 	assert.Equal(t, int64(17500), providerBalance)
 
-	entries, err := repo.ListEntries(ctx, entity.OwnerTypeAccount, 5)
+	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
 	require.NoError(t, err)
 	require.Len(t, entries, 3)
 
@@ -87,16 +93,51 @@ func TestLedger_DuplicateReferenceRejected(t *testing.T) {
 	duplicate := entry(entity.OwnerTypeAccount, 5, entity.KindTopUp, 50000, entity.ReferenceTypeTopUp, 11)
 	require.Error(t, repo.Create(ctx, duplicate))
 
-	balance, err := repo.Balance(ctx, entity.OwnerTypeAccount, 5)
+	balance, err := repo.Balance(ctx, owner(entity.OwnerTypeAccount, 5))
 	require.NoError(t, err)
 	assert.Equal(t, int64(50000), balance)
 
 	// A different kind on the same reference is a different movement and is
 	// allowed; that is how a refund/reversal can point at the same Order.
 	other := entry(entity.OwnerTypeAccount, 5, entity.KindReversal, -50000, entity.ReferenceTypeTopUp, 11)
-	if err := repo.Create(ctx, other); err != nil {
-		// The reversal above reuses the top-up reference only to prove the kind is
-		// part of the key; a duplicate error here would mean the key is wrong.
-		t.Fatalf("a different kind on the same reference must be allowed: %v", err)
+	require.NoError(t, repo.Create(ctx, other))
+}
+
+// AC-WALLET-014's log half: the append log names only ids, kind, and amount. An
+// operator memo and actor id on the entry never reach the log.
+func TestLedger_WriteLogCarriesNoSensitiveFields(t *testing.T) {
+	ctx := context.Background()
+	db, err := testutil.SetupTestDatabase()
+	require.NoError(t, err)
+	require.NoError(t, testutil.PinSQLitePool(db.DB))
+
+	core, observed := observer.New(zap.InfoLevel)
+	repo := repository.NewLedgerRepository(
+		params.Params{MainDB: db}, zap.New(core),
+	)
+
+	actor := uint(99)
+	memo := "operator note: do not log this"
+	require.NoError(t, repo.Create(ctx, &entity.LedgerEntry{
+		OwnerType:     entity.OwnerTypeAccount,
+		OwnerID:       5,
+		Kind:          entity.KindAdjustment,
+		Amount:        12500,
+		Currency:      entity.CurrencyIDR,
+		ReferenceType: entity.ReferenceTypeAdjustment,
+		ReferenceID:   31,
+		ActorID:       &actor,
+		Memo:          memo,
+		CreatedAt:     time.Now().UTC(),
+	}))
+
+	logs := observed.All()
+	require.NotEmpty(t, logs)
+	for _, logged := range logs {
+		assert.NotContains(t, logged.Message, memo)
+		for key := range logged.ContextMap() {
+			assert.NotContains(t, key, "memo")
+			assert.NotContains(t, key, "actor")
+		}
 	}
 }

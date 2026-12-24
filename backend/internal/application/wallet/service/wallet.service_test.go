@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"vibe-ddd-golang/internal/application/wallet/dto"
 	"vibe-ddd-golang/internal/application/wallet/entity"
 	"vibe-ddd-golang/internal/application/wallet/repository"
 	"vibe-ddd-golang/internal/application/wallet/service"
@@ -27,6 +26,10 @@ func newService(t *testing.T) (service.WalletService, repository.LedgerRepositor
 		params.Params{MainDB: db}, testutil.NewSilentLogger(),
 	)
 	return service.NewWalletService(repo, db, testutil.NewSilentLogger()), repo
+}
+
+func owner(ownerType entity.OwnerType, id uint) entity.LedgerOwner {
+	return entity.LedgerOwner{Type: ownerType, ID: id}
 }
 
 func credit(t *testing.T, repo repository.LedgerRepository, accountID uint, amount int64) {
@@ -52,7 +55,8 @@ func assertCode(t *testing.T, err error, code enum.ResultCode) {
 }
 
 // AC-WALLET-001 through the service seam: the Wallet read returns the derived
-// balance, IDR, and the explicit entry projection.
+// balance, IDR, and the explicit entry projection. The balance is the sum of the
+// entries in the same response, so the two cannot disagree.
 func TestWalletGet_ReturnsDerivedWallet(t *testing.T) {
 	ctx := context.Background()
 	svc, repo := newService(t)
@@ -78,11 +82,18 @@ func TestWalletGet_ReturnsDerivedWallet(t *testing.T) {
 	assert.Equal(t, int64(50000), wallet.Entries[0].Amount)
 	assert.Equal(t, "order", wallet.Entries[1].ReferenceType)
 	assert.Equal(t, uint(21), wallet.Entries[1].ReferenceID)
+
+	var sum int64
+	for _, entry := range wallet.Entries {
+		sum += entry.Amount
+	}
+	assert.Equal(t, wallet.Balance, sum, "the response balance must equal the sum of its entries")
 }
 
 // AC-WALLET-003: a Wallet is only addressable by its owning Account. The API has
-// no path identity, and the service refuses a mismatched pair even if one is
-// ever introduced.
+// no path identity, so this guard is defence in depth for the addressable
+// Customer-Service read that lands with API-WALLET-006; the reachable operation
+// never accepts another Account's identifier.
 func TestWallet_OtherAccountNotFound(t *testing.T) {
 	ctx := context.Background()
 	svc, repo := newService(t)
@@ -101,20 +112,19 @@ func TestCheckout_InsufficientBalanceWritesNothing(t *testing.T) {
 	svc, repo := newService(t)
 	credit(t, repo, 5, 10000)
 
-	res, err := svc.Debit(ctx, &dto.DebitRequest{
-		AccountID:     5,
-		Amount:        15000,
-		ReferenceType: entity.ReferenceTypeOrder,
-		ReferenceID:   77,
+	res, err := svc.Debit(ctx, &service.DebitInput{
+		AccountID:   5,
+		Amount:      15000,
+		ReferenceID: 77,
 	})
 	assert.Nil(t, res)
 	assertCode(t, err, enum.CodeInsufficientBalance)
 
-	balance, err := repo.Balance(ctx, entity.OwnerTypeAccount, 5)
+	balance, err := repo.Balance(ctx, owner(entity.OwnerTypeAccount, 5))
 	require.NoError(t, err)
 	assert.Equal(t, int64(10000), balance)
 
-	entries, err := repo.ListEntries(ctx, entity.OwnerTypeAccount, 5)
+	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
 	require.NoError(t, err)
 	require.Len(t, entries, 1, "the shortfall must not append a debit")
 	assert.Equal(t, entity.KindTopUp, entries[0].Kind)
@@ -127,21 +137,23 @@ func TestWalletDebit_AppendsCheckoutEntry(t *testing.T) {
 	svc, repo := newService(t)
 	credit(t, repo, 5, 50000)
 
-	res, err := svc.Debit(ctx, &dto.DebitRequest{
-		AccountID:     5,
-		Amount:        20000,
-		ReferenceType: entity.ReferenceTypeOrder,
-		ReferenceID:   77,
+	res, err := svc.Debit(ctx, &service.DebitInput{
+		AccountID:   5,
+		Amount:      20000,
+		ReferenceID: 77,
 	})
 	require.NoError(t, err)
+	assert.Equal(t, int64(20000), res.DebitedAmount)
 	assert.Equal(t, int64(30000), res.Balance)
 	assert.Equal(t, int64(-20000), res.Entry.Amount)
 	assert.Equal(t, "checkout", res.Entry.Kind)
+	assert.Equal(t, "order", res.Entry.ReferenceType)
 
-	entries, err := repo.ListEntries(ctx, entity.OwnerTypeAccount, 5)
+	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
 	require.NoError(t, err)
 	require.Len(t, entries, 2)
 	assert.Equal(t, entity.KindCheckout, entries[1].Kind)
+	assert.Equal(t, entity.ReferenceTypeOrder, entries[1].ReferenceType)
 	assert.Equal(t, uint(77), entries[1].ReferenceID)
 }
 
@@ -152,12 +164,11 @@ func TestWalletDebit_RejectsInvalidRequest(t *testing.T) {
 	svc, repo := newService(t)
 	credit(t, repo, 5, 50000)
 
-	cases := []*dto.DebitRequest{
+	cases := []*service.DebitInput{
 		nil,
-		{AccountID: 0, Amount: 1000, ReferenceType: entity.ReferenceTypeOrder, ReferenceID: 1},
-		{AccountID: 5, Amount: 0, ReferenceType: entity.ReferenceTypeOrder, ReferenceID: 1},
-		{AccountID: 5, Amount: 1000, ReferenceType: " ", ReferenceID: 1},
-		{AccountID: 5, Amount: 1000, ReferenceType: entity.ReferenceTypeOrder},
+		{AccountID: 0, Amount: 1000, ReferenceID: 1},
+		{AccountID: 5, Amount: 0, ReferenceID: 1},
+		{AccountID: 5, Amount: 1000},
 	}
 	for _, req := range cases {
 		res, err := svc.Debit(ctx, req)
@@ -165,7 +176,7 @@ func TestWalletDebit_RejectsInvalidRequest(t *testing.T) {
 		assertCode(t, err, enum.CodeInvalidPayload)
 	}
 
-	balance, err := repo.Balance(ctx, entity.OwnerTypeAccount, 5)
+	balance, err := repo.Balance(ctx, owner(entity.OwnerTypeAccount, 5))
 	require.NoError(t, err)
 	assert.Equal(t, int64(50000), balance)
 }

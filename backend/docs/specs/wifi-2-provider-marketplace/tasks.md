@@ -66,7 +66,7 @@ awaits its owner's evidence.
 | `AC-STORE-012` | API-ORDER-001, API-STORE-003 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCheckout_IgnoresCookies | — |
 | `AC-WALLET-001` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestLedger_BalanceIsSumOfEntries | `E-04` |
 | `AC-WALLET-002` | API-ORDER-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestCheckout_InsufficientBalanceWritesNothing | `E-04` |
-| `AC-WALLET-003` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_OtherAccountNotFound | `E-04` |
+| `AC-WALLET-003` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_OtherAccountNotFound, TestWallet_GetUsesPrincipalAccount | `E-04` |
 | `AC-WALLET-004` | API-WALLET-001 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestWallet_DebitConcurrentPostgres | — |
 | `AC-WALLET-005` | API-WALLET-002, API-WALLET-003 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTopUpRequest_ReturnsLocalQr | — |
 | `AC-WALLET-006` | API-WALLET-004 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTripayCallback_RejectsBadSignature | — |
@@ -77,7 +77,7 @@ awaits its owner's evidence.
 | `AC-WALLET-011` | API-WALLET-002 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTopUpRequest_Bounds | — |
 | `AC-WALLET-012` | API-WALLET-005 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestManualTopUp_RecordsActor | — |
 | `AC-WALLET-013` | API-WALLET-006 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestWalletAdjust_CapAppliesToCustomerService | — |
-| `AC-WALLET-014` | API-WALLET-001, API-WALLET-006 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_NoSensitiveFields | `E-04` |
+| `AC-WALLET-014` | API-WALLET-001, API-WALLET-006 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_NoSensitiveFields, TestLedger_WriteLogCarriesNoSensitiveFields | `E-04` |
 | `AC-ORDER-001` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_CreatesPaidOrderAndSingleDebit | — |
 | `AC-ORDER-002` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_RequiresAccessToken | — |
 | `AC-ORDER-003` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_IdempotentReplay | — |
@@ -238,7 +238,8 @@ the block stays where it is; the graph below shows the real order.
   - Jira: [#28](https://github.com/novriyantoAli/wifi-store/issues/28)
   - Depends on: `T-011`
   - Requirements: `REQ-WALLET-001`
-  - Acceptance criteria: `AC-WALLET-001`–`AC-WALLET-004`, `AC-WALLET-014`
+  - Acceptance criteria: `AC-WALLET-001`–`AC-WALLET-003`, `AC-WALLET-014` (issue #28 also
+    lists `AC-WALLET-004`; the Coverage table assigns its PostgreSQL proof to `T-013`)
   - Contract operations: `API-WALLET-001`
   - Scope: one `ledger_entries` table with two owner kinds; derived balance; `ForUpdate` debit
     helper used by `order.Checkout`; scoped reads; no sensitive fields in responses.
@@ -257,13 +258,20 @@ the block stays where it is; the graph below shows the real order.
       and reapplies cleanly (4 applied, 0 pending); all four repo checks pass (see `E-04`)
     - PR/commit: `1407f2a`
     - Deviations: `AC-WALLET-002` is proved at the locked `wallet.service.Debit` helper that
-      `order.Checkout` will call in T-007 (`TestCheckout_InsufficientBalanceWritesNothing`); no
-      checkout handler exists yet. `AC-WALLET-003` is proved at the owner-only service read, because
-      `API-WALLET-001` has no path identity and the CS account-addressable read is T-005's.
-      `AC-WALLET-004`'s PostgreSQL concurrency proof stays with T-013
-      (`TestWallet_DebitConcurrentPostgres`); this ticket implements and leaves the row lock on the
-      PostgreSQL path, skipped by dialect on SQLite. Top-ups, callbacks, and CS adjustments are
-      T-005's.
+      `order.Checkout` will call in T-007 (`TestCheckout_InsufficientBalanceWritesNothing`); the
+      HTTP `402` and the absence of an Order row remain T-007's end-to-end evidence. `AC-WALLET-003`
+      cannot arise through `API-WALLET-001`, which has no account identity: the reachable handler
+      ignores `account_id` (`TestWallet_GetUsesPrincipalAccount`), and the owner-only service guard
+      (`TestWallet_OtherAccountNotFound`) prepares the addressable Customer-Service read whose `404`
+      is `API-WALLET-006` (T-005). `AC-WALLET-004`'s PostgreSQL concurrency proof stays with `T-013`
+      (`TestWallet_DebitConcurrentPostgres`) per the Coverage table; this ticket implements and
+      leaves the row lock on the PostgreSQL path, skipped by dialect on SQLite, and claims no
+      evidence for it. `AC-WALLET-014` is proved for the `API-WALLET-001` body and the append log;
+      its `API-WALLET-006` half is T-005's, and the response-log half relies on the existing
+      middleware logging only error payloads, which carry no wallet data. Entries are returned
+      unpaginated deliberately: `AC-WALLET-001` requires the response balance to equal the sum of
+      its entries, so truncating the list needs a pagination contract first. Top-ups, callbacks,
+      and CS adjustments are T-005's.
 
 - [ ] `T-005` Integrate Tripay and the Customer-Service money paths
   - Jira: [#32](https://github.com/novriyantoAli/wifi-store/issues/32)

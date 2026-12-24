@@ -102,7 +102,7 @@ internal/application/user  | REFERENCE domain — mirror this                   
 internal/application/payment | 2nd example; cross-domain dep on user            | same shape
 internal/application/provider | marketplace provider domain (wifi-2)              | module.go
 internal/application/catalog | marketplace products + Storefront (wifi-2)         | module.go
-internal/application/wallet | marketplace ledger, top-ups, adjustments (wifi-2)  | module.go
+internal/application/wallet | marketplace ledger, derived Wallet, checkout debit (wifi-2) | entity, repository, service, handler, module.go
 internal/application/store | marketplace captive sessions (wifi-2)              | module.go
 internal/application/order | marketplace checkout, timeline, refunds (wifi-2)   | module.go
 internal/application/provisioning | marketplace credentials + adapters (wifi-2)  | module.go

@@ -1261,12 +1261,6 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
-                    },
-                    "404": {
-                        "description": "Another Account's Wallet is not addressable",
-                        "schema": {
-                            "$ref": "#/definitions/types.ResponseAPI"
-                        }
                     }
                 }
             }

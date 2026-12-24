@@ -12,6 +12,7 @@ import (
 	"vibe-ddd-golang/internal/application/wallet/handler"
 	"vibe-ddd-golang/internal/application/wallet/repository"
 	"vibe-ddd-golang/internal/application/wallet/service"
+	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/common/params"
 	types "vibe-ddd-golang/internal/common/type"
 	"vibe-ddd-golang/internal/pkg/reqctx"
@@ -132,6 +133,7 @@ func TestWallet_GetUsesPrincipalAccount(t *testing.T) {
 func TestWallet_GetRequiresPrincipal(t *testing.T) {
 	db, err := testutil.SetupTestDatabase()
 	require.NoError(t, err)
+	require.NoError(t, testutil.PinSQLitePool(db.DB))
 	repo := repository.NewLedgerRepository(
 		params.Params{MainDB: db}, testutil.NewSilentLogger(),
 	)
@@ -142,7 +144,7 @@ func TestWallet_GetRequiresPrincipal(t *testing.T) {
 
 	w := get(r, "/api/v1/wallet")
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
-	assert.Equal(t, "UNAUTHORIZED", string(envelope(t, w).Code))
+	assert.Equal(t, string(enum.CodeUnauthorized), string(envelope(t, w).Code))
 }
 
 func keys(m map[string]any) []string {
