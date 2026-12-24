@@ -25,8 +25,8 @@
 ## Coverage
 
 Every acceptance criterion appears once. The foundation task recorded its verification in `E-01`,
-`T-001` in `E-02`, and `T-002` in `E-03`; every other acceptance criterion still awaits its owner's
-evidence.
+`T-001` in `E-02`, `T-002` in `E-03`, and `T-004` in `E-04`; every other acceptance criterion still
+awaits its owner's evidence.
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
 | `AC-PROV-001` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | E-02 |
@@ -64,9 +64,9 @@ evidence.
 | `AC-STORE-010` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_FromPortalTokenWithoutApp | — |
 | `AC-STORE-011` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_AfterPortalRegistration | — |
 | `AC-STORE-012` | API-ORDER-001, API-STORE-003 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCheckout_IgnoresCookies | — |
-| `AC-WALLET-001` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestLedger_BalanceIsSumOfEntries | — |
-| `AC-WALLET-002` | API-ORDER-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestCheckout_InsufficientBalanceWritesNothing | — |
-| `AC-WALLET-003` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_OtherAccountNotFound | — |
+| `AC-WALLET-001` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestLedger_BalanceIsSumOfEntries | `E-04` |
+| `AC-WALLET-002` | API-ORDER-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestCheckout_InsufficientBalanceWritesNothing | `E-04` |
+| `AC-WALLET-003` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_OtherAccountNotFound | `E-04` |
 | `AC-WALLET-004` | API-WALLET-001 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestWallet_DebitConcurrentPostgres | — |
 | `AC-WALLET-005` | API-WALLET-002, API-WALLET-003 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTopUpRequest_ReturnsLocalQr | — |
 | `AC-WALLET-006` | API-WALLET-004 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTripayCallback_RejectsBadSignature | — |
@@ -77,7 +77,7 @@ evidence.
 | `AC-WALLET-011` | API-WALLET-002 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTopUpRequest_Bounds | — |
 | `AC-WALLET-012` | API-WALLET-005 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestManualTopUp_RecordsActor | — |
 | `AC-WALLET-013` | API-WALLET-006 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestWalletAdjust_CapAppliesToCustomerService | — |
-| `AC-WALLET-014` | API-WALLET-001, API-WALLET-006 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_NoSensitiveFields | — |
+| `AC-WALLET-014` | API-WALLET-001, API-WALLET-006 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_NoSensitiveFields | `E-04` |
 | `AC-ORDER-001` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_CreatesPaidOrderAndSingleDebit | — |
 | `AC-ORDER-002` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_RequiresAccessToken | — |
 | `AC-ORDER-003` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_IdempotentReplay | — |
@@ -121,6 +121,8 @@ the command, the commit, and the observed result.
 | `E-02` | `go test -race ./internal/application/provider/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_provider_aggregate`, `make migrate-apply`, `make migrate-rollback` then regenerate/reapply, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh` | `ce4e014` | provider package `ok`; full suite `ok` (incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists the four provider operations; migration `20261224040157_add_provider_aggregate` applies and rolls back cleanly and status shows 3 applied / 0 pending; repo-map and agentic-docs checks pass |
 
 | `E-03` | `go test -race ./internal/pkg/middleware/... ./internal/application/provider/... ./internal/server/api/`, `go test ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `bash scripts/swagger-drift-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/spec-tasks-check.sh` | `579d98d` | middleware `ok` (`TestRequireRole_*`, `TestProviderScope_*`), provider package/handler/service `ok`, api `ok` (`TestProviderScope_ProviderCannotDecide`, `TestAdminGroup_RejectsStaffRoles`, `TestProviderGroup_RejectsProviderRoleWithoutMembership`, `TestSetupRoutes_ProviderProfileIsGated`), full suite `ok` incl. `test/integration`; vet silent; build ok; lint `0 issues`; Swagger shows `GET /provider/me` with no drift; all four repo checks pass |
+
+| `E-04` | `go test ./internal/application/wallet/...`, `go test ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_wallet_ledger`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `1407f2a` | wallet package/handler/repository/service `ok` (`TestLedger_BalanceIsSumOfEntries`, `TestCheckout_InsufficientBalanceWritesNothing`, `TestWallet_OtherAccountNotFound`, `TestWallet_NoSensitiveFields`); full suite `ok` incl. `test/integration`; vet silent; build ok; lint `0 issues`; Swagger shows `GET /wallet` with no drift; migration `20261224141145_add_wallet_ledger` applies, rolls back, and reapplies cleanly and status shows 4 applied / 0 pending; all four repo checks pass |
 
 ## Task Graph
 
@@ -232,7 +234,7 @@ the block stays where it is; the graph below shows the real order.
     Registers `Product` in `internal/server/migration` and adds its Atlas migration.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
-- [ ] `T-004` Build the `wallet` ledger and the checkout debit
+- [x] `T-004` Build the `wallet` ledger and the checkout debit
   - Jira: [#28](https://github.com/novriyantoAli/wifi-store/issues/28)
   - Depends on: `T-011`
   - Requirements: `REQ-WALLET-001`
@@ -242,7 +244,26 @@ the block stays where it is; the graph below shows the real order.
     helper used by `order.Checkout`; scoped reads; no sensitive fields in responses.
   - Verification: `go test ./internal/application/wallet/...`
     Registers `LedgerEntry` in `internal/server/migration` and adds its Atlas migration.
-  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test ./internal/application/wallet/...`, `go test ./...`, `go vet ./...`,
+      `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_wallet_ledger`,
+      `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`,
+      `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`,
+      `bash scripts/swagger-drift-check.sh`
+    - Result: wallet package, handler, repository, and service `ok`; full suite `ok` (including
+      `test/integration`); vet silent; build ok; lint `0 issues`; Swagger regenerated with
+      `GET /wallet` and no drift; migration `20261224141145_add_wallet_ledger` applies, rolls back,
+      and reapplies cleanly (4 applied, 0 pending); all four repo checks pass (see `E-04`)
+    - PR/commit: `1407f2a`
+    - Deviations: `AC-WALLET-002` is proved at the locked `wallet.service.Debit` helper that
+      `order.Checkout` will call in T-007 (`TestCheckout_InsufficientBalanceWritesNothing`); no
+      checkout handler exists yet. `AC-WALLET-003` is proved at the owner-only service read, because
+      `API-WALLET-001` has no path identity and the CS account-addressable read is T-005's.
+      `AC-WALLET-004`'s PostgreSQL concurrency proof stays with T-013
+      (`TestWallet_DebitConcurrentPostgres`); this ticket implements and leaves the row lock on the
+      PostgreSQL path, skipped by dialect on SQLite. Top-ups, callbacks, and CS adjustments are
+      T-005's.
 
 - [ ] `T-005` Integrate Tripay and the Customer-Service money paths
   - Jira: [#32](https://github.com/novriyantoAli/wifi-store/issues/32)
