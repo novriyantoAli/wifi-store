@@ -13,6 +13,7 @@ import (
 	providerHandler "vibe-ddd-golang/internal/application/provider/handler"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	userHandler "vibe-ddd-golang/internal/application/user/handler"
+	walletHandler "vibe-ddd-golang/internal/application/wallet/handler"
 	"vibe-ddd-golang/internal/common/enum"
 	types "vibe-ddd-golang/internal/common/type"
 	"vibe-ddd-golang/internal/pkg/jwt"
@@ -51,6 +52,7 @@ func setupServer(t *testing.T) (*gin.Engine, *jwt.Manager) {
 		&userHandler.UserHandler{},
 		&paymentHandler.PaymentHandler{},
 		&providerHandler.ProviderHandler{},
+		&walletHandler.WalletHandler{},
 		roleOnlyResolver{},
 		tokens,
 		testutil.NewSilentLogger(),
