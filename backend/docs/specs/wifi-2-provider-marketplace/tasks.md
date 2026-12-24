@@ -131,7 +131,6 @@ flowchart LR
   T3 --> T7["T-007 Checkout and cancel"]
   T4 --> T7
   T6 --> T7
-  T1 --> T7
   T7 --> T8["T-008 Provisioning port and credentials"]
   T8 --> T9["T-009 Settlement"]
   T8 --> T10["T-010 Timeline, CS surfaces, refund"]
@@ -151,7 +150,7 @@ secretbox, module and route wiring, Swagger). Task IDs are stable identifiers, n
 the block stays where it is; the graph below shows the real order.
 
 - [ ] `T-001` Build the `provider` domain
-  - Depends on: `None`
+  - Depends on: `T-011`
   - Requirements: `REQ-PROV-001`, `REQ-PROV-002`
   - Acceptance criteria: `AC-PROV-001`–`AC-PROV-010`
   - Contract operations: `API-PROV-001`–`API-PROV-004`
@@ -173,7 +172,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-003` Build the `catalog` domain and the public Storefront
-  - Depends on: `T-001`, `T-002`
+  - Depends on: `T-001`
   - Requirements: `REQ-CATALOG-001`, `REQ-CATALOG-002`, `REQ-STORE-001`
   - Acceptance criteria: `AC-CATALOG-001`–`AC-CATALOG-003`, `AC-CATALOG-005`–`AC-CATALOG-007`,
     `AC-STORE-001`–`AC-STORE-004`
@@ -186,7 +185,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-004` Build the `wallet` ledger and the checkout debit
-  - Depends on: `T-001`
+  - Depends on: `T-011`
   - Requirements: `REQ-WALLET-001`
   - Acceptance criteria: `AC-WALLET-001`–`AC-WALLET-004`, `AC-WALLET-014`
   - Contract operations: `API-WALLET-001`
