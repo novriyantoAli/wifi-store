@@ -116,7 +116,7 @@ the command, the commit, and the observed result.
 
 | ID | Command | Commit | Observed result |
 |---|---|---|---|
-| `E-01` | `make build`, `go vet ./...`, `make swagger-gen`, `go test ./...`, `make lint`; then booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `21b4bd5` | build ok; vet silent; lint `0 issues`; all packages `ok` (incl. `secretbox`, `config`, `enum`, `test/integration`); Swagger regenerated showing the five new codes and no route drift; booted API: `/healthz` `200`, public `POST /api/v1/auth/register` (empty body) `400 INVALID_PAYLOAD` without a bearer token, protected `GET /api/v1/users` `401 UNAUTHORIZED`, and `/swagger/doc.json` lists `INSUFFICIENT_BALANCE`, `CAPTIVE_SESSION_EXPIRED`, `PRODUCT_UNAVAILABLE`, `PROVISIONING_REJECTED`, `SETTLEMENT_BLOCKED` |
+| `E-01` | `make build`, `go vet ./...`, `make swagger-gen`, `go test ./...`, `make lint`; then booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `c2c3286` | build ok; vet silent; lint `0 issues`; all packages `ok` (incl. `secretbox`, `config`, `enum`, `test/integration`); Swagger regenerated showing the five new codes and no route drift; booted API: `/healthz` `200`, public `POST /api/v1/auth/register` (empty body) `400 INVALID_PAYLOAD` without a bearer token, protected `GET /api/v1/users` `401 UNAUTHORIZED`, and `/swagger/doc.json` lists `INSUFFICIENT_BALANCE`, `CAPTIVE_SESSION_EXPIRED`, `PRODUCT_UNAVAILABLE`, `PROVISIONING_REJECTED`, `SETTLEMENT_BLOCKED` |
 
 ## Task Graph
 
@@ -300,7 +300,7 @@ the block stays where it is; the graph below shows the real order.
       the five codes and no route drift; `/healthz` `200`; public `POST /api/v1/auth/register`
       `400 INVALID_PAYLOAD` (no bearer) while protected `GET /api/v1/users` `401 UNAUTHORIZED`;
       `/swagger/doc.json` lists all five codes (see `E-01`)
-    - PR/commit: `21b4bd5`
+    - PR/commit: `c2c3286`
     - Deviations: `provisioning.ResultSink` and each domain's repository/service/handler land with
       the owning domain ticket (T-001–T-008), because those types do not exist yet. This ticket
       registers a placeholder module package per marketplace domain in `providers.go` and exposes
