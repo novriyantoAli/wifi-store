@@ -162,8 +162,8 @@ type MarketplaceConfig struct {
 	RebindBudget      int           `mapstructure:"rebind_budget" validate:"gte=0" default:"2"`
 
 	TopUpTTL            time.Duration `mapstructure:"topup_ttl" validate:"gt=0" default:"15m"`
-	TopUpMinAmount      int64         `mapstructure:"topup_min_amount" validate:"gte=0" default:"5000"`
-	TopUpMaxAmount      int64         `mapstructure:"topup_max_amount" validate:"gte=0" default:"2000000"`
+	TopUpMinAmount      int64         `mapstructure:"topup_min_amount" validate:"gt=0" default:"5000"`
+	TopUpMaxAmount      int64         `mapstructure:"topup_max_amount" validate:"gt=0" default:"2000000"`
 	AdjustmentCap       int64         `mapstructure:"adjustment_cap" validate:"gte=0" default:"250000"`
 	ProviderHold        time.Duration `mapstructure:"provider_hold" validate:"gt=0" default:"168h"`
 	WithdrawalThreshold int64         `mapstructure:"withdrawal_threshold" validate:"gte=0" default:"100000"`

@@ -118,12 +118,12 @@ func TestBoxOpenRejectsTamperedCiphertext(t *testing.T) {
 		t.Fatalf("Seal() error = %v", err)
 	}
 
-	last := sealed[len(sealed)-1]
+	original := sealed[len(sealed)/2]
 	replacement := byte('A')
-	if last == 'A' {
+	if original == 'A' {
 		replacement = 'B'
 	}
-	tampered := sealed[:len(sealed)-1] + string(replacement)
+	tampered := sealed[:len(sealed)/2] + string(replacement) + sealed[len(sealed)/2+1:]
 
 	if tampered == sealed {
 		t.Fatal("test did not tamper with the ciphertext")

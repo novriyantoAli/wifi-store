@@ -36,8 +36,8 @@ type Box struct {
 }
 
 // New builds a Box from configured key material. The material is hashed to the
-// 32-byte AES-256 key size, so any sufficiently long passphrase is accepted and
-// keys shorter than 32 bytes cannot silently weaken the cipher.
+// 32-byte AES-256 key size, so the caller may supply a passphrase of any length;
+// entropy comes from the configured secret, not from the hash.
 func New(key string) (*Box, error) {
 	if strings.TrimSpace(key) == "" {
 		return nil, ErrEmptyKey
