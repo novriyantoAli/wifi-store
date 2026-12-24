@@ -15,7 +15,7 @@ reference for authenticated flows.
 
 ## Common commands
 
-Run inside the repo root:
+Run inside `backend/`:
 
 | Target | Purpose |
 |--------|---------|
@@ -27,6 +27,7 @@ Run inside the repo root:
 | `make lint` / `lint-fix` | golangci-lint |
 | `make format` | gofmt + gofumpt + goimports |
 | `make swagger-gen` | Regenerate Swagger into `internal/server/api/docs/` (`swag init`) |
+| `make check` | Local CI drift mirror: repo map, agentic docs, spec tasks, Swagger |
 | `make proto` | Regenerate gRPC stubs under `internal/server/grpc/proto` |
 | `make deps` | `go mod download && go mod tidy` |
 

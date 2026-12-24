@@ -66,9 +66,7 @@ jobs:
       - name: Swagger docs up to date
         run: |
           go install github.com/swaggo/swag/cmd/swag@v1.16.4
-          make swagger-gen
-          git diff --exit-code internal/server/api/docs \
-            || { echo "Swagger drift — run 'make swagger-gen' and commit."; exit 1; }
+          ./scripts/swagger-drift-check.sh
 
   migrate:
     runs-on: ubuntu-latest

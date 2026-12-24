@@ -45,6 +45,7 @@ the templates outside the team.
 ```bash
 cd backend
 make quality          # format + lint + full test suite
+make check            # repo map, agentic docs, spec tasks, Swagger drift
 make swagger-gen      # regenerate API docs (CI fails on drift)
 ```
 

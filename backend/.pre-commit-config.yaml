@@ -4,24 +4,64 @@ repos:
     hooks:
       - id: golangci-lint
         name: golangci-lint
-        entry: golangci-lint
+        entry: >-
+          bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
+          golangci-lint run --fix --new-from-rev=HEAD'
         language: system
-        args: [run, --fix, --new-from-rev=HEAD]
         files: \.go$
         pass_filenames: false
 
       - id: go-test
         name: Run tests (changed packages)
-        entry: bash -c 'go test -race $(printf "%s\n" "$@" | xargs -n1 dirname | sort -u | sed "s|^|./|")' --
+        entry: >-
+          bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
+          go test -race $(printf "%s\n" "$@" | sed "s|^backend/||" |
+          xargs -n1 dirname | sort -u | sed "s|^|./|")' --
         language: system
         files: \.go$
 
       - id: go-mod-tidy
         name: Go mod tidy
-        entry: go
+        entry: >-
+          bash -c 'cd "$(git rev-parse --show-toplevel)/backend" && go mod tidy'
         language: system
-        args: [mod, tidy]
         files: go\.(mod|sum)$
+        pass_filenames: false
+
+      - id: repo-map-check
+        name: REPO-MAP index up to date
+        entry: >-
+          bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
+          ./scripts/repo-map-check.sh'
+        language: system
+        files: ^backend/(CLAUDE\.md|cmd/|infrastructure/|internal/|scripts/)
+        pass_filenames: false
+
+      - id: agentic-docs-check
+        name: Agentic docs registered
+        entry: >-
+          bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
+          ./scripts/agentic-docs-check.sh'
+        language: system
+        files: ^backend/(CLAUDE\.md|\.claude/|\.agents/|scripts/)
+        pass_filenames: false
+
+      - id: spec-tasks-check
+        name: Spec task evidence consistent
+        entry: >-
+          bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
+          ./scripts/spec-tasks-check.sh'
+        language: system
+        files: ^backend/(docs/specs/.*/tasks\.md|scripts/spec-tasks-check\.sh)$
+        pass_filenames: false
+
+      - id: swagger-drift-check
+        name: Swagger docs up to date
+        entry: >-
+          bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
+          ./scripts/swagger-drift-check.sh'
+        language: system
+        files: ^backend/(cmd/api/|internal/|docs/specs/.*/api-contract\.md|scripts/swagger-drift-check\.sh)
         pass_filenames: false
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
