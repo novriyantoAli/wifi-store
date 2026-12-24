@@ -1,3 +1,8 @@
+# Local scratch: a FreeRADIUS-side service for Providers, parked here until its
+# scope exists (RADIUS is v2 per docs/specs/wifi-2-provider-marketplace/requirements.md).
+# It is not part of this repository's build or CI yet.
+freeradius-service/
+
 # OS
 .DS_Store
 Thumbs.db
