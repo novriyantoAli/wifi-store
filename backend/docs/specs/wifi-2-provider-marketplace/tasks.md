@@ -11,7 +11,7 @@
 - **Contract status**: Approved
 - **Design status**: Approved
 - **Status**: Approved
-- **Tracker**: none yet — every task is `Unassigned` until the tracker record exists
+- **Tracker**: GitHub Issues of `novriyantoAli/wifi-store`, label `wifi-2`: #26, #27, #28, #29, #30, #31, #32, #33, #34, #35, #36, #37, #38, #39, #40 (one issue per task, blocking edges as native dependencies)
 
 ## Execution Rules
 
@@ -28,86 +28,86 @@ Every acceptance criterion appears once. No evidence has been recorded yet: this
 written before implementation, so every `Evidence record` cell is `—`.
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
-| `AC-PROV-001` | API-PROV-001 | `T-001` | Unassigned | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | — |
-| `AC-PROV-002` | API-STORE-001, API-ORDER-001 | `T-003` | Unassigned | TestStorefront_UnapprovedProviderIsNotFound, TestCheckout_UnapprovedProviderRejected | — |
-| `AC-PROV-003` | API-PROV-003 | `T-001` | Unassigned | TestProviderDecision_GrantsProviderRole | — |
-| `AC-PROV-004` | API-PROV-001 | `T-001` | Unassigned | TestProviderApply_BankHolderMismatchRejected | — |
-| `AC-PROV-005` | API-PROV-003 | `T-001` | Unassigned | TestProviderDecision_RejectRecordsReason | — |
-| `AC-PROV-006` | API-SETTLE-002 | `T-009` | Unassigned | TestWithdrawal_UnapprovedProviderBlocked | — |
-| `AC-PROV-007` | API-PROV-004, API-ORDER-001 | `T-001` | Unassigned | TestProviderSwitches_SalesSuspendedBlocksCheckout | — |
-| `AC-PROV-008` | API-PROV-004 | `T-001` | Unassigned | TestProviderSwitches_SuspendedProviderStillProvisions | — |
-| `AC-PROV-009` | API-PROV-004, API-SETTLE-002 | `T-001` | Unassigned | TestProviderSwitches_FrozenSettlementBlocksWithdrawal | — |
-| `AC-PROV-010` | API-PROV-004 | `T-001` | Unassigned | TestProviderSwitches_Independent | — |
-| `AC-PROV-011` | API-PROV-005 | `T-002` | Unassigned | TestProviderScope_CrossProviderForbidden | — |
-| `AC-PROV-012` | API-PROV-005 | `T-002` | Unassigned | TestProviderScope_MissingMembershipForbidden | — |
-| `AC-PROV-013` | API-PROV-003, API-SETTLE-004 | `T-002` | Unassigned | TestProviderScope_ProviderCannotDecide | — |
-| `AC-CATALOG-001` | API-CATALOG-001, API-CATALOG-002 | `T-003` | Unassigned | TestProductCreate_RequiresDeclaredFacts | — |
-| `AC-CATALOG-002` | API-CATALOG-002 | `T-003` | Unassigned | TestProductPublish_RequiresApprovedProvider | — |
-| `AC-CATALOG-003` | API-CATALOG-002 | `T-003` | Unassigned | TestProductArchive_HidesFromStorefront | — |
-| `AC-CATALOG-004` | API-ORDER-001 | `T-007` | Unassigned | TestCheckout_UnknownProductNotFound | — |
-| `AC-CATALOG-005` | API-CATALOG-003, API-STORE-001 | `T-003` | Unassigned | TestPrice_ProviderMarginDefault | — |
-| `AC-CATALOG-006` | API-CATALOG-004 | `T-003` | Unassigned | TestPrice_ProductOverrideWins | — |
-| `AC-CATALOG-007` | API-CATALOG-003, API-CATALOG-004 | `T-003` | Unassigned | TestMargin_RejectsOutOfBounds | — |
-| `AC-CATALOG-008` | API-ORDER-001 | `T-007` | Unassigned | TestOrder_SnapshotUnaffectedByPriceChange | — |
-| `AC-CATALOG-009` | API-ORDER-001 | `T-007` | Unassigned | TestCheckout_ChargesDisplayedFinalPrice | — |
-| `AC-CATALOG-010` | API-CATALOG-004 | `T-002` | Unassigned | TestMargin_ProviderRoleForbidden | — |
-| `AC-STORE-001` | API-STORE-001 | `T-003` | Unassigned | TestStorefront_ListsPublishedProducts | — |
-| `AC-STORE-002` | API-STORE-001 | `T-003` | Unassigned | TestStorefront_UnapprovedProviderIsNotFound | — |
-| `AC-STORE-003` | API-STORE-001 | `T-003` | Unassigned | TestStorefront_OmitsPrivateFields | — |
-| `AC-STORE-004` | API-STORE-001 | `T-003` | Unassigned | TestStorefront_SalesSuspendedNotPurchasable | — |
-| `AC-STORE-005` | API-STORE-002 | `T-006` | Unassigned | TestCaptiveSession_Create | — |
-| `AC-STORE-006` | API-STORE-002 | `T-006` | Unassigned | TestPortalRuntime_ClassifiedFromUserAgent | — |
-| `AC-STORE-007` | API-STORE-002, API-ORDER-001 | `T-006` | Unassigned | TestCaptiveSession_ExpiredRejectsCheckout | — |
-| `AC-STORE-008` | API-STORE-004 | `T-006` | Unassigned | TestRebind_BudgetExhausted | — |
-| `AC-STORE-009` | API-STORE-002 | `T-006` | Unassigned | TestCaptiveSession_DoesNotEchoClientValues | — |
-| `AC-STORE-010` | API-ORDER-001 | `T-007` | Unassigned | TestCheckout_FromPortalTokenWithoutApp | — |
-| `AC-STORE-011` | API-ORDER-001 | `T-007` | Unassigned | TestCheckout_AfterPortalRegistration | — |
-| `AC-STORE-012` | API-ORDER-001, API-STORE-003 | `T-006` | Unassigned | TestCheckout_IgnoresCookies | — |
-| `AC-WALLET-001` | API-WALLET-001 | `T-004` | Unassigned | TestLedger_BalanceIsSumOfEntries | — |
-| `AC-WALLET-002` | API-ORDER-001 | `T-004` | Unassigned | TestCheckout_InsufficientBalanceWritesNothing | — |
-| `AC-WALLET-003` | API-WALLET-001 | `T-004` | Unassigned | TestWallet_OtherAccountNotFound | — |
-| `AC-WALLET-004` | API-WALLET-001 | `T-013` | Unassigned | TestWallet_DebitConcurrentPostgres | — |
-| `AC-WALLET-005` | API-WALLET-002, API-WALLET-003 | `T-005` | Unassigned | TestTopUpRequest_ReturnsLocalQr | — |
-| `AC-WALLET-006` | API-WALLET-004 | `T-005` | Unassigned | TestTripayCallback_RejectsBadSignature | — |
-| `AC-WALLET-007` | API-WALLET-004 | `T-005` | Unassigned | TestTripayCallback_UnknownReference | — |
-| `AC-WALLET-008` | API-WALLET-004 | `T-005` | Unassigned | TestTripayCallback_DuplicateCreditsOnce | — |
-| `AC-WALLET-009` | API-WALLET-004 | `T-005` | Unassigned | TestTripayCallback_AmountMismatch | — |
-| `AC-WALLET-010` | API-WALLET-004 | `T-005` | Unassigned | TestTripayCallback_ExpiredTopUp | — |
-| `AC-WALLET-011` | API-WALLET-002 | `T-005` | Unassigned | TestTopUpRequest_Bounds | — |
-| `AC-WALLET-012` | API-WALLET-005 | `T-005` | Unassigned | TestManualTopUp_RecordsActor | — |
-| `AC-WALLET-013` | API-WALLET-006 | `T-005` | Unassigned | TestWalletAdjust_CapAppliesToCustomerService | — |
-| `AC-WALLET-014` | API-WALLET-001, API-WALLET-006 | `T-004` | Unassigned | TestWallet_NoSensitiveFields | — |
-| `AC-ORDER-001` | API-ORDER-001 | `T-007` | Unassigned | TestCheckout_CreatesPaidOrderAndSingleDebit | — |
-| `AC-ORDER-002` | API-ORDER-001 | `T-007` | Unassigned | TestCheckout_RequiresAccessToken | — |
-| `AC-ORDER-003` | API-ORDER-001 | `T-007` | Unassigned | TestCheckout_IdempotentReplay | — |
-| `AC-ORDER-004` | API-ORDER-001 | `T-007` | Unassigned | TestCheckout_IdempotencyConflict | — |
-| `AC-ORDER-005` | API-ORDER-001 | `T-013` | Unassigned | TestCheckout_ConcurrentIdempotencyPostgres | — |
-| `AC-ORDER-006` | API-ORDER-001 | `T-008` | Unassigned | TestCheckout_CredentialStoredEncrypted | — |
-| `AC-ORDER-007` | API-ORDER-001 | `T-008` | Unassigned | TestCheckout_GrpcAdapterReturnsActive | — |
-| `AC-ORDER-008` | API-ORDER-001, API-STORE-003 | `T-008` | Unassigned | TestCheckout_PullAdapterReturnsProvisioning | — |
-| `AC-ORDER-009` | API-PROV-006, API-PROV-007 | `T-008` | Unassigned | TestProvisioning_RetryReusesCredential | — |
-| `AC-ORDER-010` | API-PROV-007 | `T-008` | Unassigned | TestProvisioning_DefinitiveRejectionRefundsOnce | — |
-| `AC-ORDER-011` | API-ORDER-001 | `T-008` | Unassigned | TestProvisioning_TimeoutKeepsOrderProvisioning | — |
-| `AC-ORDER-012` | API-ORDER-003 | `T-008` | Unassigned | TestProvisioning_RetryWindowExhausted | — |
-| `AC-ORDER-013` | API-ORDER-002 | `T-007` | Unassigned | TestCancel_BeforeDispatchRefunds | — |
-| `AC-ORDER-014` | API-ORDER-002 | `T-007` | Unassigned | TestCancel_AfterDispatchConflicts | — |
-| `AC-ORDER-015` | API-STORE-003 | `T-008` | Unassigned | TestSessionStatus_CredentialOnlyForOwningSession | — |
-| `AC-ORDER-016` | API-STORE-004, API-PROV-007 | `T-008` | Unassigned | TestRebind_UpdatesCredentialBinding | — |
-| `AC-ORDER-017` | API-STORE-003 | `T-008` | Unassigned | TestSessionStatus_NoCredentialBeforeActive | — |
-| `AC-ORDER-018` | API-ORDER-003 | `T-008` | Unassigned | TestOrder_ExpiresAfterActivePeriod | — |
-| `AC-ORDER-019` | API-ORDER-003, API-ORDER-004, API-CS-001 | `T-010` | Unassigned | TestOrderTimeline_VisibleToOwnerAndCustomerService | — |
-| `AC-ORDER-020` | API-ORDER-003, API-CS-001 | `T-008` | Unassigned | TestLogs_CarryNoCredentialOrAdapterSecret | — |
-| `AC-SETTLE-001` | API-SETTLE-001 | `T-009` | Unassigned | TestProviderBalance_CreditsBasePriceOnly | — |
-| `AC-SETTLE-002` | API-SETTLE-001 | `T-009` | Unassigned | TestProviderBalance_PendingUntilAccepted | — |
-| `AC-SETTLE-003` | API-SETTLE-001 | `T-009` | Unassigned | TestProviderBalance_NoEntryOnRejection | — |
-| `AC-SETTLE-004` | API-CS-002 | `T-010` | Unassigned | TestOrderRefund_WritesReversalEntry | — |
-| `AC-SETTLE-005` | API-SETTLE-002, API-SETTLE-003 | `T-009` | Unassigned | TestWithdrawal_RequestWithinPolicy | — |
-| `AC-SETTLE-006` | API-SETTLE-002 | `T-009` | Unassigned | TestWithdrawal_HoldAndThresholdBlock | — |
-| `AC-SETTLE-007` | API-SETTLE-002 | `T-009` | Unassigned | TestWithdrawal_NegativeBalanceBlocked | — |
-| `AC-SETTLE-008` | API-SETTLE-004 | `T-009` | Unassigned | TestWithdrawal_ProviderCannotDecide | — |
-| `AC-SETTLE-009` | API-SETTLE-004 | `T-009` | Unassigned | TestWithdrawal_DecisionRecordsActor | — |
-| `AC-SETTLE-010` | API-SETTLE-002 | `T-013` | Unassigned | TestWithdrawal_ConcurrentClaimsPostgres | — |
-| `AC-SETTLE-011` | API-SETTLE-001 | `T-009` | Unassigned | TestProviderBalance_ClaimedIsNotAvailable | — |
+| `AC-PROV-001` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | — |
+| `AC-PROV-002` | API-STORE-001, API-ORDER-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound, TestCheckout_UnapprovedProviderRejected | — |
+| `AC-PROV-003` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_GrantsProviderRole | — |
+| `AC-PROV-004` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_BankHolderMismatchRejected | — |
+| `AC-PROV-005` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_RejectRecordsReason | — |
+| `AC-PROV-006` | API-SETTLE-002 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_UnapprovedProviderBlocked | — |
+| `AC-PROV-007` | API-PROV-004, API-ORDER-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_SalesSuspendedBlocksCheckout | — |
+| `AC-PROV-008` | API-PROV-004 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_SuspendedProviderStillProvisions | — |
+| `AC-PROV-009` | API-PROV-004, API-SETTLE-002 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_FrozenSettlementBlocksWithdrawal | — |
+| `AC-PROV-010` | API-PROV-004 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_Independent | — |
+| `AC-PROV-011` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_CrossProviderForbidden | — |
+| `AC-PROV-012` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_MissingMembershipForbidden | — |
+| `AC-PROV-013` | API-PROV-003, API-SETTLE-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_ProviderCannotDecide | — |
+| `AC-CATALOG-001` | API-CATALOG-001, API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductCreate_RequiresDeclaredFacts | — |
+| `AC-CATALOG-002` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductPublish_RequiresApprovedProvider | — |
+| `AC-CATALOG-003` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductArchive_HidesFromStorefront | — |
+| `AC-CATALOG-004` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_UnknownProductNotFound | — |
+| `AC-CATALOG-005` | API-CATALOG-003, API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProviderMarginDefault | — |
+| `AC-CATALOG-006` | API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProductOverrideWins | — |
+| `AC-CATALOG-007` | API-CATALOG-003, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_RejectsOutOfBounds | — |
+| `AC-CATALOG-008` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestOrder_SnapshotUnaffectedByPriceChange | — |
+| `AC-CATALOG-009` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_ChargesDisplayedFinalPrice | — |
+| `AC-CATALOG-010` | API-CATALOG-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestMargin_ProviderRoleForbidden | — |
+| `AC-STORE-001` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_ListsPublishedProducts | — |
+| `AC-STORE-002` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound | — |
+| `AC-STORE-003` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_OmitsPrivateFields | — |
+| `AC-STORE-004` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_SalesSuspendedNotPurchasable | — |
+| `AC-STORE-005` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_Create | — |
+| `AC-STORE-006` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestPortalRuntime_ClassifiedFromUserAgent | — |
+| `AC-STORE-007` | API-STORE-002, API-ORDER-001 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_ExpiredRejectsCheckout | — |
+| `AC-STORE-008` | API-STORE-004 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestRebind_BudgetExhausted | — |
+| `AC-STORE-009` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_DoesNotEchoClientValues | — |
+| `AC-STORE-010` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_FromPortalTokenWithoutApp | — |
+| `AC-STORE-011` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_AfterPortalRegistration | — |
+| `AC-STORE-012` | API-ORDER-001, API-STORE-003 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCheckout_IgnoresCookies | — |
+| `AC-WALLET-001` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestLedger_BalanceIsSumOfEntries | — |
+| `AC-WALLET-002` | API-ORDER-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestCheckout_InsufficientBalanceWritesNothing | — |
+| `AC-WALLET-003` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_OtherAccountNotFound | — |
+| `AC-WALLET-004` | API-WALLET-001 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestWallet_DebitConcurrentPostgres | — |
+| `AC-WALLET-005` | API-WALLET-002, API-WALLET-003 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTopUpRequest_ReturnsLocalQr | — |
+| `AC-WALLET-006` | API-WALLET-004 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTripayCallback_RejectsBadSignature | — |
+| `AC-WALLET-007` | API-WALLET-004 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTripayCallback_UnknownReference | — |
+| `AC-WALLET-008` | API-WALLET-004 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTripayCallback_DuplicateCreditsOnce | — |
+| `AC-WALLET-009` | API-WALLET-004 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTripayCallback_AmountMismatch | — |
+| `AC-WALLET-010` | API-WALLET-004 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTripayCallback_ExpiredTopUp | — |
+| `AC-WALLET-011` | API-WALLET-002 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTopUpRequest_Bounds | — |
+| `AC-WALLET-012` | API-WALLET-005 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestManualTopUp_RecordsActor | — |
+| `AC-WALLET-013` | API-WALLET-006 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestWalletAdjust_CapAppliesToCustomerService | — |
+| `AC-WALLET-014` | API-WALLET-001, API-WALLET-006 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_NoSensitiveFields | — |
+| `AC-ORDER-001` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_CreatesPaidOrderAndSingleDebit | — |
+| `AC-ORDER-002` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_RequiresAccessToken | — |
+| `AC-ORDER-003` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_IdempotentReplay | — |
+| `AC-ORDER-004` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_IdempotencyConflict | — |
+| `AC-ORDER-005` | API-ORDER-001 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestCheckout_ConcurrentIdempotencyPostgres | — |
+| `AC-ORDER-006` | API-ORDER-001 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestCheckout_CredentialStoredEncrypted | — |
+| `AC-ORDER-007` | API-ORDER-001 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestCheckout_GrpcAdapterReturnsActive | — |
+| `AC-ORDER-008` | API-ORDER-001, API-STORE-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestCheckout_PullAdapterReturnsProvisioning | — |
+| `AC-ORDER-009` | API-PROV-006, API-PROV-007 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestProvisioning_RetryReusesCredential | — |
+| `AC-ORDER-010` | API-PROV-007 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestProvisioning_DefinitiveRejectionRefundsOnce | — |
+| `AC-ORDER-011` | API-ORDER-001 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestProvisioning_TimeoutKeepsOrderProvisioning | — |
+| `AC-ORDER-012` | API-ORDER-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestProvisioning_RetryWindowExhausted | — |
+| `AC-ORDER-013` | API-ORDER-002 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCancel_BeforeDispatchRefunds | — |
+| `AC-ORDER-014` | API-ORDER-002 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCancel_AfterDispatchConflicts | — |
+| `AC-ORDER-015` | API-STORE-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestSessionStatus_CredentialOnlyForOwningSession | — |
+| `AC-ORDER-016` | API-STORE-004, API-PROV-007 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestRebind_UpdatesCredentialBinding | — |
+| `AC-ORDER-017` | API-STORE-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestSessionStatus_NoCredentialBeforeActive | — |
+| `AC-ORDER-018` | API-ORDER-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestOrder_ExpiresAfterActivePeriod | — |
+| `AC-ORDER-019` | API-ORDER-003, API-ORDER-004, API-CS-001 | `T-010` | [#37](https://github.com/novriyantoAli/wifi-store/issues/37) | TestOrderTimeline_VisibleToOwnerAndCustomerService | — |
+| `AC-ORDER-020` | API-ORDER-003, API-CS-001 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestLogs_CarryNoCredentialOrAdapterSecret | — |
+| `AC-SETTLE-001` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_CreditsBasePriceOnly | — |
+| `AC-SETTLE-002` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_PendingUntilAccepted | — |
+| `AC-SETTLE-003` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_NoEntryOnRejection | — |
+| `AC-SETTLE-004` | API-CS-002 | `T-010` | [#37](https://github.com/novriyantoAli/wifi-store/issues/37) | TestOrderRefund_WritesReversalEntry | — |
+| `AC-SETTLE-005` | API-SETTLE-002, API-SETTLE-003 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_RequestWithinPolicy | — |
+| `AC-SETTLE-006` | API-SETTLE-002 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_HoldAndThresholdBlock | — |
+| `AC-SETTLE-007` | API-SETTLE-002 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_NegativeBalanceBlocked | — |
+| `AC-SETTLE-008` | API-SETTLE-004 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_ProviderCannotDecide | — |
+| `AC-SETTLE-009` | API-SETTLE-004 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_DecisionRecordsActor | — |
+| `AC-SETTLE-010` | API-SETTLE-002 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestWithdrawal_ConcurrentClaimsPostgres | — |
+| `AC-SETTLE-011` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_ClaimedIsNotAvailable | — |
 
 ## Evidence Log
 
@@ -150,6 +150,7 @@ secretbox, module and route wiring, Swagger). Task IDs are stable identifiers, n
 the block stays where it is; the graph below shows the real order.
 
 - [ ] `T-001` Build the `provider` domain
+  - Jira: [#27](https://github.com/novriyantoAli/wifi-store/issues/27)
   - Depends on: `T-011`
   - Requirements: `REQ-PROV-001`, `REQ-PROV-002`
   - Acceptance criteria: `AC-PROV-001`–`AC-PROV-010`
@@ -162,6 +163,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-002` Add Provider scoping and the two staff roles
+  - Jira: [#29](https://github.com/novriyantoAli/wifi-store/issues/29)
   - Depends on: `T-001`
   - Requirements: `REQ-PROV-003`
   - Acceptance criteria: `AC-PROV-011`, `AC-PROV-012`, `AC-PROV-013`, `AC-CATALOG-010`
@@ -172,6 +174,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-003` Build the `catalog` domain and the public Storefront
+  - Jira: [#30](https://github.com/novriyantoAli/wifi-store/issues/30)
   - Depends on: `T-001`
   - Requirements: `REQ-CATALOG-001`, `REQ-CATALOG-002`, `REQ-STORE-001`
   - Acceptance criteria: `AC-CATALOG-001`–`AC-CATALOG-003`, `AC-CATALOG-005`–`AC-CATALOG-007`,
@@ -185,6 +188,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-004` Build the `wallet` ledger and the checkout debit
+  - Jira: [#28](https://github.com/novriyantoAli/wifi-store/issues/28)
   - Depends on: `T-011`
   - Requirements: `REQ-WALLET-001`
   - Acceptance criteria: `AC-WALLET-001`–`AC-WALLET-004`, `AC-WALLET-014`
@@ -196,6 +200,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-005` Integrate Tripay and the Customer-Service money paths
+  - Jira: [#32](https://github.com/novriyantoAli/wifi-store/issues/32)
   - Depends on: `T-004`
   - Requirements: `REQ-WALLET-002`, `REQ-WALLET-003`
   - Acceptance criteria: `AC-WALLET-005`–`AC-WALLET-013`
@@ -208,6 +213,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-006` Add Captive Sessions and portal runtime classification
+  - Jira: [#31](https://github.com/novriyantoAli/wifi-store/issues/31)
   - Depends on: `T-002`
   - Requirements: `REQ-STORE-002`, `REQ-STORE-003`
   - Acceptance criteria: `AC-STORE-005`–`AC-STORE-009`, `AC-STORE-012`
@@ -219,6 +225,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-007` Build `order` checkout, snapshotting, idempotency, and cancellation
+  - Jira: [#33](https://github.com/novriyantoAli/wifi-store/issues/33)
   - Depends on: `T-003`, `T-004`, `T-006`
   - Requirements: `REQ-ORDER-001`, `REQ-STORE-003`
   - Acceptance criteria: `AC-ORDER-001`–`AC-ORDER-005`, `AC-ORDER-013`, `AC-ORDER-014`,
@@ -232,6 +239,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-008` Build `provisioning`: port, adapters, credential storage, retries, acknowledgements
+  - Jira: [#34](https://github.com/novriyantoAli/wifi-store/issues/34)
   - Depends on: `T-007`
   - Requirements: `REQ-ORDER-002`, `REQ-ORDER-003`, `REQ-ORDER-004`
   - Acceptance criteria: `AC-ORDER-006`–`AC-ORDER-012`, `AC-ORDER-015`–`AC-ORDER-018`,
@@ -246,6 +254,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-009` Build `settlement`: earnings view, withdrawal policy, decisions
+  - Jira: [#36](https://github.com/novriyantoAli/wifi-store/issues/36)
   - Depends on: `T-008`
   - Requirements: `REQ-SETTLE-001`, `REQ-SETTLE-002`
   - Acceptance criteria: `AC-SETTLE-001`–`AC-SETTLE-003`, `AC-SETTLE-005`–`AC-SETTLE-011`
@@ -258,6 +267,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-010` Add the Order timeline and Customer-Service surfaces
+  - Jira: [#37](https://github.com/novriyantoAli/wifi-store/issues/37)
   - Depends on: `T-008`
   - Requirements: `REQ-ORDER-004`, `REQ-SETTLE-001`
   - Acceptance criteria: `AC-ORDER-019`, `AC-SETTLE-004`
@@ -268,6 +278,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-011` Wire the foundation: configuration, result codes, secretbox, and Swagger
+  - Jira: [#26](https://github.com/novriyantoAli/wifi-store/issues/26)
   - Depends on: `None` — this ticket runs before every domain ticket
   - Requirements: all (enabling work)
   - Acceptance criteria: none directly; supplies the others
@@ -284,6 +295,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-012` Integrate the hotspot template Storefront and status polling
+  - Jira: [#35](https://github.com/novriyantoAli/wifi-store/issues/35)
   - Depends on: `T-006`, `T-007`
   - Requirements: `REQ-STORE-001`, `REQ-STORE-002`, `REQ-ORDER-003`
   - Acceptance criteria: `AC-STORE-001`, `AC-STORE-004`, `AC-STORE-012`, `AC-ORDER-015`,
@@ -296,6 +308,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-013` Prove the concurrency claims on PostgreSQL
+  - Jira: [#38](https://github.com/novriyantoAli/wifi-store/issues/38)
   - Depends on: `T-007`, `T-009`
   - Requirements: `REQ-WALLET-001`, `REQ-ORDER-001`, `REQ-SETTLE-002`
   - Acceptance criteria: `AC-WALLET-004`, `AC-ORDER-005`, `AC-SETTLE-010`
@@ -308,6 +321,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-014` Run the portal device matrix and lock adapter fixtures
+  - Jira: [#39](https://github.com/novriyantoAli/wifi-store/issues/39)
   - Depends on: `T-012`
   - Requirements: `REQ-STORE-002`
   - Acceptance criteria: `AC-STORE-006`, `AC-STORE-009`
@@ -320,6 +334,7 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
 - [ ] `T-015` Final verification
+  - Jira: [#40](https://github.com/novriyantoAli/wifi-store/issues/40)
   - Depends on: `T-013`, `T-014`
   - Requirements: all
   - Acceptance criteria: all 80
