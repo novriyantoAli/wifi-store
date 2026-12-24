@@ -249,3 +249,20 @@ migration drift, the Postgres row-lock test, and a booted-API smoke probe.
 |---|---|
 | [`ddd-reviewer`](.claude/agents/ddd-reviewer.md) | read-only domain and approved-contract compliance review |
 | [`docs-writer`](.claude/agents/docs-writer.md) | drafting ADRs/diagrams as part of a larger change |
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues of `novriyantoAli/wifi-store` via the `gh` CLI; specs stay versioned
+under `docs/specs/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary; `ready-for-agent` gates agent-pickable work. See
+`docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` at the repository root, ADRs and diagrams under `backend/docs/`. See
+`docs/agents/domain.md`.
