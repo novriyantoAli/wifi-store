@@ -1,11 +1,21 @@
-// Package wallet is part of the provider marketplace (wifi-2).
-//
-// Module is registered in internal/server/api/providers.go before the domain
-// lands so composition lives in one place; the domain ticket adds its
-// repository, service, and handler providers to this file.
+// Package wallet owns the marketplace ledger (wifi-2): one append-only table for
+// Account Wallets and Provider Balances, a derived balance, and the checkout
+// debit other domains call into.
 package wallet
 
-import "go.uber.org/fx"
+import (
+	"vibe-ddd-golang/internal/application/wallet/handler"
+	"vibe-ddd-golang/internal/application/wallet/repository"
+	"vibe-ddd-golang/internal/application/wallet/service"
+
+	"go.uber.org/fx"
+)
 
 // Module provides the wallet domain's dependencies.
-var Module = fx.Options()
+var Module = fx.Options(
+	fx.Provide(
+		repository.NewLedgerRepository,
+		service.NewWalletService,
+		handler.NewWalletHandler,
+	),
+)

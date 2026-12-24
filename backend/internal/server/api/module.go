@@ -8,6 +8,7 @@ import (
 	providerHandler "vibe-ddd-golang/internal/application/provider/handler"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	userHandler "vibe-ddd-golang/internal/application/user/handler"
+	walletHandler "vibe-ddd-golang/internal/application/wallet/handler"
 	"vibe-ddd-golang/internal/common/enum"
 	types "vibe-ddd-golang/internal/common/type"
 	"vibe-ddd-golang/internal/pkg/jwt"
@@ -43,6 +44,7 @@ type Server struct {
 	userHandler     *userHandler.UserHandler
 	paymentHandler  *paymentHandler.PaymentHandler
 	providerHandler *providerHandler.ProviderHandler
+	walletHandler   *walletHandler.WalletHandler
 	scopeResolver   middleware.ProviderScopeResolver
 	tokenManager    *jwt.Manager
 	logger          *zap.Logger
@@ -53,6 +55,7 @@ func NewServer(
 	userHandler *userHandler.UserHandler,
 	paymentHandler *paymentHandler.PaymentHandler,
 	providerHandler *providerHandler.ProviderHandler,
+	walletHandler *walletHandler.WalletHandler,
 	scopeResolver middleware.ProviderScopeResolver,
 	tokenManager *jwt.Manager,
 	logger *zap.Logger,
@@ -62,6 +65,7 @@ func NewServer(
 		userHandler:     userHandler,
 		paymentHandler:  paymentHandler,
 		providerHandler: providerHandler,
+		walletHandler:   walletHandler,
 		scopeResolver:   scopeResolver,
 		tokenManager:    tokenManager,
 		logger:          logger,
@@ -109,6 +113,7 @@ func (s *Server) SetupRoutes(router *gin.Engine) {
 		s.userHandler.RegisterRoutes(groups.protected)
 		s.paymentHandler.RegisterRoutes(groups.protected)
 		s.providerHandler.RegisterRoutes(groups.protected, groups.provider, groups.admin)
+		s.walletHandler.RegisterRoutes(groups.protected)
 	}
 }
 

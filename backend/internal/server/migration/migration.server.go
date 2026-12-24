@@ -5,6 +5,7 @@ import (
 	paymentEntity "vibe-ddd-golang/internal/application/payment/entity"
 	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
+	walletEntity "vibe-ddd-golang/internal/application/wallet/entity"
 	database "vibe-ddd-golang/internal/pkg/db"
 
 	"ariga.io/atlas-provider-gorm/gormschema"
@@ -21,6 +22,7 @@ func entities() []any {
 		authEntity.OTPChallenge{},
 		providerEntity.Provider{},
 		providerEntity.ProviderMember{},
+		walletEntity.LedgerEntry{},
 	}
 }
 
@@ -36,6 +38,7 @@ func ListTableEntity() []string {
 		authEntity.OTPChallenge{}.TableName(),
 		providerEntity.Provider{}.TableName(),
 		providerEntity.ProviderMember{}.TableName(),
+		walletEntity.LedgerEntry{}.TableName(),
 	}
 }
 
