@@ -250,7 +250,7 @@ func TestProviderDecision_ApproveRequiresFingerprintForGRPC(t *testing.T) {
 
 // TestProviderDecision_ApproveGrantsRoleWithMembership uses a real database so
 // the approval transaction (Provider + membership + Account Role) is observable.
-func TestProviderDecision_ApproveGrantsRoleWithMembership(t *testing.T) {
+func TestProviderDecision_GrantsProviderRole(t *testing.T) {
 	db, err := testutil.SetupTestDatabase()
 	require.NoError(t, err)
 	require.NoError(t, testutil.PinSQLitePool(db.DB))
@@ -347,6 +347,56 @@ func TestProviderApply_SecondApplicationConflicts(t *testing.T) {
 	_, err = svc.Apply(context.Background(), account.ID, applyRequest())
 	require.NoError(t, err)
 
+	_, err = svc.Apply(context.Background(), account.ID, applyRequest())
+	assertCode(t, err, enum.CodeConflict)
+}
+
+// The contract makes a Provider name unique among non-rejected Providers, not
+// just unique per applicant.
+func TestProviderApply_DuplicateNameConflicts(t *testing.T) {
+	db, err := testutil.SetupTestDatabase()
+	require.NoError(t, err)
+	require.NoError(t, testutil.PinSQLitePool(db.DB))
+
+	users := userRepo(t, db)
+	providers := providerRepo(t, db)
+
+	first := activeAccount()
+	require.NoError(t, users.Create(context.Background(), first))
+	second := activeAccount()
+	second.Phone = "+6281234567891"
+	require.NoError(t, users.Create(context.Background(), second))
+
+	svc := service.NewProviderService(
+		providers, users, db, testConfig(), testutil.NewSilentLogger(),
+	)
+	_, err = svc.Apply(context.Background(), first.ID, applyRequest())
+	require.NoError(t, err)
+
+	_, err = svc.Apply(context.Background(), second.ID, applyRequest())
+	assertCode(t, err, enum.CodeConflict)
+}
+
+// One person operates one Provider (ADR 0006), so an Account that already has a
+// membership cannot apply for another Provider.
+func TestProviderApply_ExistingMembershipConflicts(t *testing.T) {
+	db, err := testutil.SetupTestDatabase()
+	require.NoError(t, err)
+	require.NoError(t, testutil.PinSQLitePool(db.DB))
+
+	users := userRepo(t, db)
+	providers := providerRepo(t, db)
+
+	account := activeAccount()
+	require.NoError(t, users.Create(context.Background(), account))
+	require.NoError(t, providers.CreateMember(context.Background(), &entity.ProviderMember{
+		ProviderID: 999,
+		UserID:     account.ID,
+	}))
+
+	svc := service.NewProviderService(
+		providers, users, db, testConfig(), testutil.NewSilentLogger(),
+	)
 	_, err = svc.Apply(context.Background(), account.ID, applyRequest())
 	assertCode(t, err, enum.CodeConflict)
 }

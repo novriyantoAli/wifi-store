@@ -23,6 +23,7 @@ type ProviderRepository interface {
 	GetByID(ctx context.Context, id uint) (*entity.Provider, error)
 	GetByOwnerUserID(ctx context.Context, userID uint) (*entity.Provider, error)
 	GetByKey(ctx context.Context, key string) (*entity.Provider, error)
+	GetActiveByName(ctx context.Context, name string) (*entity.Provider, error)
 
 	CreateMember(ctx context.Context, member *entity.ProviderMember) error
 	GetMemberByUserID(ctx context.Context, userID uint) (*entity.ProviderMember, error)
@@ -77,6 +78,19 @@ func (r *providerRepository) GetByOwnerUserID(
 		Where("owner_user_id = ?", userID).
 		Order("id DESC").
 		First(&provider).Error; err != nil {
+		return nil, err
+	}
+	return &provider, nil
+}
+
+func (r *providerRepository) GetActiveByName(
+	ctx context.Context, name string,
+) (*entity.Provider, error) {
+	var provider entity.Provider
+	err := r.db.WithContext(ctx).
+		Where("name = ? AND status <> ?", name, entity.ProviderStatusRejected).
+		First(&provider).Error
+	if err != nil {
 		return nil, err
 	}
 	return &provider, nil

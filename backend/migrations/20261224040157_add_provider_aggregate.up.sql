@@ -1,5 +1,5 @@
 -- Auto-generated migration script
--- Generated at: 2026-12-24T03:33:24Z
+-- Generated at: 2026-12-24T04:01:57Z
 
 -- create "provider_members" table
 CREATE TABLE "provider_members" ("id" bigserial NOT NULL, "provider_id" bigint NOT NULL, "user_id" bigint NOT NULL, "created_at" timestamptz NULL, PRIMARY KEY ("id"));
@@ -18,6 +18,9 @@ CREATE TABLE "providers" ("id" bigserial NOT NULL, "key" character varying(80) N
 
 -- create index "idx_providers_key" to table: "providers"
 CREATE UNIQUE INDEX "idx_providers_key" ON "providers" ("key");
+
+-- create index "idx_providers_name_active" to table: "providers"
+CREATE UNIQUE INDEX "idx_providers_name_active" ON "providers" ("name") WHERE ((status)::text <> 'rejected'::text);
 
 -- create index "idx_providers_owner_active" to table: "providers"
 CREATE UNIQUE INDEX "idx_providers_owner_active" ON "providers" ("owner_user_id") WHERE ((status)::text <> 'rejected'::text);

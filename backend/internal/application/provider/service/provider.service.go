@@ -89,6 +89,9 @@ func (s *providerService) Apply(
 	if err := s.ensureNoActiveApplication(ctx, applicantID); err != nil {
 		return nil, err
 	}
+	if err := s.ensureNameAvailable(ctx, req.Name); err != nil {
+		return nil, err
+	}
 	key, err := s.uniqueKey(ctx, req.Name)
 	if err != nil {
 		return nil, response.NewInternalServerException("failed to allocate provider key").WithCause(err)
@@ -161,6 +164,27 @@ func (s *providerService) ensureNoActiveApplication(ctx context.Context, applica
 	}
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return response.NewInternalServerException("failed to read application").WithCause(err)
+	}
+
+	// One person operates one Provider (ADR 0006). An Account that already
+	// belongs to another Provider must not be promoted into a second one.
+	_, err = s.repo.GetMemberByUserID(ctx, applicantID)
+	if err == nil {
+		return response.NewConflictException("account already belongs to a provider")
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return response.NewInternalServerException("failed to read membership").WithCause(err)
+	}
+	return nil
+}
+
+func (s *providerService) ensureNameAvailable(ctx context.Context, name string) error {
+	_, err := s.repo.GetActiveByName(ctx, strings.TrimSpace(name))
+	if err == nil {
+		return response.NewConflictException("provider name already in use")
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return response.NewInternalServerException("failed to check provider name").WithCause(err)
 	}
 	return nil
 }
@@ -286,7 +310,7 @@ func (s *providerService) approve(
 			ProviderID: provider.ID,
 			UserID:     provider.OwnerUserID,
 			CreatedAt:  now,
-		}); err != nil && !errors.Is(err, gorm.ErrDuplicatedKey) {
+		}); err != nil {
 			return err
 		}
 

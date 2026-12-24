@@ -53,7 +53,7 @@ func (k AdapterKind) IsValid() bool {
 type Provider struct {
 	ID        uint           `json:"id" gorm:"primaryKey"`
 	Key       string         `json:"key" gorm:"size:80;not null;uniqueIndex:idx_providers_key"`
-	Name      string         `json:"name" gorm:"size:150;not null"`
+	Name      string         `json:"name" gorm:"size:150;not null;uniqueIndex:idx_providers_name_active,where:status <> 'rejected'"`
 	LegalName string         `json:"legal_name" gorm:"size:150;not null"`
 	Status    ProviderStatus `json:"status" gorm:"size:20;not null;default:pending"`
 

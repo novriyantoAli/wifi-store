@@ -395,6 +395,16 @@ func (m *MockProviderRepository) GetByKey(ctx context.Context, key string) (*pro
 	return args.Get(0).(*providerEntity.Provider), args.Error(1)
 }
 
+func (m *MockProviderRepository) GetActiveByName(
+	ctx context.Context, name string,
+) (*providerEntity.Provider, error) {
+	args := m.Called(ctx, name)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerEntity.Provider), args.Error(1)
+}
+
 func (m *MockProviderRepository) CreateMember(
 	ctx context.Context, member *providerEntity.ProviderMember,
 ) error {
