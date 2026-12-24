@@ -16,6 +16,10 @@ If you are a new engineer, read the ADR index below before diving into code or t
 |------|-------------------------------------------------------------------------------------------|----------|------------|
 | [0001](0001-phone-otp-auth-and-jwt-tokens.md) | Phone-number accounts with OTP-verified registration and JWT access tokens | Accepted | 2026-12-23 |
 | [0002](0002-context-carried-transaction-seam.md) | Context-carried transaction seam for multi-repository writes | Accepted | 2026-12-23 |
+| [0003](0003-serve-captive-checkout-on-the-web.md) | Serve captive checkout on the web and hand off to the app only from a real browser | Accepted | 2026-12-23 |
+| [0004](0004-credit-provider-earnings-at-provisioning.md) | Credit provider earnings at provisioning and hold settlement before payout | Accepted | 2026-12-23 |
+| [0005](0005-provision-through-a-provider-adapter-port.md) | Provision hotspot credentials through a provider adapter port | Accepted | 2026-12-23 |
+| [0006](0006-model-providers-as-an-aggregate-with-membership.md) | Model providers as an aggregate with a membership-bound role | Accepted | 2026-12-23 |
 
 ## How to add an ADR
 

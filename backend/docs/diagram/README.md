@@ -18,6 +18,9 @@ runtime topology quickly.
 
 | #  | Title | ADR |
 |----|-------|-----|
+| [0001](0001-captive-checkout-to-provisioning.md) | Captive checkout to provisioning | [0003](../adr/0003-serve-captive-checkout-on-the-web.md) |
+| [0002](0002-order-and-credential-state-model.md) | Order and credential state model | [0004](../adr/0004-credit-provider-earnings-at-provisioning.md) |
+| [0003](0003-marketplace-funds-model.md) | Marketplace funds model | [0004](../adr/0004-credit-provider-earnings-at-provisioning.md) |
 
 ## How to add a diagram
 

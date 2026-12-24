@@ -1,18 +1,18 @@
 # WiFi Store
 
-The WiFi Store service sells internet access to walk-in customers: a customer creates an
-account with a phone number, then buys and uses vouchers. The backend owns accounts and
-sessions; the hotspot templates under `KOPINETGO-2024/` are presentation only.
+The WiFi Store is a marketplace where **Providers** sell internet **Products** to **Customers** who
+pay from their **Wallet**. The backend owns accounts, wallets, orders, and provider settlement; the
+hotspot templates under `KOPINETGO-2024/` are presentation only.
 
 ## Language
 
 **Account**:
-The record that owns a phone number and a subscription history. Represented by the `User`
+The record that owns a phone number and an **Order** history. Represented by the `User`
 entity; an Account is never created without a verified phone number transitions.
 _Avoid_: Profile, member, subscriber, customer record
 
 **Customer**:
-A person who buys internet access from the store. The only **Role** that exists today.
+A person who buys internet **Products** from **Providers** through the store.
 _Avoid_: Client, user (use Account), buyer
 
 **Phone Number**:
@@ -31,7 +31,7 @@ stored; the code itself is delivered by SMS.
 _Avoid_: Token, PIN, verification link, magic code
 
 **Login**:
-Authentication of an active **Account** with its Phone Number and password.
+Authentication of an active **Account** with its Phone Number and password. Never a **Hotspot Login**.
 _Avoid_: Sign-in (except in UI copy), auth
 
 **Access Token**:
@@ -54,7 +54,8 @@ Access Token.
 _Avoid_: Current user, identity context
 
 **Role**:
-The authorisation level carried in the Access Token. Values: `customer`, `admin`.
+The authorisation level carried in the Access Token. Values: `customer`, `admin`, `provider`,
+`customer_service`. A `provider` Role always belongs to exactly one **Provider**.
 _Avoid_: Permission, group, scope
 
 **Account Status**:
@@ -65,3 +66,77 @@ _Avoid_: Verified flag, enabled, deleted
 **Lockout**:
 A temporary refusal of **Login** after repeated wrong passwords, independent of Account Status.
 _Avoid_: Ban, block, freeze
+
+**SMS Gateway**:
+The vendor that delivers an **OTP Challenge** code.
+_Avoid_: SMS provider, SMS service
+
+### Provider network
+
+**Customer Service**:
+A person who operates the store on the dealer's behalf: judges disputed **Orders** and corrects
+**Wallet** and **Provider Balance** amounts within limits.
+_Avoid_: Support, helpdesk, operator, CS agent
+
+**Provider**:
+A hotspot operator that sells internet **Products** through the store, publishing each **Product**
+with its own specifications, and is paid for the access sold at its hotspots.
+_Avoid_: Operator, tenant, merchant, partner, reseller
+
+**Provider User**:
+A person who acts for one **Provider**, authenticated as an **Account** with the `provider` **Role**.
+_Avoid_: Admin, owner, staff login
+
+**Hotspot Login**:
+Authentication of a **Hotspot Credential** at a **Provider**'s router.
+_Avoid_: Login (for Account auth), portal sign-in
+
+**Captive Session**:
+A customer's unauthenticated presence at a **Provider**'s hotspot, referenced by the **Storefront**
+when an **Order** is started there, together with the **Portal Runtime** that presented the page.
+_Avoid_: Portal session, device session, browser session
+
+**Portal Runtime**:
+The browser environment that presents a **Storefront** to a **Captive Session** — the operating
+system's captive-assistant sheet, a normal browser, or an in-app web view. It decides whether the
+customer can be handed off to the application, and whether anything can be stored on the device.
+_Avoid_: Browser, user agent, WebView
+
+**Hotspot Credential**:
+The username and password a **Provider**'s router accepts at **Hotspot Login**.
+_Avoid_: Voucher code, voucher, coupon, access code
+
+### Commerce
+
+**Wallet**:
+An **Account**'s prepaid balance in the store, used to pay for **Orders**.
+_Avoid_: Saldo, credit, deposit, e-money
+
+**Top-Up**:
+Money added to a **Wallet**.
+_Avoid_: Deposit, refill, isi ulang, top up (as noun)
+
+**Transfer**:
+Money moved from one **Wallet** to another.
+_Avoid_: P2P, send money, remittance
+
+**Storefront**:
+The list of one **Provider**'s **Products** as the store presents them.
+_Avoid_: Shop, stand, toko, catalog
+
+**Product**:
+A purchasable internet plan offered by a **Provider**, carrying specifications such as active
+period and speed.
+_Avoid_: Package, paket, plan, voucher, SKU
+
+**Order**:
+A **Customer**'s purchase of one **Product**, paid from the **Wallet**.
+_Avoid_: Purchase (as noun), transaction, checkout, cart
+
+**Provider Balance**:
+What a **Provider** has earned in the store and may withdraw.
+_Avoid_: Pendapatan, earnings, payout account
+
+**Settlement**:
+The movement of a **Provider Balance** to the **Provider**'s bank account.
+_Avoid_: Payout, disbursement, transfer (reserved for **Wallet** to **Wallet**)

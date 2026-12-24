@@ -133,4 +133,5 @@ reversible and does not change observable behavior.
 | Jira | Feature | Requirements | API Contract | Design | Tasks |
 |---|---|---|---|---|---|
 | `WIFI-1` | [Phone-number registration and login](wifi-1-phone-auth/requirements.md) | [Requirements](wifi-1-phone-auth/requirements.md) | [Contract](wifi-1-phone-auth/api-contract.md) | [Design](wifi-1-phone-auth/design.md) | [Tasks](wifi-1-phone-auth/tasks.md) |
+| `Unassigned` | [Provider marketplace and captive checkout](wifi-2-provider-marketplace/requirements.md) | [Requirements](wifi-2-provider-marketplace/requirements.md) | [Contract](wifi-2-provider-marketplace/api-contract.md) | [Design](wifi-2-provider-marketplace/design.md) | [Tasks](wifi-2-provider-marketplace/tasks.md) |
 | — | Template package | [Template](0000-feature-name/requirements.md) | [Template](0000-feature-name/api-contract.md) | [Template](0000-feature-name/design.md) | [Template](0000-feature-name/tasks.md) |
