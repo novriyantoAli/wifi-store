@@ -122,7 +122,7 @@ the command, the commit, and the observed result.
 
 | `E-03` | `go test -race ./internal/pkg/middleware/... ./internal/application/provider/... ./internal/server/api/`, `go test ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `bash scripts/swagger-drift-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/spec-tasks-check.sh` | `579d98d` | middleware `ok` (`TestRequireRole_*`, `TestProviderScope_*`), provider package/handler/service `ok`, api `ok` (`TestProviderScope_ProviderCannotDecide`, `TestAdminGroup_RejectsStaffRoles`, `TestProviderGroup_RejectsProviderRoleWithoutMembership`, `TestSetupRoutes_ProviderProfileIsGated`), full suite `ok` incl. `test/integration`; vet silent; build ok; lint `0 issues`; Swagger shows `GET /provider/me` with no drift; all four repo checks pass |
 
-| `E-04` | `go test ./internal/application/wallet/...`, `go test ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_wallet_ledger`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `1407f2a` | wallet package/handler/repository/service `ok` (`TestLedger_BalanceIsSumOfEntries`, `TestCheckout_InsufficientBalanceWritesNothing`, `TestWallet_OtherAccountNotFound`, `TestWallet_NoSensitiveFields`); full suite `ok` incl. `test/integration`; vet silent; build ok; lint `0 issues`; Swagger shows `GET /wallet` with no drift; migration `20261224141145_add_wallet_ledger` applies, rolls back, and reapplies cleanly and status shows 4 applied / 0 pending; all four repo checks pass |
+| `E-04` | `go test -race ./internal/application/wallet/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_wallet_ledger`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `374ec6b` | wallet package/handler/repository/service `ok` under `-race` (`TestLedger_BalanceIsSumOfEntries`, `TestLedger_WriteLogCarriesNoSensitiveFields`, `TestCheckout_InsufficientBalanceWritesNothing`, `TestWallet_OtherAccountNotFound`, `TestWallet_NoSensitiveFields`); full suite `ok` under `-race` incl. `test/integration`; vet silent; build ok; lint `0 issues`; Swagger shows `GET /wallet` with no drift; migration `20261224141145_add_wallet_ledger` applies, rolls back, and reapplies cleanly and status shows 4 applied / 0 pending; all four repo checks pass |
 
 ## Task Graph
 
@@ -247,16 +247,17 @@ the block stays where it is; the graph below shows the real order.
     Registers `LedgerEntry` in `internal/server/migration` and adds its Atlas migration.
   - Completion evidence:
     - Status: Complete
-    - Command/test: `go test ./internal/application/wallet/...`, `go test ./...`, `go vet ./...`,
-      `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_wallet_ledger`,
-      `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`,
-      `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`,
-      `bash scripts/swagger-drift-check.sh`
-    - Result: wallet package, handler, repository, and service `ok`; full suite `ok` (including
-      `test/integration`); vet silent; build ok; lint `0 issues`; Swagger regenerated with
-      `GET /wallet` and no drift; migration `20261224141145_add_wallet_ledger` applies, rolls back,
-      and reapplies cleanly (4 applied, 0 pending); all four repo checks pass (see `E-04`)
-    - PR/commit: `1407f2a`
+    - Command/test: `go test -race ./internal/application/wallet/...`, `go test -race ./...`,
+      `go vet ./...`, `make build`, `make lint`, `make swagger-gen`,
+      `make migrate-diff NAME=add_wallet_ledger`, `make migrate-apply`, `make migrate-rollback`
+      then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`,
+      `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh`
+    - Result: wallet package, handler, repository, and service `ok` under `-race`; full suite `ok`
+      under `-race` (including `test/integration`); vet silent; build ok; lint `0 issues`; Swagger
+      regenerated with `GET /wallet` and no drift; migration `20261224141145_add_wallet_ledger`
+      applies, rolls back, and reapplies cleanly (4 applied, 0 pending); all four repo checks pass
+      (see `E-04`)
+    - PR/commit: `374ec6b`
     - Deviations: `AC-WALLET-002` is proved at the locked `wallet.service.Debit` helper that
       `order.Checkout` will call in T-007 (`TestCheckout_InsufficientBalanceWritesNothing`); the
       HTTP `402` and the absence of an Order row remain T-007's end-to-end evidence. `AC-WALLET-003`
