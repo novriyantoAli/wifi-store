@@ -45,6 +45,9 @@ func NewAccountRepository(repo userRepository.UserRepository) AccountRepository 
 type ProviderService interface {
 	Apply(ctx context.Context, applicantID uint, req *dto.ApplyProviderRequest) (*dto.ProviderApplyResponse, error)
 	GetMine(ctx context.Context, accountID uint) (*dto.ProviderResponse, error)
+	// Me is API-PROV-005: the Provider resolved from the caller's membership, so
+	// no request field can widen it.
+	Me(ctx context.Context, providerID uint) (*dto.ProviderProfileResponse, error)
 	Decide(ctx context.Context, adminID, providerID uint, req *dto.DecisionRequest) (*dto.ProviderDecisionResponse, error)
 	SetSwitches(ctx context.Context, adminID, providerID uint, req *dto.SetSwitchesRequest) (*dto.ProviderSwitchesResponse, error)
 
@@ -255,6 +258,29 @@ func (s *providerService) GetMine(
 	return entityToResponse(provider), nil
 }
 
+// Me reads the Provider that ProviderScope resolved for this request.
+func (s *providerService) Me(
+	ctx context.Context, providerID uint,
+) (*dto.ProviderProfileResponse, error) {
+	provider, err := s.repo.GetByID(ctx, providerID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, response.NewNotFoundException("provider not found")
+		}
+		return nil, response.NewInternalServerException("failed to read provider").WithCause(err)
+	}
+
+	return &dto.ProviderProfileResponse{
+		ID:               provider.ID,
+		Name:             provider.Name,
+		Status:           string(provider.Status),
+		SalesSuspended:   provider.SalesSuspended,
+		SettlementFrozen: provider.SettlementFrozen,
+		// The four totals belong to the settlement domain (T-009); zero until then.
+		Balance: dto.ProviderBalance{Currency: "IDR"},
+	}, nil
+}
+
 func (s *providerService) Decide(
 	ctx context.Context, adminID, providerID uint, req *dto.DecisionRequest,
 ) (*dto.ProviderDecisionResponse, error) {
@@ -268,6 +294,12 @@ func (s *providerService) Decide(
 
 	switch req.Decision {
 	case "approve":
+		// Nobody approves the Provider they own (AC-PROV-013). The route group
+		// already refuses a `provider` Role; this lock also covers an Account
+		// whose Role and ownership disagree.
+		if provider.OwnerUserID == adminID {
+			return nil, response.NewForbiddenException("an Admin may not approve its own Provider")
+		}
 		// Repeating the same decision is a no-op returning 200.
 		if provider.Status == entity.ProviderStatusApproved {
 			return decisionResponse(provider), nil

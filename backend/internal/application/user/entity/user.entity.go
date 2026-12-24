@@ -38,13 +38,17 @@ const (
 	// UserRoleProvider is bound to exactly one Provider through provider_members;
 	// the Role alone never authorizes access to another Provider (ADR 0006).
 	UserRoleProvider UserRole = "provider"
+	// UserRoleCustomerService may read Orders and Wallets, refund and adjust up to
+	// the configured cap, and record manual top-ups. It may not approve Providers,
+	// set margins, or decide settlements (ADR 0006).
+	UserRoleCustomerService UserRole = "customer_service"
 )
 
 func (r UserRole) String() string { return string(r) }
 
 func (r UserRole) IsValid() bool {
 	switch r {
-	case UserRoleCustomer, UserRoleAdmin, UserRoleProvider:
+	case UserRoleCustomer, UserRoleAdmin, UserRoleProvider, UserRoleCustomerService:
 		return true
 	default:
 		return false

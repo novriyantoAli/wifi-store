@@ -24,8 +24,9 @@
 
 ## Coverage
 
-Every acceptance criterion appears once. The foundation task recorded its verification in `E-01` and
-`T-001` in `E-02`; every other acceptance criterion still awaits its owner's evidence.
+Every acceptance criterion appears once. The foundation task recorded its verification in `E-01`,
+`T-001` in `E-02`, and `T-002` in `E-03`; every other acceptance criterion still awaits its owner's
+evidence.
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
 | `AC-PROV-001` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | E-02 |
@@ -38,9 +39,9 @@ Every acceptance criterion appears once. The foundation task recorded its verifi
 | `AC-PROV-008` | API-PROV-004 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_SuspendedProviderStillProvisions | E-02 |
 | `AC-PROV-009` | API-PROV-004, API-SETTLE-002 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_FrozenSettlementBlocksWithdrawal | E-02 |
 | `AC-PROV-010` | API-PROV-004 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_Independent | E-02 |
-| `AC-PROV-011` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_CrossProviderForbidden | — |
-| `AC-PROV-012` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_MissingMembershipForbidden | — |
-| `AC-PROV-013` | API-PROV-003, API-SETTLE-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_ProviderCannotDecide | — |
+| `AC-PROV-011` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_CrossProviderForbidden | `E-03` |
+| `AC-PROV-012` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_MissingMembershipForbidden | `E-03` |
+| `AC-PROV-013` | API-PROV-003, API-SETTLE-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_ProviderCannotDecide | `E-03` |
 | `AC-CATALOG-001` | API-CATALOG-001, API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductCreate_RequiresDeclaredFacts | — |
 | `AC-CATALOG-002` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductPublish_RequiresApprovedProvider | — |
 | `AC-CATALOG-003` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductArchive_HidesFromStorefront | — |
@@ -50,7 +51,7 @@ Every acceptance criterion appears once. The foundation task recorded its verifi
 | `AC-CATALOG-007` | API-CATALOG-003, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_RejectsOutOfBounds | — |
 | `AC-CATALOG-008` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestOrder_SnapshotUnaffectedByPriceChange | — |
 | `AC-CATALOG-009` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_ChargesDisplayedFinalPrice | — |
-| `AC-CATALOG-010` | API-CATALOG-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestMargin_ProviderRoleForbidden | — |
+| `AC-CATALOG-010` | API-CATALOG-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestMargin_ProviderRoleForbidden | `E-03` |
 | `AC-STORE-001` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_ListsPublishedProducts | — |
 | `AC-STORE-002` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound | — |
 | `AC-STORE-003` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_OmitsPrivateFields | — |
@@ -119,6 +120,8 @@ the command, the commit, and the observed result.
 | `E-01` | `make build`, `go vet ./...`, `make swagger-gen`, `go test ./...`, `make lint`; then booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `c2c3286` | build ok; vet silent; lint `0 issues`; all packages `ok` (incl. `secretbox`, `config`, `enum`, `test/integration`); Swagger regenerated showing the five new codes and no route drift; booted API: `/healthz` `200`, public `POST /api/v1/auth/register` (empty body) `400 INVALID_PAYLOAD` without a bearer token, protected `GET /api/v1/users` `401 UNAUTHORIZED`, and `/swagger/doc.json` lists `INSUFFICIENT_BALANCE`, `CAPTIVE_SESSION_EXPIRED`, `PRODUCT_UNAVAILABLE`, `PROVISIONING_REJECTED`, `SETTLEMENT_BLOCKED` |
 | `E-02` | `go test -race ./internal/application/provider/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_provider_aggregate`, `make migrate-apply`, `make migrate-rollback` then regenerate/reapply, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh` | `ce4e014` | provider package `ok`; full suite `ok` (incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists the four provider operations; migration `20261224040157_add_provider_aggregate` applies and rolls back cleanly and status shows 3 applied / 0 pending; repo-map and agentic-docs checks pass |
 
+| `E-03` | `go test -race ./internal/pkg/middleware/... ./internal/application/provider/... ./internal/server/api/`, `go test ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `bash scripts/swagger-drift-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/spec-tasks-check.sh` | `_pending commit_` | middleware `ok` (`TestRequireRole_*`, `TestProviderScope_*`), provider package/handler/service `ok`, api `ok` (`TestProviderScope_ProviderCannotDecide`, `TestAdminGroup_RejectsStaffRoles`, `TestProviderGroup_RejectsProviderRoleWithoutMembership`, `TestSetupRoutes_ProviderProfileIsGated`), full suite `ok` incl. `test/integration`; vet silent; build ok; lint `0 issues`; Swagger shows `GET /provider/me` with no drift; all four repo checks pass |
+
 ## Task Graph
 
 ```mermaid
@@ -181,7 +184,7 @@ the block stays where it is; the graph below shows the real order.
       `provider` Role value is added now because approval grants it; `T-002` adds
       `customer_service` and `middleware.ProviderScope`.
 
-- [ ] `T-002` Add Provider scoping and the two staff roles
+- [x] `T-002` Add Provider scoping and the two staff roles
   - Jira: [#29](https://github.com/novriyantoAli/wifi-store/issues/29)
   - Depends on: `T-001`
   - Requirements: `REQ-PROV-003`
@@ -190,7 +193,30 @@ the block stays where it is; the graph below shows the real order.
   - Scope: `Role=provider|customer_service` in `user.entity.UserRole`; `middleware.ProviderScope`
     resolving the membership from the token; admin/CS route groups; rejection of self-approval.
   - Verification: `go test ./internal/pkg/middleware/... ./internal/application/provider/...`
-  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test -race ./internal/pkg/middleware/... ./internal/application/provider/...
+      ./internal/server/api/`, `go test ./...`, `go vet ./...`, `make build`, `make lint`,
+      `make swagger-gen`, `bash scripts/swagger-drift-check.sh`, `bash scripts/repo-map-check.sh`,
+      `bash scripts/agentic-docs-check.sh`, `bash scripts/spec-tasks-check.sh`
+    - Result: middleware, provider (package, handler, service), and api packages `ok` under `-race`;
+      full suite `ok` (including `test/integration`); vet silent; build ok; lint `0 issues`; Swagger
+      regenerated with `GET /provider/me` and no drift; repo-map, agentic-docs, and spec-tasks checks
+      pass (see `E-03`)
+    - PR/commit: `_pending commit_`
+    - Deviations: `AC-PROV-011` names a Product, Balance, or Order endpoint, none of which exists
+      yet; the rule is proved where it originates — two memberships resolve to two Provider ids
+      (`TestProviderScope_CrossProviderForbidden`) and a request-supplied `provider_id` is ignored
+      (`TestProviderOwnProfile_UsesScopeFromPrincipal`), with the owning tickets re-proving it
+      end-to-end. `AC-CATALOG-010`'s margin route is T-003's (`API-CATALOG-004`): it is proved here
+      at the admin group (`TestAdminGroup_RejectsStaffRoles`), which T-003 mounts that route on.
+      The Customer-Service group is declared with the other groups in the composition root but
+      mounts no route until T-005/T-010; its gate is proved by `TestRequireRole_*`. `API-PROV-005`
+      returns `provider.service.Me`, whose `balance` totals stay zero until settlement exists
+      (T-009); currency is fixed at `IDR`. `middleware.ProviderScope` takes the role string as an
+      argument instead of importing the domain enum, so `internal/pkg` imports no `application`
+      package. The provider handler no longer checks admin itself; its former handler-level test
+      moved to the composition seam.
 
 - [ ] `T-003` Build the `catalog` domain and the public Storefront
   - Jira: [#30](https://github.com/novriyantoAli/wifi-store/issues/30)

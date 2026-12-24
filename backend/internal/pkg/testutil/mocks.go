@@ -446,6 +446,16 @@ func (m *MockProviderService) GetMine(
 	return args.Get(0).(*providerDto.ProviderResponse), args.Error(1)
 }
 
+func (m *MockProviderService) Me(
+	ctx context.Context, providerID uint,
+) (*providerDto.ProviderProfileResponse, error) {
+	args := m.Called(ctx, providerID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerDto.ProviderProfileResponse), args.Error(1)
+}
+
 func (m *MockProviderService) Decide(
 	ctx context.Context, adminID, providerID uint, req *providerDto.DecisionRequest,
 ) (*providerDto.ProviderDecisionResponse, error) {

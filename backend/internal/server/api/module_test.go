@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	providerHandler "vibe-ddd-golang/internal/application/provider/handler"
 	userHandler "vibe-ddd-golang/internal/application/user/handler"
 	"vibe-ddd-golang/internal/pkg/jwt"
+	"vibe-ddd-golang/internal/pkg/middleware"
 	"vibe-ddd-golang/internal/pkg/testutil"
 	"vibe-ddd-golang/internal/server/api"
 
@@ -20,6 +22,14 @@ import (
 // have perfect unit tests and still be unreachable if SetupRoutes forgets to
 // call RegisterRoutes. The list is checked for presence only, so adding routes
 // later does not break it.
+// noMembershipResolver keeps the mount test free of a membership table: no
+// request in it reaches a Provider handler.
+type noMembershipResolver struct{}
+
+func (noMembershipResolver) ProviderIDForUser(ctx context.Context, userID uint) (uint, error) {
+	return 0, middleware.ErrNoMembership
+}
+
 func TestSetupRoutes_MountsEveryDomain(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -28,6 +38,7 @@ func TestSetupRoutes_MountsEveryDomain(t *testing.T) {
 		&userHandler.UserHandler{},
 		&paymentHandler.PaymentHandler{},
 		&providerHandler.ProviderHandler{},
+		noMembershipResolver{},
 		jwt.NewManager("test-secret-with-enough-length", "wifi-store-test", time.Minute),
 		testutil.NewSilentLogger(),
 	)
@@ -68,6 +79,7 @@ func TestSetupRoutes_MountsEveryDomain(t *testing.T) {
 
 		"POST /api/v1/provider-applications",
 		"GET /api/v1/provider-applications/me",
+		"GET /api/v1/provider/me",
 		"POST /api/v1/admin/providers/:id/decision",
 		"PATCH /api/v1/admin/providers/:id/switches",
 	}

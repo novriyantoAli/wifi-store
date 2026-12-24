@@ -93,3 +93,26 @@ type ProvisioningConfig struct {
 	ProvisioningTokenHash  *string
 	Margin                 int64
 }
+
+// ProviderProfileResponse is API-PROV-005. The Provider is resolved from the
+// caller's membership, so the profile is always the caller's own: no bank
+// account, adapter endpoint, provisioning token, or margin appears here.
+type ProviderProfileResponse struct {
+	ID               uint            `json:"id"`
+	Name             string          `json:"name"`
+	Status           string          `json:"status"`
+	SalesSuspended   bool            `json:"sales_suspended"`
+	SettlementFrozen bool            `json:"settlement_frozen"`
+	Balance          ProviderBalance `json:"balance"`
+}
+
+// ProviderBalance is derived from settlement entries, never stored (ADR 0004).
+// The totals are filled by the settlement domain; until it exists the zero value
+// is returned and the deviation is recorded on T-002.
+type ProviderBalance struct {
+	Available int64  `json:"available"`
+	Pending   int64  `json:"pending"`
+	Held      int64  `json:"held"`
+	Claimed   int64  `json:"claimed"`
+	Currency  string `json:"currency"`
+}

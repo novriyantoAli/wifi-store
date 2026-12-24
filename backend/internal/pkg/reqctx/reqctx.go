@@ -61,6 +61,10 @@ func SelectedVersion(c *gin.Context) string        { return c.GetString(keySelec
 type Principal struct {
 	UserID uint
 	Role   string
+	// ProviderID is filled by middleware.ProviderScope for a `provider` Role. It
+	// is resolved from provider_members on every request, never read from a
+	// request field or trusted from the token (ADR 0006).
+	ProviderID uint
 }
 
 func SetPrincipal(c *gin.Context, p Principal) { c.Set(keyPrincipal, p) }
