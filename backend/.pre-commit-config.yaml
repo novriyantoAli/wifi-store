@@ -67,10 +67,13 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v4.4.0
     hooks:
+      # Paths are repository-root relative here, even though this config lives in
+      # backend/. Third-party hotspot assets, generated Swagger, and Atlas SQL are
+      # not ours to rewrite.
       - id: trailing-whitespace
-        exclude: \.pb\.go$
+        exclude: (\.pb\.go$|^KOPINETGO-2024/|^backend/internal/server/api/docs/|^backend/migrations/)
       - id: end-of-file-fixer
-        exclude: (\.pb\.go$|^internal/server/api/docs/swagger\.json$)
+        exclude: (\.pb\.go$|^KOPINETGO-2024/|^backend/internal/server/api/docs/|^backend/migrations/)
       - id: check-yaml
       - id: check-added-large-files
       - id: check-merge-conflict
