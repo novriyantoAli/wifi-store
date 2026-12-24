@@ -138,7 +138,12 @@ for path in specs:
             continue
         commits = BACKTICKED_COMMIT.findall(columns[2])
         if not commits:
-            fail(path, f"{evidence_id} row cites no commit")
+            fail(
+                path,
+                f"{evidence_id} row cites no commit. Commit the implementation first, then cite "
+                f"that SHA here — a placeholder never has to exist, so there is no second 'pin' "
+                f"commit unless you rewrite the previous one with 'git commit --amend'.",
+            )
             continue
         for sha in commits:
             if not commit_exists(sha):
