@@ -74,3 +74,7 @@ repos:
       - id: check-yaml
       - id: check-added-large-files
       - id: check-merge-conflict
+      # Branch protection is unavailable on a private repo in the free plan, so
+      # the guard against committing straight to the release branch is local.
+      - id: no-commit-to-branch
+        args: [--branch, main]
