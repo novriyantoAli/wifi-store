@@ -49,5 +49,5 @@ make swagger-gen      # regenerate API docs (CI fails on drift)
 ```
 
 CI (`.github/workflows/ci.yml`) lints, tests with `-race`, builds both binaries, checks repo-map,
-agentic-docs, and Swagger drift, then boots the API against a Postgres service and probes the
-envelope and the authenticated route surface.
+agentic-docs, spec task evidence, and Swagger drift, then boots the API against a Postgres service
+and probes the envelope and the authenticated route surface.

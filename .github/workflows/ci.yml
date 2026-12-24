@@ -51,6 +51,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The spec-task check resolves the commits cited as evidence.
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
@@ -58,6 +61,8 @@ jobs:
         run: ./scripts/repo-map-check.sh
       - name: Agentic docs registered
         run: ./scripts/agentic-docs-check.sh
+      - name: Spec task evidence consistent
+        run: ./scripts/spec-tasks-check.sh
       - name: Swagger docs up to date
         run: |
           go install github.com/swaggo/swag/cmd/swag@v1.16.4
