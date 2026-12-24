@@ -34,22 +34,11 @@ func parseID(c *gin.Context) (uint, bool) {
 	return uint(id), true
 }
 
-// principal returns the authenticated caller. The provider routes are mounted on
-// the protected group, so a missing principal is an authentication failure.
-func principal(c *gin.Context) (reqctx.Principal, bool) {
-	p, ok := reqctx.PrincipalFrom(c)
-	if !ok {
-		response.Render(c, response.NewUnauthorizedException("authentication required"))
-		return reqctx.Principal{}, false
-	}
-	return p, true
-}
-
 // providerScope returns the Provider that middleware.ProviderScope resolved for
 // this request. Refusing a zero id is defense in depth: if this handler were ever
 // mounted without the gate, it fails closed instead of widening access (ADR 0006).
 func providerScope(c *gin.Context) (reqctx.Principal, bool) {
-	p, ok := principal(c)
+	p, ok := response.RequirePrincipal(c)
 	if !ok {
 		return reqctx.Principal{}, false
 	}
@@ -75,7 +64,7 @@ func providerScope(c *gin.Context) (reqctx.Principal, bool) {
 // @Failure 409 {object} types.ResponseAPI "Application already exists"
 // @Router /provider-applications [post]
 func (h *ProviderHandler) Apply(c *gin.Context) {
-	p, ok := principal(c)
+	p, ok := response.RequirePrincipal(c)
 	if !ok {
 		return
 	}
@@ -114,7 +103,7 @@ func (h *ProviderHandler) Apply(c *gin.Context) {
 // @Failure 404 {object} types.ResponseAPI "No application"
 // @Router /provider-applications/me [get]
 func (h *ProviderHandler) Me(c *gin.Context) {
-	p, ok := principal(c)
+	p, ok := response.RequirePrincipal(c)
 	if !ok {
 		return
 	}
@@ -150,7 +139,7 @@ func (h *ProviderHandler) Me(c *gin.Context) {
 // @Failure 409 {object} types.ResponseAPI "Provider is not pending"
 // @Router /admin/providers/{id}/decision [post]
 func (h *ProviderHandler) Decide(c *gin.Context) {
-	p, ok := principal(c)
+	p, ok := response.RequirePrincipal(c)
 	if !ok {
 		return
 	}
@@ -199,7 +188,7 @@ func (h *ProviderHandler) Decide(c *gin.Context) {
 // @Failure 409 {object} types.ResponseAPI "Provider is not approved"
 // @Router /admin/providers/{id}/switches [patch]
 func (h *ProviderHandler) SetSwitches(c *gin.Context) {
-	p, ok := principal(c)
+	p, ok := response.RequirePrincipal(c)
 	if !ok {
 		return
 	}

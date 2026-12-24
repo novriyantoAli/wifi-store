@@ -113,6 +113,21 @@ _Avoid_: Voucher code, voucher, coupon, access code
 An **Account**'s prepaid balance in the store, used to pay for **Orders**.
 _Avoid_: Saldo, credit, deposit, e-money
 
+**Ledger Entry**:
+One append-only money movement belonging to a **Wallet** or **Provider Balance**. A balance is the
+sum of its owner's entries; an entry is never edited or deleted.
+_Avoid_: Transaction, balance change, mutation
+
+**Ledger Account**:
+The conceptual aggregate of one **Ledger Owner**'s entries. It has no stored balance and no table
+of its own; the balance is derived from the entries.
+_Avoid_: Balance row, wallet table
+
+**Ledger Owner**:
+The **Account** or **Provider** a **Ledger Entry** belongs to. One ledger table serves both, told
+apart by the owner type.
+_Avoid_: Account (when the Provider case matters), owner id
+
 **Top-Up**:
 Money added to a **Wallet**.
 _Avoid_: Deposit, refill, isi ulang, top up (as noun)
