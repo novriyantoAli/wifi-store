@@ -51,7 +51,7 @@ acceptance criterion still awaits its owner's evidence.
 | `AC-CATALOG-007` | API-CATALOG-003, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_RejectsOutOfBounds | `E-05` |
 | `AC-CATALOG-008` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestOrder_SnapshotUnaffectedByPriceChange | — |
 | `AC-CATALOG-009` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_ChargesDisplayedFinalPrice | — |
-| `AC-CATALOG-010` | API-CATALOG-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestMargin_ProviderRoleForbidden | `E-03` |
+| `AC-CATALOG-010` | API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_ProviderRoleForbidden | `E-05` |
 | `AC-STORE-001` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_ListsPublishedProducts | `E-05` |
 | `AC-STORE-002` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound | `E-05` |
 | `AC-STORE-003` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_OmitsPrivateFields | `E-05` |
@@ -281,8 +281,9 @@ the block stays where it is; the graph below shows the real order.
       header is emitted by the Storefront handler; the read is safe and the 30-second cache advice
       stays with the portal template (`T-012`), which is itself a deviation from `API-STORE-001`'s
       "safe, cacheable for 30 seconds" — recorded here until a transport-level header lands.
-      `AC-CATALOG-010`'s margin-route gate stays `E-03`'s; the two new margin routes mount on that
-      same admin group. The review of this ticket fixed two defects rather than deferring them:
+      `AC-CATALOG-010`'s margin-route gate was `E-03`'s while no test addressed the margin routes;
+      this ticket adds `TestMargin_ProviderRoleForbidden` on both of them, so the row now owns its
+      evidence. The review of this ticket fixed two defects rather than deferring them:
       `CatalogRepository.Update` now names the columns a Provider owns, so a Provider edit can no
       longer rewrite `margin_override` from its earlier read and discard an Admin margin
       (`TestCatalogRepository_UpdateKeepsAdminMargin`), and `UpdateMarginOverride` writes that one
