@@ -165,6 +165,12 @@ func (s *catalogService) Update(
 		patch.Status = true
 	}
 
+	// An empty PATCH asks for the current state back; the repository would write
+	// nothing, so neither does the log (API-CATALOG-002 is repeatable).
+	if !patch.Facts && !patch.Status {
+		return productResponse(&next, provider.Margin), nil
+	}
+
 	if err := s.repo.Update(ctx, &next, patch); err != nil {
 		return nil, response.NewInternalServerException("failed to update product").WithCause(err)
 	}
@@ -186,7 +192,7 @@ func (s *catalogService) Storefront(
 	}
 	// A pending or rejected Provider has no Storefront at all (AC-STORE-002,
 	// AC-PROV-002); being unapproved is indistinguishable from not existing.
-	if provider.Status != providerEntity.ProviderStatusApproved {
+	if !isApproved(provider) {
 		return nil, response.NewNotFoundException("storefront not found")
 	}
 
@@ -286,6 +292,12 @@ func (s *catalogService) productForProvider(
 	return product, nil
 }
 
+// isApproved reports whether a Provider may publish Products and be found at a
+// Storefront (AC-CATALOG-002, AC-STORE-002).
+func isApproved(provider *providerEntity.Provider) bool {
+	return provider.Status == providerEntity.ProviderStatusApproved
+}
+
 // resolveStatus decides the publication request API-CATALOG-002 may carry: the
 // target must be published or archived, the move must appear in the state matrix,
 // and publication needs an approved Provider (AC-CATALOG-002).
@@ -294,15 +306,14 @@ func resolveStatus(
 ) (entity.ProductStatus, error) {
 	status := entity.ProductStatus(requested)
 	if !status.IsValid() || status == entity.ProductStatusDraft {
-		return current, response.NewBadRequestException("status must be published or archived")
+		return "", response.NewBadRequestException("status must be published or archived")
 	}
 	if !canTransition(current, status) {
-		return current, response.NewConflictException(fmt.Sprintf(
+		return "", response.NewConflictException(fmt.Sprintf(
 			"product cannot move from %s to %s", current.String(), status.String()))
 	}
-	if status == entity.ProductStatusPublished &&
-		provider.Status != providerEntity.ProviderStatusApproved {
-		return current, response.NewForbiddenException("provider is not approved")
+	if status == entity.ProductStatusPublished && !isApproved(provider) {
+		return "", response.NewForbiddenException("provider is not approved")
 	}
 	return status, nil
 }

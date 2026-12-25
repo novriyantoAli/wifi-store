@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -139,7 +140,7 @@ func TestProductCreate_RequiresDeclaredFacts(t *testing.T) {
 	h := newHarness(t)
 	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
 
-	longRef := string(make([]byte, 65))
+	longRef := strings.Repeat("x", 65)
 	invalid := []struct {
 		name string
 		req  func() *dto.CreateProductRequest
@@ -256,7 +257,6 @@ func TestMargin_RejectsOutOfBounds(t *testing.T) {
 	product := h.create(t, provider.ID)
 
 	for _, margin := range []int64{-1, 100001} {
-		margin := margin
 		providerRes, err := h.svc.SetProviderMargin(ctx, provider.ID,
 			&dto.SetProviderMarginRequest{Margin: &margin})
 		assert.Nil(t, providerRes)
@@ -379,6 +379,24 @@ func TestProductStatus_OnlyListedTransitions(t *testing.T) {
 	repeated, err = h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &archived})
 	require.NoError(t, err)
 	assert.Equal(t, entity.ProductStatusArchived.String(), repeated.Status)
+}
+
+// An empty PATCH asks for the current state and writes nothing (API-CATALOG-002 is
+// repeatable: the final state is the requested state).
+func TestProductUpdate_EmptyPatchIsANoOp(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 1500)
+	product := h.create(t, provider.ID)
+	h.publish(t, provider.ID, product.ID)
+
+	res, err := h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, product.ID, res.ID)
+	assert.Equal(t, "Harian 10 Mbps", res.Name)
+	assert.Equal(t, int64(5000), res.BasePrice)
+	assert.Equal(t, int64(6500), res.FinalPrice)
+	assert.Equal(t, entity.ProductStatusPublished.String(), res.Status)
 }
 
 // AC-CATALOG-006 across the two writers: a Provider edit leaves an existing Admin
@@ -548,7 +566,7 @@ func TestProductUpdate_OtherProviderNotFound(t *testing.T) {
 	assert.Equal(t, "Harian 10 Mbps", stored.Name)
 }
 
-func TestProductNaming_UniquePerProviderSeed(t *testing.T) {
+func TestHarness_DistinctProvidersGetDistinctIDs(t *testing.T) {
 	// Guard the harness: two Providers with distinct keys must not collide, since
 	// the providers table carries a partial unique index on name and owner.
 	h := newHarness(t)
