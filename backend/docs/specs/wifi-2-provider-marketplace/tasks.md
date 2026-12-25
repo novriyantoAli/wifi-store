@@ -292,8 +292,14 @@ the block stays where it is; the graph below shows the real order.
       which the Storefront now refuses, so an approved Provider could never be found. `slugify` is
       bounded to the contract's window here (`TestSlugify_StaysInsideTheStorefrontKeyWindow`), padding
       short names from their own bytes and cutting long ones to leave room for the uniqueness suffix.
-      Two review points are recorded rather than changed: the `dto` `validate` bounds are counted in
-      runes to match the service (`TestProductCreate_CountsCharactersNotBytes`), and `provider.repository.Update`
+      The bounds are declared twice on purpose — the request tags publish them in Swagger, the service
+      constants let a direct call be refused the same way — and `TestBounds_MatchTheRequestTags` fails
+      if either side moves alone. The service guards that HTTP normally makes unreachable are proved
+      directly (`TestProductService_NilRequestsAreInvalidPayload`), the state matrix is tested as a
+      table including the states it must reject (`TestCanTransition_IsTheWholeMatrix`,
+      `TestResolveStatus_RefusesTheValuesTheContractDoesNotOffer`), and an empty patch is proved to
+      write nothing at the repository (`TestCatalogRepository_EmptyPatchWritesNothing`). Two review
+      points are recorded rather than changed: the `dto` `validate` bounds are counted in
       now writes only while the Provider is still `pending` (`TestProviderRepository_DecisionRefusesANonPendingProvider`),
       which turns two racing decisions into the `409` the provider contract already defines.
       `AC-CATALOG-010`'s margin-route gate was `E-03`'s while no test addressed the margin routes;
@@ -401,7 +407,10 @@ the block stays where it is; the graph below shows the real order.
     `AC-WALLET-002`, `AC-PROV-002` (its checkout half)
   - Contract operations: `API-ORDER-001`, `API-ORDER-002`
   - Scope: one transaction over debit + Order + snapshot + first timeline row; idempotency key
-    scoped to the Account; refusal paths (`402`, `409`, `410`); cancel only before dispatch.
+    scoped to the Account; refusal paths (`402`, `409`, `410`); cancel only before dispatch. The
+    snapshot comes from `catalog.CatalogService.Price` (`T-003`), which reports base, margin, and
+    final price plus the Provider; the availability refusals (`AC-CATALOG-004`'s `404`,
+    `PRODUCT_UNAVAILABLE` for archived, unapproved, or suspended) are this ticket's.
   - Verification: `go test ./internal/application/order/...`
     Registers `Order`, `OrderEvent` in `internal/server/migration` and adds its Atlas migration.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
