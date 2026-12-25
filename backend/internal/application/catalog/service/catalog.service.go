@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"vibe-ddd-golang/internal/application/catalog/dto"
 	"vibe-ddd-golang/internal/application/catalog/entity"
@@ -19,20 +20,20 @@ import (
 	"gorm.io/gorm"
 )
 
-// ProviderReader is the narrow slice of the provider aggregate the catalog needs:
+// ProviderGateway is the narrow slice of the provider aggregate the catalog needs:
 // approval for publication, the default margin for pricing, and the one column
 // API-CATALOG-003 writes. Keeping it an interface means the catalog depends on the
 // Provider contract rather than its concrete repository.
-type ProviderReader interface {
+type ProviderGateway interface {
 	GetByID(ctx context.Context, id uint) (*providerEntity.Provider, error)
 	GetByKey(ctx context.Context, key string) (*providerEntity.Provider, error)
 	UpdateMargin(ctx context.Context, id uint, margin int64) error
 }
 
-// NewProviderReader adapts the provider repository to the smaller interface
+// NewProviderGateway adapts the provider repository to the smaller interface
 // above. Fx matches exact types, so this binding is what makes the graph
 // buildable.
-func NewProviderReader(repo providerRepository.ProviderRepository) ProviderReader {
+func NewProviderGateway(repo providerRepository.ProviderRepository) ProviderGateway {
 	return repo
 }
 
@@ -63,13 +64,13 @@ type CatalogService interface {
 
 type catalogService struct {
 	repo      repository.CatalogRepository
-	providers ProviderReader
+	providers ProviderGateway
 	config    *config.Config
 	logger    *zap.Logger
 }
 
 func NewCatalogService(
-	repo repository.CatalogRepository, providers ProviderReader,
+	repo repository.CatalogRepository, providers ProviderGateway,
 	cfg *config.Config, logger *zap.Logger,
 ) CatalogService {
 	return &catalogService{repo: repo, providers: providers, config: cfg, logger: logger}
@@ -140,27 +141,7 @@ func (s *catalogService) Update(
 	}
 
 	next := *product
-	var patch repository.ProductPatch
-	if req.Name != nil {
-		next.Name = strings.TrimSpace(*req.Name)
-		patch.Facts = true
-	}
-	if req.Specifications != nil {
-		next.Specifications = specificationEntities(*req.Specifications)
-		patch.Facts = true
-	}
-	if req.ProfileRef != nil {
-		next.ProfileRef = strings.TrimSpace(*req.ProfileRef)
-		patch.Facts = true
-	}
-	if req.BasePrice != nil {
-		next.BasePrice = *req.BasePrice
-		patch.Facts = true
-	}
-	if err := validateFacts(&next); err != nil {
-		return nil, err
-	}
-
+	patch := carryFacts(&next, req)
 	if req.Status != nil {
 		status, err := resolveStatus(next.Status, *req.Status, provider)
 		if err != nil {
@@ -168,15 +149,32 @@ func (s *catalogService) Update(
 		}
 		next.Status = status
 		patch.Status = true
+		patch.StatusFrom = product.Status
+	}
+
+	// Bounds are checked when the request changes a fact. A patch that only moves
+	// the state must not be refused for a stored value, or a Product could never be
+	// archived because a bound tightened after it was created.
+	if changesFacts(patch) {
+		if err := validateFacts(&next); err != nil {
+			return nil, err
+		}
 	}
 
 	// An empty PATCH asks for the current state back; the repository would write
 	// nothing, so neither does the log (API-CATALOG-002 is repeatable).
-	if !patch.Facts && !patch.Status {
+	if !changesFacts(patch) && !patch.Status {
 		return productResponse(&next, provider.Margin), nil
 	}
 
 	if err := s.repo.Update(ctx, &next, patch); err != nil {
+		switch {
+		case errors.Is(err, repository.ErrStatusChanged):
+			return nil, response.NewBadRequestException(
+				"product moved on since it was read; retry")
+		case errors.Is(err, repository.ErrProductGone):
+			return nil, response.NewNotFoundException("product not found")
+		}
 		return nil, response.NewInternalServerException("failed to update product").WithCause(err)
 	}
 
@@ -268,6 +266,9 @@ func (s *catalogService) SetProductMargin(
 	}
 
 	if err := s.repo.UpdateMarginOverride(ctx, product.ID, margin); err != nil {
+		if errors.Is(err, repository.ErrProductGone) {
+			return nil, response.NewNotFoundException("product not found")
+		}
 		return nil, response.NewInternalServerException("failed to set product margin").WithCause(err)
 	}
 	product.MarginOverride = margin
@@ -288,20 +289,24 @@ func (s *catalogService) Price(ctx context.Context, productID uint) (*dto.PriceS
 		return nil, err
 	}
 
-	resolved := priceOf(product, provider.Margin)
-	return &dto.PriceSnapshot{
-		ProductID:  product.ID,
-		BasePrice:  product.BasePrice,
-		Margin:     resolved.Margin,
-		FinalPrice: resolved.FinalPrice,
-		Currency:   entity.CurrencyIDR,
-	}, nil
+	snapshot := priceOf(product, provider.Margin)
+	return &snapshot, nil
 }
 
 func (s *catalogService) productByID(
 	ctx context.Context, productID uint,
 ) (*entity.Product, error) {
-	product, err := s.repo.GetByID(ctx, productID)
+	return s.product(ctx, func() (*entity.Product, error) {
+		return s.repo.GetByID(ctx, productID)
+	})
+}
+
+// product maps the one read error every Product lookup can produce, so a new caller
+// cannot answer NOT_FOUND differently.
+func (s *catalogService) product(
+	ctx context.Context, read func() (*entity.Product, error),
+) (*entity.Product, error) {
+	product, err := read()
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, response.NewNotFoundException("product not found")
@@ -309,6 +314,34 @@ func (s *catalogService) productByID(
 		return nil, response.NewInternalServerException("failed to read product").WithCause(err)
 	}
 	return product, nil
+}
+
+// carryFacts copies the facts a PATCH carries onto next and reports exactly those
+// columns, so a field the request never mentioned is neither written nor validated.
+func carryFacts(next *entity.Product, req *dto.UpdateProductRequest) repository.ProductPatch {
+	var patch repository.ProductPatch
+	if req.Name != nil {
+		next.Name = strings.TrimSpace(*req.Name)
+		patch.Name = true
+	}
+	if req.Specifications != nil {
+		next.Specifications = specificationEntities(*req.Specifications)
+		patch.Specifications = true
+	}
+	if req.ProfileRef != nil {
+		next.ProfileRef = strings.TrimSpace(*req.ProfileRef)
+		patch.ProfileRef = true
+	}
+	if req.BasePrice != nil {
+		next.BasePrice = *req.BasePrice
+		patch.BasePrice = true
+	}
+	return patch
+}
+
+// changesFacts reports whether the request replaces any declared fact.
+func changesFacts(patch repository.ProductPatch) bool {
+	return patch.Name || patch.Specifications || patch.ProfileRef || patch.BasePrice
 }
 
 func (s *catalogService) provider(
@@ -327,14 +360,9 @@ func (s *catalogService) provider(
 func (s *catalogService) productForProvider(
 	ctx context.Context, providerID, productID uint,
 ) (*entity.Product, error) {
-	product, err := s.repo.GetByProviderAndID(ctx, providerID, productID)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, response.NewNotFoundException("product not found")
-		}
-		return nil, response.NewInternalServerException("failed to read product").WithCause(err)
-	}
-	return product, nil
+	return s.product(ctx, func() (*entity.Product, error) {
+		return s.repo.GetByProviderAndID(ctx, providerID, productID)
+	})
 }
 
 // isApproved reports whether a Provider may publish Products and be found at a
@@ -354,7 +382,9 @@ func resolveStatus(
 		return "", response.NewBadRequestException("status must be published or archived")
 	}
 	if !canTransition(current, status) {
-		return "", response.NewConflictException(fmt.Sprintf(
+		// API-CATALOG-002's failure table lists 400 INVALID_PAYLOAD and no code for
+		// an illegal transition, so the contract's existing code is what answers.
+		return "", response.NewBadRequestException(fmt.Sprintf(
 			"product cannot move from %s to %s", current.String(), status.String()))
 	}
 	if status == entity.ProductStatusPublished && !isApproved(provider) {
@@ -396,7 +426,11 @@ func (s *catalogService) validateMargin(margin int64) error {
 // cannot exist without a name, at least one declared specification, a router
 // profile, and a positive bounded base price.
 func validateFacts(product *entity.Product) error {
-	if len(product.Name) < minNameLength || len(product.Name) > maxNameLength {
+	// Counted in runes, matching the `max=` tags on the request DTO: a name of 120
+	// non-ASCII characters is within the contract, and measuring bytes would refuse
+	// what the transport accepted.
+	if utf8.RuneCountInString(product.Name) < minNameLength ||
+		utf8.RuneCountInString(product.Name) > maxNameLength {
 		return response.NewBadRequestException("name must be 3 to 120 characters")
 	}
 	if len(product.Specifications) < 1 || len(product.Specifications) > maxSpecifications {
@@ -405,11 +439,13 @@ func validateFacts(product *entity.Product) error {
 	for _, spec := range product.Specifications {
 		label := strings.TrimSpace(spec.Label)
 		value := strings.TrimSpace(spec.Value)
-		if label == "" || len(label) > maxSpecLabel || value == "" || len(value) > maxSpecValue {
+		if label == "" || utf8.RuneCountInString(label) > maxSpecLabel ||
+			value == "" || utf8.RuneCountInString(value) > maxSpecValue {
 			return response.NewBadRequestException("each specification needs a short label and value")
 		}
 	}
-	if len(product.ProfileRef) < 1 || len(product.ProfileRef) > maxProfileRef {
+	if utf8.RuneCountInString(product.ProfileRef) < 1 ||
+		utf8.RuneCountInString(product.ProfileRef) > maxProfileRef {
 		return response.NewBadRequestException("profile_ref must be 1 to 64 characters")
 	}
 	if product.BasePrice <= 0 || product.BasePrice > maxBasePrice {
@@ -418,22 +454,23 @@ func validateFacts(product *entity.Product) error {
 	return nil
 }
 
-// price is the resolved price of one Product: the effective dealer margin and the
-// amount the Wallet is charged. Naming the pair keeps every call site honest about
-// which number it needs.
-type price struct {
-	Margin     int64
-	FinalPrice int64
-}
-
 // priceOf is the one visible price rule: base price plus the override when set,
-// otherwise the Provider default (AC-CATALOG-005, AC-CATALOG-006).
-func priceOf(product *entity.Product, providerMargin int64) price {
+// otherwise the Provider default (AC-CATALOG-005, AC-CATALOG-006). Every reader —
+// Create, Update, the Storefront, and the Order snapshot — goes through it, so a
+// displayed price and a charged price cannot drift (REQ-CATALOG-002).
+func priceOf(product *entity.Product, providerMargin int64) dto.PriceSnapshot {
 	margin := providerMargin
 	if product.MarginOverride != nil {
 		margin = *product.MarginOverride
 	}
-	return price{Margin: margin, FinalPrice: product.BasePrice + margin}
+	return dto.PriceSnapshot{
+		ProductID:  product.ID,
+		ProviderID: product.ProviderID,
+		BasePrice:  product.BasePrice,
+		Margin:     margin,
+		FinalPrice: product.BasePrice + margin,
+		Currency:   entity.CurrencyIDR,
+	}
 }
 
 func productResponse(product *entity.Product, providerMargin int64) *dto.ProductResponse {

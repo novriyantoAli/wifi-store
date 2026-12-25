@@ -1213,12 +1213,6 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
-                    },
-                    "409": {
-                        "description": "The requested transition is not in the state matrix",
-                        "schema": {
-                            "$ref": "#/definitions/types.ResponseAPI"
-                        }
                     }
                 }
             }
@@ -1829,8 +1823,7 @@ const docTemplate = `{
             ],
             "properties": {
                 "margin": {
-                    "type": "integer",
-                    "minimum": 0
+                    "type": "integer"
                 }
             }
         },

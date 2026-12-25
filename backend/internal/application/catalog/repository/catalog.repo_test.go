@@ -119,7 +119,10 @@ func TestCatalogRepository_UpdateKeepsAdminMargin(t *testing.T) {
 	product.Name = "Harian 20 Mbps"
 	product.BasePrice = 7000
 	product.Status = entity.ProductStatusPublished
-	require.NoError(t, repo.Update(ctx, product, repository.ProductPatch{Facts: true, Status: true}))
+	require.NoError(t, repo.Update(ctx, product, repository.ProductPatch{
+		Name: true, Specifications: true, ProfileRef: true, BasePrice: true, Status: true,
+		StatusFrom: entity.ProductStatusDraft,
+	}))
 
 	got, err := repo.GetByID(ctx, product.ID)
 	require.NoError(t, err)
@@ -144,7 +147,7 @@ func TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts(t *testing.T) 
 	// built on the stale struct must not restore the old name.
 	stale := *product
 	product.Name = "Harian 20 Mbps"
-	require.NoError(t, repo.Update(ctx, product, repository.ProductPatch{Facts: true}))
+	require.NoError(t, repo.Update(ctx, product, repository.ProductPatch{Name: true}))
 
 	override := int64(2000)
 	require.NoError(t, repo.UpdateMarginOverride(ctx, stale.ID, &override))
@@ -176,15 +179,73 @@ func TestCatalogRepository_UpdateStatusOnlyKeepsFacts(t *testing.T) {
 	renamed := *product
 	renamed.Name = "Harian 20 Mbps"
 	renamed.BasePrice = 7000
-	require.NoError(t, repo.Update(ctx, &renamed, repository.ProductPatch{Facts: true}))
+	require.NoError(t, repo.Update(ctx, &renamed, repository.ProductPatch{Name: true, BasePrice: true}))
 
 	// The publish path still holds the struct read before the rename.
 	product.Status = entity.ProductStatusPublished
-	require.NoError(t, repo.Update(ctx, product, repository.ProductPatch{Status: true}))
+	require.NoError(t, repo.Update(ctx, product, repository.ProductPatch{
+		Status: true, StatusFrom: entity.ProductStatusDraft,
+	}))
 
 	got, err := repo.GetByID(ctx, product.ID)
 	require.NoError(t, err)
 	assert.Equal(t, entity.ProductStatusPublished, got.Status)
 	assert.Equal(t, "Harian 20 Mbps", got.Name)
 	assert.Equal(t, int64(7000), got.BasePrice)
+}
+
+// A facts-only patch writes only the fields it names: a rename must not carry the
+// stale price back, and the jsonb value object must survive the scoped write.
+func TestCatalogRepository_PatchWritesOnlyNamedFields(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	product := newProduct(1)
+	require.NoError(t, repo.Create(ctx, product))
+
+	reprice := *product
+	reprice.BasePrice = 9000
+	reprice.Specifications = entity.Specifications{{Label: "Kecepatan", Value: "20 Mbps"}}
+	require.NoError(t, repo.Update(ctx, &reprice, repository.ProductPatch{
+		BasePrice: true, Specifications: true,
+	}))
+
+	// The rename path still holds the struct read before the reprice.
+	require.NoError(t, repo.Update(ctx, product, repository.ProductPatch{Name: true}))
+
+	got, err := repo.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Harian 10 Mbps", got.Name)
+	assert.Equal(t, int64(9000), got.BasePrice, "a rename must not restore a stale price")
+	require.Len(t, got.Specifications, 1, "the jsonb column must survive a scoped write")
+	assert.Equal(t, "Kecepatan", got.Specifications[0].Label)
+	assert.Equal(t, "20 Mbps", got.Specifications[0].Value)
+}
+
+// A status write is accepted only while the row still holds the state the request
+// read, so a concurrent archive cannot be undone by a publish that started earlier.
+func TestCatalogRepository_StatusWriteRefusesAStaleState(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	product := newProduct(1)
+	require.NoError(t, repo.Create(ctx, product))
+
+	archived := *product
+	archived.Status = entity.ProductStatusArchived
+	require.NoError(t, repo.Update(ctx, &archived, repository.ProductPatch{
+		Status: true, StatusFrom: entity.ProductStatusDraft,
+	}))
+
+	// The publisher read the Product while it was still a draft.
+	stale := *product
+	stale.Status = entity.ProductStatusPublished
+	err := repo.Update(ctx, &stale, repository.ProductPatch{
+		Status: true, StatusFrom: entity.ProductStatusDraft,
+	})
+	assert.ErrorIs(t, err, repository.ErrStatusChanged)
+
+	got, err := repo.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, entity.ProductStatusArchived, got.Status, "the archived state must stand")
 }

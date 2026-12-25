@@ -79,7 +79,6 @@ func (h *CatalogHandler) Create(c *gin.Context) {
 // @Failure 401 {object} types.ResponseAPI "Authentication required"
 // @Failure 403 {object} types.ResponseAPI "Publishing needs an approved Provider"
 // @Failure 404 {object} types.ResponseAPI "Product not found for this Provider"
-// @Failure 409 {object} types.ResponseAPI "The requested transition is not in the state matrix"
 // @Router /provider/products/{id} [patch]
 func (h *CatalogHandler) Update(c *gin.Context) {
 	p, ok := response.RequireProviderScope(c)
@@ -194,11 +193,7 @@ func (h *CatalogHandler) SetProductMargin(c *gin.Context) {
 		return
 	}
 
-	var margin *int64
-	if !value.Clear {
-		margin = &value.Amount
-	}
-	res, err := h.service.SetProductMargin(c.Request.Context(), id, margin)
+	res, err := h.service.SetProductMargin(c.Request.Context(), id, value)
 	if err != nil {
 		response.Render(c, err)
 		return
@@ -222,14 +217,17 @@ func (h *CatalogHandler) SetProductMargin(c *gin.Context) {
 // @Failure 404 {object} types.ResponseAPI "Unknown, pending, or rejected Provider"
 // @Router /storefront/{provider_key} [get]
 func (h *CatalogHandler) Storefront(c *gin.Context) {
+	// API-STORE-001 makes the read cacheable for 30 seconds. A failure is not
+	// cacheable at all, or a shared cache could keep serving NOT_FOUND after the
+	// Provider is approved, so the default is no-store and success replaces it.
+	c.Header("Cache-Control", "no-store")
+
 	res, err := h.service.Storefront(c.Request.Context(), c.Param("provider_key"))
 	if err != nil {
 		response.Render(c, err)
 		return
 	}
 
-	// API-STORE-001 says the read is safe and cacheable for 30 seconds; the header is
-	// what makes that true for a client, not only a recommendation for the portal.
 	c.Header("Cache-Control", "public, max-age=30")
 	response.Send(c, &types.Response{
 		HTTPStatus: http.StatusOK,

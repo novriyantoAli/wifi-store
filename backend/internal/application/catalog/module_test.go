@@ -21,7 +21,7 @@ import (
 
 // TestModule_BuildsGraph catches fx wiring errors that compile fine: a service
 // parameter the module never binds fails here, not only in the booted API. The
-// catalog is the domain where that matters most, because NewProviderReader exists
+// catalog is the domain where that matters most, because NewProviderGateway exists
 // only to bind the provider repository to the narrower interface the service
 // asks for.
 func TestModule_BuildsGraph(t *testing.T) {

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"vibe-ddd-golang/internal/application/provider/entity"
 	"vibe-ddd-golang/internal/common/params"
@@ -15,10 +16,11 @@ import (
 // (ADR 0006).
 type ProviderRepository interface {
 	Create(ctx context.Context, provider *entity.Provider) error
-	// Update records an Admin decision and writes only the decision columns, so a
-	// decision can never revert a value another request set between its read and
-	// its write. Margin is Admin-owned but belongs to the catalog margin operation
-	// (API-CATALOG-003), so this write leaves it alone.
+	// Update records an Admin decision: it writes only the decision columns, and
+	// only while the Provider is still pending. A decision therefore cannot revert
+	// a value another request set between its read and its write, and two
+	// decisions racing cannot both land. Margin is Admin-owned but belongs to the
+	// catalog margin operation (API-CATALOG-003), so this write leaves it alone.
 	Update(ctx context.Context, provider *entity.Provider) error
 	// UpdateSwitches replaces both switch columns together and writes no other
 	// field, so one switch can never silently change the other.
@@ -41,6 +43,10 @@ type providerRepository struct {
 	logger *zap.Logger
 }
 
+// ErrNotPending reports a decision that lost the race: the Provider is no longer
+// pending, so the write was refused instead of overwriting another decision.
+var ErrNotPending = errors.New("provider is not pending")
+
 // decisionColumns are the Provider columns an Admin approve/reject writes. Naming
 // them keeps margin out of the write: the margin is set by its own operation
 // (API-CATALOG-003), so a decision cannot revert it from the read it started on.
@@ -59,10 +65,17 @@ func (r *providerRepository) Create(ctx context.Context, provider *entity.Provid
 
 func (r *providerRepository) Update(ctx context.Context, provider *entity.Provider) error {
 	r.logger.Info("Updating provider", zap.Uint("id", provider.ID))
-	return r.db.WithContext(ctx).Model(&entity.Provider{}).
-		Where("id = ?", provider.ID).
+	result := r.db.WithContext(ctx).Model(&entity.Provider{}).
+		Where("id = ? AND status = ?", provider.ID, entity.ProviderStatusPending).
 		Select(decisionColumns).
-		Updates(provider).Error
+		Updates(provider)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrNotPending
+	}
+	return nil
 }
 
 func (r *providerRepository) UpdateSwitches(

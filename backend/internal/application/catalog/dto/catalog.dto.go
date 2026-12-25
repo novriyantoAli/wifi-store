@@ -55,7 +55,7 @@ type ProductResponse struct {
 // field cannot silently keep the old value; the service checks it against the
 // configured bounds.
 type SetProviderMarginRequest struct {
-	Margin *int64 `json:"margin" validate:"required,gte=0"`
+	Margin *int64 `json:"margin" validate:"required"`
 }
 
 type ProviderMarginResponse struct {
@@ -74,40 +74,35 @@ type SetProductMarginRequest struct {
 // nor `null`. An absent field never reaches the parser: `required` rejects it.
 var ErrInvalidMargin = errors.New("margin must be an integer or null")
 
-// MarginValue is the parsed API-CATALOG-004 body: either an instruction to clear
-// the override, or the amount to set.
-type MarginValue struct {
-	Clear  bool
-	Amount int64
-}
-
-// Value parses the margin the request carries, so the transport-level shape
-// (absent, null, or a number) stays in the DTO and the service only sees a typed
-// value.
-func (r *SetProductMarginRequest) Value() (MarginValue, error) {
-	if r == nil {
-		return MarginValue{}, ErrInvalidMargin
-	}
+// Value parses the margin the request carries: nil means "clear the override",
+// which is how the service already spells it. The transport-level shape (null or a
+// number) stays here, so the handler never interprets JSON.
+func (r *SetProductMarginRequest) Value() (*int64, error) {
 	raw := bytes.TrimSpace(r.Margin)
 	if bytes.Equal(raw, []byte("null")) {
-		return MarginValue{Clear: true}, nil
+		// nil margin with no error is API-CATALOG-004's "clear the override", not an
+		// invalid value.
+		return nil, nil //nolint:nilnil // null is the contract's clear instruction
 	}
 	var margin int64
 	if err := json.Unmarshal(raw, &margin); err != nil {
-		return MarginValue{}, ErrInvalidMargin
+		return nil, ErrInvalidMargin
 	}
-	return MarginValue{Amount: margin}, nil
+	return &margin, nil
 }
 
 // PriceSnapshot is what an Order stores about the price it was charged: the same
 // base price, effective margin, and final price the Storefront showed
-// (REQ-CATALOG-002). It is not a public body — order.service persists it (T-007).
+// (REQ-CATALOG-002), plus the Product and its Provider so checkout does not have to
+// re-read the Product to learn who sells it. It is not a public body —
+// order.service persists it (T-007) — so it carries no validation tags.
 type PriceSnapshot struct {
-	ProductID  uint
-	BasePrice  int64
-	Margin     int64
-	FinalPrice int64
-	Currency   string
+	ProductID  uint   `json:"product_id"`
+	ProviderID uint   `json:"provider_id"`
+	BasePrice  int64  `json:"base_price"`
+	Margin     int64  `json:"margin"`
+	FinalPrice int64  `json:"final_price"`
+	Currency   string `json:"currency"`
 }
 
 // StorefrontResponse is API-STORE-001. It is an explicit allow-list projection:

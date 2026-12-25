@@ -48,7 +48,7 @@ func newHarness(t *testing.T) *harness {
 	cfg.Marketplace.MarginMax = 100000
 
 	return &harness{
-		svc:       service.NewCatalogService(products, service.NewProviderReader(providers), cfg, logger),
+		svc:       service.NewCatalogService(products, service.NewProviderGateway(providers), cfg, logger),
 		products:  products,
 		providers: providers,
 		db:        db.DB,
@@ -286,6 +286,24 @@ func TestMargin_RejectsOutOfBounds(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// The bounds count characters, matching the request tags: a 120-character name of
+// non-ASCII text is inside the contract, and measuring bytes would refuse it.
+func TestProductCreate_CountsCharactersNotBytes(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+
+	req := createRequest()
+	req.Name = strings.Repeat("é", 120)
+	created, err := h.svc.Create(ctx, provider.ID, req)
+	require.NoError(t, err)
+	assert.Equal(t, req.Name, created.Name)
+
+	req.Name = strings.Repeat("é", 120+1)
+	_, err = h.svc.Create(ctx, provider.ID, req)
+	assertCode(t, err, enum.CodeInvalidPayload)
+}
+
 // AC-CATALOG-002: publishing needs an approved Provider; until approval the
 // Product cannot appear in the Storefront, and an unapproved Storefront is 404.
 func TestProductPublish_RequiresApprovedProvider(t *testing.T) {
@@ -349,7 +367,7 @@ func TestProductStatus_OnlyListedTransitions(t *testing.T) {
 
 	// draft → archived is not in the matrix.
 	_, err := h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &archived})
-	assertCode(t, err, enum.CodeConflict)
+	assertCode(t, err, enum.CodeInvalidPayload)
 
 	stored, err := h.products.GetByID(ctx, product.ID)
 	require.NoError(t, err)
@@ -369,7 +387,7 @@ func TestProductStatus_OnlyListedTransitions(t *testing.T) {
 
 	// archived is terminal: it cannot be published again.
 	_, err = h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &published})
-	assertCode(t, err, enum.CodeConflict)
+	assertCode(t, err, enum.CodeInvalidPayload)
 
 	stored, err = h.products.GetByID(ctx, product.ID)
 	require.NoError(t, err)
