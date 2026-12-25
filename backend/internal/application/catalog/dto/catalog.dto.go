@@ -65,13 +65,14 @@ type ProviderMarginResponse struct {
 
 // SetProductMarginRequest is API-CATALOG-004. The margin is kept as raw JSON so
 // an explicit `null` (clear the override, restoring the Provider default) is
-// distinguishable from an absent field, which is rejected.
+// distinguishable from an absent field, which `required` rejects.
 type SetProductMarginRequest struct {
-	Margin json.RawMessage `json:"margin" validate:"required" swaggertype:"integer"`
+	Margin json.RawMessage `json:"margin" validate:"required" swaggertype:"integer" extensions:"x-nullable"`
 }
 
-// ErrMissingMargin reports a request that carried no margin field at all.
-var ErrMissingMargin = errors.New("margin is required")
+// ErrInvalidMargin reports a margin field that is present but neither a number
+// nor `null`. An absent field never reaches the parser: `required` rejects it.
+var ErrInvalidMargin = errors.New("margin must be an integer or null")
 
 // MarginValue is the parsed API-CATALOG-004 body: either an instruction to clear
 // the override, or the amount to set.
@@ -84,8 +85,8 @@ type MarginValue struct {
 // (absent, null, or a number) stays in the DTO and the service only sees a typed
 // value.
 func (r *SetProductMarginRequest) Value() (MarginValue, error) {
-	if r == nil || len(r.Margin) == 0 {
-		return MarginValue{}, ErrMissingMargin
+	if r == nil {
+		return MarginValue{}, ErrInvalidMargin
 	}
 	raw := bytes.TrimSpace(r.Margin)
 	if bytes.Equal(raw, []byte("null")) {
@@ -93,7 +94,7 @@ func (r *SetProductMarginRequest) Value() (MarginValue, error) {
 	}
 	var margin int64
 	if err := json.Unmarshal(raw, &margin); err != nil {
-		return MarginValue{}, ErrMissingMargin
+		return MarginValue{}, ErrInvalidMargin
 	}
 	return MarginValue{Amount: margin}, nil
 }

@@ -15,6 +15,10 @@ import (
 // (ADR 0006).
 type ProviderRepository interface {
 	Create(ctx context.Context, provider *entity.Provider) error
+	// Update records an Admin decision and writes only the decision columns, so a
+	// decision can never revert a value another request set between its read and
+	// its write. Margin is Admin-owned but belongs to the catalog margin operation
+	// (API-CATALOG-003), so this write leaves it alone.
 	Update(ctx context.Context, provider *entity.Provider) error
 	// UpdateSwitches replaces both switch columns together and writes no other
 	// field, so one switch can never silently change the other.
@@ -37,6 +41,13 @@ type providerRepository struct {
 	logger *zap.Logger
 }
 
+// decisionColumns are the Provider columns an Admin approve/reject writes. Naming
+// them keeps margin out of the write: the margin is set by its own operation
+// (API-CATALOG-003), so a decision cannot revert it from the read it started on.
+var decisionColumns = []string{
+	"status", "rejection_reason", "decided_by", "decided_at", "adapter_certificate_fingerprint",
+}
+
 func NewProviderRepository(p params.Params, logger *zap.Logger) ProviderRepository {
 	return &providerRepository{db: p.MainDB, logger: logger}
 }
@@ -48,7 +59,10 @@ func (r *providerRepository) Create(ctx context.Context, provider *entity.Provid
 
 func (r *providerRepository) Update(ctx context.Context, provider *entity.Provider) error {
 	r.logger.Info("Updating provider", zap.Uint("id", provider.ID))
-	return r.db.WithContext(ctx).Save(provider).Error
+	return r.db.WithContext(ctx).Model(&entity.Provider{}).
+		Where("id = ?", provider.ID).
+		Select(decisionColumns).
+		Updates(provider).Error
 }
 
 func (r *providerRepository) UpdateSwitches(

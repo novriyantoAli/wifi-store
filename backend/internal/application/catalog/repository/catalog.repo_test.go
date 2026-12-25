@@ -119,7 +119,7 @@ func TestCatalogRepository_UpdateKeepsAdminMargin(t *testing.T) {
 	product.Name = "Harian 20 Mbps"
 	product.BasePrice = 7000
 	product.Status = entity.ProductStatusPublished
-	require.NoError(t, repo.Update(ctx, product))
+	require.NoError(t, repo.Update(ctx, product, repository.ProductPatch{Facts: true, Status: true}))
 
 	got, err := repo.GetByID(ctx, product.ID)
 	require.NoError(t, err)
@@ -130,8 +130,9 @@ func TestCatalogRepository_UpdateKeepsAdminMargin(t *testing.T) {
 	assert.Equal(t, int64(2000), *got.MarginOverride, "a Provider edit must not clear the Admin margin")
 }
 
-// UpdateMarginOverride writes only the margin, so setting it never rewrites the
-// declared facts, and clearing it stores NULL.
+// UpdateMarginOverride writes only the margin, so a margin write cannot carry a
+// stale copy of the declared facts back over a rename that committed in between,
+// and clearing it stores NULL.
 func TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts(t *testing.T) {
 	ctx := context.Background()
 	repo := newRepo(t)
@@ -139,21 +140,51 @@ func TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts(t *testing.T) 
 	product := newProduct(1)
 	require.NoError(t, repo.Create(ctx, product))
 
-	override := int64(2000)
-	require.NoError(t, repo.UpdateMarginOverride(ctx, product.ID, &override))
+	// Keep the stale copy, then rename through the facts write: a margin write
+	// built on the stale struct must not restore the old name.
+	stale := *product
+	product.Name = "Harian 20 Mbps"
+	require.NoError(t, repo.Update(ctx, product, repository.ProductPatch{Facts: true}))
 
-	got, err := repo.GetByID(ctx, product.ID)
+	override := int64(2000)
+	require.NoError(t, repo.UpdateMarginOverride(ctx, stale.ID, &override))
+
+	got, err := repo.GetByID(ctx, stale.ID)
 	require.NoError(t, err)
-	assert.Equal(t, "Harian 10 Mbps", got.Name)
+	assert.Equal(t, "Harian 20 Mbps", got.Name, "the margin write must not restore a stale fact")
 	assert.Equal(t, int64(5000), got.BasePrice)
-	assert.Equal(t, "harian-10m", got.ProfileRef)
 	require.NotNil(t, got.MarginOverride)
 	assert.Equal(t, int64(2000), *got.MarginOverride)
 
-	require.NoError(t, repo.UpdateMarginOverride(ctx, product.ID, nil))
+	require.NoError(t, repo.UpdateMarginOverride(ctx, stale.ID, nil))
 
-	cleared, err := repo.GetByID(ctx, product.ID)
+	cleared, err := repo.GetByID(ctx, stale.ID)
 	require.NoError(t, err)
 	assert.Nil(t, cleared.MarginOverride)
-	assert.Equal(t, int64(5000), cleared.BasePrice)
+	assert.Equal(t, "Harian 20 Mbps", cleared.Name)
+}
+
+// A status-only patch writes status and leaves the declared facts alone, so a
+// publish cannot carry a stale name or price back either.
+func TestCatalogRepository_UpdateStatusOnlyKeepsFacts(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	product := newProduct(1)
+	require.NoError(t, repo.Create(ctx, product))
+
+	renamed := *product
+	renamed.Name = "Harian 20 Mbps"
+	renamed.BasePrice = 7000
+	require.NoError(t, repo.Update(ctx, &renamed, repository.ProductPatch{Facts: true}))
+
+	// The publish path still holds the struct read before the rename.
+	product.Status = entity.ProductStatusPublished
+	require.NoError(t, repo.Update(ctx, product, repository.ProductPatch{Status: true}))
+
+	got, err := repo.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, entity.ProductStatusPublished, got.Status)
+	assert.Equal(t, "Harian 20 Mbps", got.Name)
+	assert.Equal(t, int64(7000), got.BasePrice)
 }

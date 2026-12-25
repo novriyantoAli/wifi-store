@@ -133,17 +133,22 @@ func (s *catalogService) Update(
 	}
 
 	next := *product
+	var patch repository.ProductPatch
 	if req.Name != nil {
 		next.Name = strings.TrimSpace(*req.Name)
+		patch.Facts = true
 	}
 	if req.Specifications != nil {
 		next.Specifications = specificationEntities(*req.Specifications)
+		patch.Facts = true
 	}
 	if req.ProfileRef != nil {
 		next.ProfileRef = strings.TrimSpace(*req.ProfileRef)
+		patch.Facts = true
 	}
 	if req.BasePrice != nil {
 		next.BasePrice = *req.BasePrice
+		patch.Facts = true
 	}
 	if err := validateFacts(
 		next.Name, specificationDTOs(next.Specifications), next.ProfileRef, next.BasePrice,
@@ -157,9 +162,10 @@ func (s *catalogService) Update(
 			return nil, err
 		}
 		next.Status = status
+		patch.Status = true
 	}
 
-	if err := s.repo.Update(ctx, &next); err != nil {
+	if err := s.repo.Update(ctx, &next, patch); err != nil {
 		return nil, response.NewInternalServerException("failed to update product").WithCause(err)
 	}
 
@@ -291,7 +297,7 @@ func resolveStatus(
 		return current, response.NewBadRequestException("status must be published or archived")
 	}
 	if !canTransition(current, status) {
-		return current, response.NewBadRequestException(fmt.Sprintf(
+		return current, response.NewConflictException(fmt.Sprintf(
 			"product cannot move from %s to %s", current.String(), status.String()))
 	}
 	if status == entity.ProductStatusPublished &&

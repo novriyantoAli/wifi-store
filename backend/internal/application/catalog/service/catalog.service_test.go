@@ -349,7 +349,7 @@ func TestProductStatus_OnlyListedTransitions(t *testing.T) {
 
 	// draft → archived is not in the matrix.
 	_, err := h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &archived})
-	assertCode(t, err, enum.CodeInvalidPayload)
+	assertCode(t, err, enum.CodeConflict)
 
 	stored, err := h.products.GetByID(ctx, product.ID)
 	require.NoError(t, err)
@@ -369,7 +369,7 @@ func TestProductStatus_OnlyListedTransitions(t *testing.T) {
 
 	// archived is terminal: it cannot be published again.
 	_, err = h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &published})
-	assertCode(t, err, enum.CodeInvalidPayload)
+	assertCode(t, err, enum.CodeConflict)
 
 	stored, err = h.products.GetByID(ctx, product.ID)
 	require.NoError(t, err)
@@ -408,6 +408,27 @@ func TestProductUpdate_KeepsAdminMarginOverride(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, storefront.Products, 1)
 	assert.Equal(t, int64(8000), storefront.Products[0].FinalPrice)
+}
+
+// AC-CATALOG-005 across the domains: a margin set through the catalog operation
+// survives an Admin decision that writes the Provider row. The decision names its
+// columns, so the copy it read before the margin change cannot revert it.
+func TestProviderDecision_KeepsMargin(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusPending, 0)
+
+	margin := int64(2500)
+	_, err := h.svc.SetProviderMargin(ctx, provider.ID, &dto.SetProviderMarginRequest{Margin: &margin})
+	require.NoError(t, err)
+
+	// h.approve writes Provider from the struct seeded before the margin change.
+	h.approve(t, provider)
+
+	stored, err := h.providers.GetByID(ctx, provider.ID)
+	require.NoError(t, err)
+	assert.Equal(t, providerEntity.ProviderStatusApproved, stored.Status)
+	assert.Equal(t, int64(2500), stored.Margin, "an approval must not revert the Admin margin")
 }
 
 // AC-STORE-001: the Storefront is public and lists each published Product's name,

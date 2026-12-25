@@ -240,13 +240,17 @@ func TestCatalogSetProductMargin_RejectsMissingMargin(t *testing.T) {
 	assert.Equal(t, "INVALID_PAYLOAD", string(decode(t, w).Code))
 }
 
+// A present but unparseable margin says so; it must not reuse the wording meant
+// for an absent field, which `required` rejects before the parser ever runs.
 func TestCatalogSetProductMargin_RejectsNonNumeric(t *testing.T) {
 	stub := &stubCatalog{}
 
 	w := do(setup(stub), http.MethodPatch, "/api/v1/admin/products/9/margin", `{"margin": "high"}`)
 
 	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Equal(t, "INVALID_PAYLOAD", string(decode(t, w).Code))
+	env := decode(t, w)
+	assert.Equal(t, "INVALID_PAYLOAD", string(env.Code))
+	assert.Contains(t, env.Message, "integer or null")
 }
 
 func TestCatalogUpdate_InvalidID(t *testing.T) {

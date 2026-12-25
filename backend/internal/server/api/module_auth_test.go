@@ -121,6 +121,22 @@ func TestAdminGroup_RejectsStaffRoles(t *testing.T) {
 	}
 }
 
+// AC-CATALOG-010: margin is Admin-owned. Both margin routes live on the admin
+// group, so a Provider User cannot set its own margin, let alone another's.
+func TestMargin_ProviderRoleForbidden(t *testing.T) {
+	router, tokens := setupServer(t)
+
+	for _, path := range []string{
+		"/api/v1/admin/providers/9/margin",
+		"/api/v1/admin/products/9/margin",
+	} {
+		w := callAs(t, router, tokens, 7, userEntity.UserRoleProvider, http.MethodPatch, path, "")
+
+		assert.Equal(t, http.StatusForbidden, w.Code, path)
+		assert.Equal(t, string(enum.CodeForbidden), envelopeCode(t, w), path)
+	}
+}
+
 // AC-PROV-012 end to end: the token says provider, the membership table does not
 // back it, so the Provider endpoint refuses the call.
 func TestProviderGroup_RejectsProviderRoleWithoutMembership(t *testing.T) {

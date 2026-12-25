@@ -124,7 +124,7 @@ the command, the commit, and the observed result.
 
 | `E-04` | `go test -race ./internal/application/wallet/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_wallet_ledger`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `374ec6b` | wallet package/handler/repository/service `ok` under `-race` (`TestLedger_BalanceIsSumOfEntries`, `TestLedger_WriteLogCarriesNoSensitiveFields`, `TestCheckout_InsufficientBalanceWritesNothing`, `TestWallet_OtherAccountNotFound`, `TestWallet_NoSensitiveFields`); full suite `ok` under `-race` incl. `test/integration`; vet silent; build ok; lint `0 issues`; Swagger shows `GET /wallet` with no drift; migration `20261224141145_add_wallet_ledger` applies, rolls back, and reapplies cleanly and status shows 4 applied / 0 pending; all four repo checks pass |
 
-| `E-05` | `go test -race ./internal/application/catalog/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_product_catalog`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh`; booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `1e9b9c8` | catalog handler, repository, and service `ok` under `-race` (`TestProductCreate_RequiresDeclaredFacts`, `TestProductPublish_RequiresApprovedProvider`, `TestProductArchive_HidesFromStorefront`, `TestPrice_ProviderMarginDefault`, `TestPrice_ProductOverrideWins`, `TestMargin_RejectsOutOfBounds`, `TestStorefront_ListsPublishedProducts`, `TestStorefront_UnapprovedProviderIsNotFound`, `TestStorefront_OmitsPrivateFields`, `TestStorefront_SalesSuspendedNotPurchasable`, and after the review fixes `TestCatalogRepository_CreateAndGet`, `TestCatalogRepository_GetByProviderAndIDScopesRead`, `TestCatalogRepository_ListPublishedByProvider`, `TestCatalogRepository_UpdateKeepsAdminMargin`, `TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts`, `TestProductUpdate_KeepsAdminMarginOverride`, `TestProductStatus_OnlyListedTransitions`); full suite `ok` under `-race` (37 packages, incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists `POST /provider/products`, `PATCH /provider/products/{id}`, `PATCH /admin/providers/{id}/margin`, `PATCH /admin/products/{id}/margin`, and `GET /storefront/{provider_key}` with no drift; migration `20261224213250_add_product_catalog` (products table with jsonb `specifications`) applies, rolls back, and reapplies cleanly and status shows 5 applied / 0 pending; all four repo checks pass; booted API: `/healthz` `200`, public Storefront `404 NOT_FOUND` and protected catalog routes `401 UNAUTHORIZED` without a token |
+| `E-05` | `go test -race ./internal/application/catalog/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_product_catalog`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh`; booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `1e9b9c8` | catalog handler, repository, and service `ok` under `-race` (`TestProductCreate_RequiresDeclaredFacts`, `TestProductPublish_RequiresApprovedProvider`, `TestProductArchive_HidesFromStorefront`, `TestPrice_ProviderMarginDefault`, `TestPrice_ProductOverrideWins`, `TestMargin_RejectsOutOfBounds`, `TestStorefront_ListsPublishedProducts`, `TestStorefront_UnapprovedProviderIsNotFound`, `TestStorefront_OmitsPrivateFields`, `TestStorefront_SalesSuspendedNotPurchasable`, and after the review fixes `TestCatalogRepository_CreateAndGet`, `TestCatalogRepository_GetByProviderAndIDScopesRead`, `TestCatalogRepository_ListPublishedByProvider`, `TestCatalogRepository_UpdateKeepsAdminMargin`, `TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts`, `TestProductUpdate_KeepsAdminMarginOverride`, `TestProductStatus_OnlyListedTransitions`, `TestCatalogRepository_UpdateStatusOnlyKeepsFacts`, `TestProviderDecision_KeepsMargin`); the Storefront margin route refuses a `provider` Role (`TestMargin_ProviderRoleForbidden` in `internal/server/api`); full suite `ok` under `-race` (incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists `POST /provider/products`, `PATCH /provider/products/{id}`, `PATCH /admin/providers/{id}/margin`, `PATCH /admin/products/{id}/margin`, and `GET /storefront/{provider_key}` with no drift; migration `20261224213250_add_product_catalog` (products table with jsonb `specifications`) applies, rolls back, and reapplies cleanly and status shows 5 applied / 0 pending; all four repo checks pass; booted API: `/healthz` `200`, public Storefront `404 NOT_FOUND` and protected catalog routes `401 UNAUTHORIZED` without a token |
 
 ## Task Graph
 
@@ -248,8 +248,15 @@ the block stays where it is; the graph below shows the real order.
       `TestPrice_ProductOverrideWins`, `TestMargin_RejectsOutOfBounds`,
       `TestStorefront_ListsPublishedProducts`, `TestStorefront_UnapprovedProviderIsNotFound`,
       `TestStorefront_OmitsPrivateFields`, `TestStorefront_SalesSuspendedNotPurchasable`); the
-      repository suite added by the review `TestCatalogRepository_CreateAndGet`, `TestCatalogRepository_GetByProviderAndIDScopesRead`, `TestCatalogRepository_ListPublishedByProvider`, `TestCatalogRepository_UpdateKeepsAdminMargin`, `TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts`, `TestProductUpdate_KeepsAdminMarginOverride`, `TestProductStatus_OnlyListedTransitions`);
-      full suite `ok` under `-race` (37 packages, incl. `test/integration`); vet silent; build ok; lint
+      repository suite added by the review (`TestCatalogRepository_CreateAndGet`,
+      `TestCatalogRepository_GetByProviderAndIDScopesRead`,
+      `TestCatalogRepository_ListPublishedByProvider`,
+      `TestCatalogRepository_UpdateKeepsAdminMargin`,
+      `TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts`,
+      `TestCatalogRepository_UpdateStatusOnlyKeepsFacts`); the cross-domain and route guards
+      `TestProductUpdate_KeepsAdminMarginOverride`, `TestProductStatus_OnlyListedTransitions`,
+      `TestProviderDecision_KeepsMargin`, and `TestMargin_ProviderRoleForbidden`;
+      full suite `ok` under `-race` (incl. `test/integration`); vet silent; build ok; lint
       `0 issues`; Swagger lists the five new operations with no drift; migration
       `20261224213250_add_product_catalog` applies, rolls back, and reapplies cleanly and status
       shows 5 applied / 0 pending; all four repo checks pass; booted API: `/healthz` `200`, public
@@ -284,7 +291,18 @@ the block stays where it is; the graph below shows the real order.
       transitions are now the requirements' matrix — `draft`→`published`→`archived`, with a repeat
       of the current state a no-op because `API-CATALOG-002` is repeatable — so an archived Product
       cannot be resurrected and a `draft` cannot be archived directly
-      (`TestProductStatus_OnlyListedTransitions`). The `price` rule is still unexported: T-007 must
+      (`TestProductStatus_OnlyListedTransitions`). A transition outside the matrix is `409 CONFLICT`:
+      the contract's failure table for `API-CATALOG-002` lists no row for an illegal transition, and
+      `409` is the code the requirements use for every other state conflict (`captive_session` re-bind,
+      `provider` not pending), so the choice is recorded here rather than invented silently. The same
+      lost-update class was closed one file over: `provider.repository.Update` now writes only the
+      decision columns, so an approve/reject cannot revert a margin set in between
+      (`TestProviderDecision_KeepsMargin`), and the Product write selects only the columns a request
+      carried, so a rename cannot write back the status another request just changed
+      (`TestCatalogRepository_UpdateStatusOnlyKeepsFacts`). `AC-CATALOG-010`'s test
+      (`TestMargin_ProviderRoleForbidden`) now exists on both margin routes instead of being cited
+      before it did, and `API-CATALOG-004`'s `margin` is published as `x-nullable` so a generated client
+      can express "clear the override". The `price` rule is still unexported: T-007 must
       widen this interface to snapshot it (`AC-CATALOG-009`), and its absence is why no Order path
       recomputes a price here.
 

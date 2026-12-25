@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 
@@ -106,6 +105,7 @@ func (h *CatalogHandler) Create(c *gin.Context) {
 // @Failure 401 {object} types.ResponseAPI "Authentication required"
 // @Failure 403 {object} types.ResponseAPI "Publishing needs an approved Provider"
 // @Failure 404 {object} types.ResponseAPI "Product not found for this Provider"
+// @Failure 409 {object} types.ResponseAPI "The requested transition is not in the state matrix"
 // @Router /provider/products/{id} [patch]
 func (h *CatalogHandler) Update(c *gin.Context) {
 	p, ok := providerScope(c)
@@ -216,11 +216,7 @@ func (h *CatalogHandler) SetProductMargin(c *gin.Context) {
 
 	value, err := req.Value()
 	if err != nil {
-		if errors.Is(err, dto.ErrMissingMargin) {
-			response.Render(c, response.NewBadRequestException("margin is required"))
-			return
-		}
-		response.Render(c, response.NewBadRequestException("invalid margin"))
+		response.Render(c, response.NewBadRequestException(err.Error()))
 		return
 	}
 
