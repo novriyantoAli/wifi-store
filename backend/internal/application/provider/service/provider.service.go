@@ -366,6 +366,9 @@ func (s *providerService) approve(
 		}
 		return nil
 	}); err != nil {
+		if errors.Is(err, repository.ErrNotPending) {
+			return nil, response.NewConflictException("provider is not pending")
+		}
 		return nil, response.NewInternalServerException("failed to approve provider").WithCause(err)
 	}
 
@@ -394,6 +397,9 @@ func (s *providerService) reject(
 	if err := s.tx.Transaction(ctx, func(ctx context.Context) error {
 		return s.repo.Update(ctx, provider)
 	}); err != nil {
+		if errors.Is(err, repository.ErrNotPending) {
+			return nil, response.NewConflictException("provider is not pending")
+		}
 		return nil, response.NewInternalServerException("failed to reject provider").WithCause(err)
 	}
 
@@ -499,7 +505,12 @@ func (s *providerService) uniqueKey(ctx context.Context, name string) (string, e
 	for i := 0; i < 50; i++ {
 		candidate := base
 		if i > 0 {
+			// base stays within maxProviderKeyLength-keySuffixRoom, so the suffix
+			// cannot push the key past the contract's ceiling.
 			candidate = fmt.Sprintf("%s-%d", base, i+1)
+		}
+		if len(candidate) < minProviderKeyLength {
+			continue
 		}
 		_, err := s.repo.GetByKey(ctx, candidate)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -545,8 +556,37 @@ func hashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// slugify turns a Provider name into a stable, URL-safe Storefront key.
+// Provider key window from API-STORE-001: the Storefront path is 6–40 characters
+// of [a-z0-9-]. A generated key has to land inside it, or an approved Provider's
+// Storefront would answer NOT_FOUND forever.
+const (
+	minProviderKeyLength = 6
+	maxProviderKeyLength = 40
+	// keySuffixRoom is what uniqueKey may append as "-NN".
+	keySuffixRoom = 3
+)
+
+// slugify turns a Provider name into a stable, URL-safe Storefront key inside the
+// contract's window. A name that slugs shorter than the floor gains a short
+// deterministic suffix from its own bytes, so the key still fits [a-z0-9-] and is
+// reproducible; a name that slugs longer is cut at the ceiling, leaving room for
+// uniqueKey's "-NN".
 func slugify(name string) string {
+	slug := strings.Trim(slugRunes(name), "-")
+	if slug == "" {
+		slug = "provider"
+	}
+	if len(slug) > maxProviderKeyLength-keySuffixRoom {
+		slug = strings.Trim(slug[:maxProviderKeyLength-keySuffixRoom], "-")
+	}
+	if len(slug) < minProviderKeyLength {
+		sum := sha256.Sum256([]byte(name))
+		slug = fmt.Sprintf("%s-%x", slug, sum[:2])
+	}
+	return slug
+}
+
+func slugRunes(name string) string {
 	var b strings.Builder
 	lastDash := false
 	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
@@ -561,5 +601,5 @@ func slugify(name string) string {
 			}
 		}
 	}
-	return strings.Trim(b.String(), "-")
+	return b.String()
 }

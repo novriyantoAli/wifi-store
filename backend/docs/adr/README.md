@@ -20,6 +20,7 @@ If you are a new engineer, read the ADR index below before diving into code or t
 | [0004](0004-credit-provider-earnings-at-provisioning.md) | Credit provider earnings at provisioning and hold settlement before payout | Accepted | 2026-12-23 |
 | [0005](0005-provision-through-a-provider-adapter-port.md) | Provision hotspot credentials through a provider adapter port | Accepted | 2026-12-23 |
 | [0006](0006-model-providers-as-an-aggregate-with-membership.md) | Model providers as an aggregate with a membership-bound role | Accepted | 2026-12-23 |
+| [0007](0007-let-catalog-write-the-admin-margin.md) | Let the catalog domain write the Admin-owned margin | Accepted | 2026-12-25 |
 
 ## How to add an ADR
 

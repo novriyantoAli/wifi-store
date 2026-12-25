@@ -30,7 +30,7 @@ acceptance criterion still awaits its owner's evidence.
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
 | `AC-PROV-001` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | E-02 |
-| `AC-PROV-002` | API-STORE-001, API-ORDER-001 | `T-003`, `T-007` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30), [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | Storefront half TestStorefront_UnapprovedProviderIsNotFound (`T-003`), checkout half TestCheckout_UnapprovedProviderRejected (`T-007`) | `E-05` |
+| `AC-PROV-002` | API-STORE-001, API-ORDER-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound | `E-05` |
 | `AC-PROV-003` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_GrantsProviderRole | E-02 |
 | `AC-PROV-004` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_BankHolderMismatchRejected | E-02 |
 | `AC-PROV-005` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_RejectRecordsReason | E-02 |
@@ -227,7 +227,7 @@ the block stays where it is; the graph below shows the real order.
   - Depends on: `T-001`
   - Requirements: `REQ-CATALOG-001`, `REQ-CATALOG-002`, `REQ-STORE-001`
   - Acceptance criteria: `AC-CATALOG-001`–`AC-CATALOG-003`, `AC-CATALOG-005`–`AC-CATALOG-007`,
-    `AC-STORE-001`–`AC-STORE-004`
+    `AC-CATALOG-010`, `AC-STORE-001`–`AC-STORE-004`
   - Contract operations: `API-CATALOG-001`–`API-CATALOG-004`, `API-STORE-001`
   - Scope: `Product` entity with jsonb specifications and `profile_ref`; price computation
     (`base + (override ?? provider.margin)`); public projection containing no private field;
@@ -286,10 +286,19 @@ the block stays where it is; the graph below shows the real order.
       (`TestStorefront_RejectsMalformedKey`). The Storefront handler emits
       `Cache-Control: public, max-age=30`, so the operation's "safe, cacheable for 30 seconds"
       attribute holds at the transport, not only as advice to the portal
-      (`TestStorefront_PubliclyReachable`).
+      (`TestStorefront_PubliclyReachable`), and a failure answers `no-store` so a shared cache cannot
+      keep serving `NOT_FOUND` after approval. Enforcing the key format exposed a defect in `T-001`'s
+      generator: `slugify` could produce a 4-character key (`"Kopi"`) or a 150-character one, either of
+      which the Storefront now refuses, so an approved Provider could never be found. `slugify` is
+      bounded to the contract's window here (`TestSlugify_StaysInsideTheStorefrontKeyWindow`), padding
+      short names from their own bytes and cutting long ones to leave room for the uniqueness suffix.
+      Two review points are recorded rather than changed: the `dto` `validate` bounds are counted in
+      runes to match the service (`TestProductCreate_CountsCharactersNotBytes`), and `provider.repository.Update`
+      now writes only while the Provider is still `pending` (`TestProviderRepository_DecisionRefusesANonPendingProvider`),
+      which turns two racing decisions into the `409` the provider contract already defines.
       `AC-CATALOG-010`'s margin-route gate was `E-03`'s while no test addressed the margin routes;
-      this ticket adds `TestMargin_ProviderRoleForbidden` on both of them, so the row now owns its
-      evidence. The review of this ticket fixed two defects rather than deferring them:
+      this ticket adds `TestMargin_ProviderRoleForbidden` on both margin routes, so the row now owns
+      its evidence. The review of this ticket fixed two defects rather than deferring them:
       `CatalogRepository.Update` now names the columns a Provider owns, so a Provider edit can no
       longer rewrite `margin_override` from its earlier read and discard an Admin margin
       (`TestCatalogRepository_UpdateKeepsAdminMargin`), and `UpdateMarginOverride` writes that one
@@ -298,10 +307,9 @@ the block stays where it is; the graph below shows the real order.
       transitions are now the requirements' matrix — `draft`→`published`→`archived`, with a repeat
       of the current state a no-op because `API-CATALOG-002` is repeatable — so an archived Product
       cannot be resurrected and a `draft` cannot be archived directly
-      (`TestProductStatus_OnlyListedTransitions`). A transition outside the matrix is `409 CONFLICT`:
-      the contract's failure table for `API-CATALOG-002` lists no row for an illegal transition, and
-      `409` is the code the requirements use for every other state conflict (`captive_session` re-bind,
-      `provider` not pending), so the choice is recorded here rather than invented silently. The same
+      (`TestProductStatus_OnlyListedTransitions`). A transition outside the matrix is
+      `400 INVALID_PAYLOAD`, the code `API-CATALOG-002`'s failure table already carries: the contract
+      lists no separate code for an illegal transition, so none is added. The same
       lost-update class was closed one file over: `provider.repository.Update` now writes only the
       decision columns, so an approve/reject cannot revert a margin set in between
       (`TestProviderDecision_KeepsMargin`), and the Product write selects only the columns a request

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"vibe-ddd-golang/internal/application/catalog/entity"
 	"vibe-ddd-golang/internal/common/params"
@@ -40,20 +41,53 @@ type catalogRepository struct {
 	logger *zap.Logger
 }
 
-// ProductPatch names the column sets one API-CATALOG-002 request may write. Facts
-// are the declared columns a Provider owns; Status is the publication state. A
-// request that carries one of them must not write the other back from a stale
-// read, which is how a rename would otherwise resurrect an archived Product.
-// margin_override belongs to neither: it is Admin-owned (API-CATALOG-004).
+// marginOverrideColumn is the Admin-owned column, named once so the column guard
+// test can prove it both exists and has exactly one writer.
+const marginOverrideColumn = "margin_override"
+
+// ErrStatusChanged reports a status write that lost a race: the Product moved on
+// since the request read it, so the transition was refused rather than applied to
+// a state the caller never saw.
+var ErrStatusChanged = errors.New("product status changed")
+
+// ErrProductGone reports a write whose row no longer exists.
+var ErrProductGone = errors.New("product is gone")
+
+// ProductPatch names exactly what one API-CATALOG-002 request carried. Naming the
+// fields one by one means a patch cannot write back a stale copy of a field the
+// request never mentioned, which is how a rename would otherwise resurrect an
+// archived Product or undo a price change. margin_override belongs to none of
+// these: it is Admin-owned (API-CATALOG-004).
 type ProductPatch struct {
-	Facts  bool
-	Status bool
+	Name           bool
+	Specifications bool
+	ProfileRef     bool
+	BasePrice      bool
+	// Status moves the publication state, and only while the stored status still
+	// equals StatusFrom.
+	Status     bool
+	StatusFrom entity.ProductStatus
 }
 
-// factColumns are the Product columns API-CATALOG-001 and API-CATALOG-002 let a
-// Provider write. The list stays narrow on purpose: every column here is written
-// from the read the service made before the update.
-var factColumns = []string{"name", "specifications", "profile_ref", "base_price"}
+// columns is the SET list for this patch, in a stable order.
+func (p ProductPatch) columns() []string {
+	columns := make([]string, 0, 5)
+	for _, field := range []struct {
+		written bool
+		column  string
+	}{
+		{p.Name, "name"},
+		{p.Specifications, "specifications"},
+		{p.ProfileRef, "profile_ref"},
+		{p.BasePrice, "base_price"},
+		{p.Status, "status"},
+	} {
+		if field.written {
+			columns = append(columns, field.column)
+		}
+	}
+	return columns
+}
 
 func NewCatalogRepository(p params.Params, logger *zap.Logger) CatalogRepository {
 	return &catalogRepository{db: p.MainDB, logger: logger}
@@ -70,13 +104,7 @@ func (r *catalogRepository) Create(ctx context.Context, product *entity.Product)
 func (r *catalogRepository) Update(
 	ctx context.Context, product *entity.Product, patch ProductPatch,
 ) error {
-	columns := make([]string, 0, len(factColumns)+1)
-	if patch.Facts {
-		columns = append(columns, factColumns...)
-	}
-	if patch.Status {
-		columns = append(columns, "status")
-	}
+	columns := patch.columns()
 	if len(columns) == 0 {
 		return nil
 	}
@@ -85,19 +113,40 @@ func (r *catalogRepository) Update(
 		zap.Uint("id", product.ID),
 		zap.String("status", product.Status.String()),
 		zap.Strings("columns", columns))
-	return r.db.WithContext(ctx).Model(&entity.Product{}).
-		Where("id = ?", product.ID).
-		Select(columns).
-		Updates(product).Error
+	query := r.db.WithContext(ctx).Model(&entity.Product{}).Where("id = ?", product.ID)
+	if patch.Status {
+		// The transition was decided against StatusFrom; if the row moved on, the
+		// write matches nothing instead of overwriting the newer state.
+		query = query.Where("status = ?", patch.StatusFrom)
+	}
+
+	result := query.Select(columns).Updates(product)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		if patch.Status {
+			return ErrStatusChanged
+		}
+		return ErrProductGone
+	}
+	return nil
 }
 
 func (r *catalogRepository) UpdateMarginOverride(
 	ctx context.Context, id uint, margin *int64,
 ) error {
 	r.logger.Info("Setting product margin", zap.Uint("id", id))
-	return r.db.WithContext(ctx).Model(&entity.Product{}).
+	result := r.db.WithContext(ctx).Model(&entity.Product{}).
 		Where("id = ?", id).
-		Update("margin_override", margin).Error
+		Update(marginOverrideColumn, margin)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrProductGone
+	}
+	return nil
 }
 
 func (r *catalogRepository) GetByID(ctx context.Context, id uint) (*entity.Product, error) {

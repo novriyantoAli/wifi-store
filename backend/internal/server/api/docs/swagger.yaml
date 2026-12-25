@@ -181,7 +181,6 @@ definitions:
   dto.SetProviderMarginRequest:
     properties:
       margin:
-        minimum: 0
         type: integer
     required:
     - margin
@@ -1140,10 +1139,6 @@ paths:
             $ref: '#/definitions/types.ResponseAPI'
         "404":
           description: Product not found for this Provider
-          schema:
-            $ref: '#/definitions/types.ResponseAPI'
-        "409":
-          description: The requested transition is not in the state matrix
           schema:
             $ref: '#/definitions/types.ResponseAPI'
       security:

@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"slices"
 	"sync"
 	"testing"
 
@@ -12,35 +11,48 @@ import (
 	"gorm.io/gorm/schema"
 )
 
-// Every Product column has exactly one writer, and this test is what forces the
-// next entity field to pick one. A new column that belongs to neither factColumns
-// nor the two single-column writes would otherwise be silently dropped by every
-// write path, with all other tests still green.
-func TestCatalogRepository_EveryColumnHasAWriter(t *testing.T) {
-	parsed, err := schema.Parse(&entity.Product{}, &sync.Map{}, schema.NamingStrategy{})
-	require.NoError(t, err)
+// readOnlyProductColumns are the Product columns no service write names: the
+// primary key, the owner set at creation, and the timestamps GORM maintains.
+var readOnlyProductColumns = []string{"id", "provider_id", "created_at", "updated_at"}
 
-	declared := make([]string, 0, len(parsed.Fields))
-	for _, field := range parsed.Fields {
-		declared = append(declared, field.DBName)
-	}
+// Every Product column has exactly one writer, and every named writer is a real
+// column. Without this, a new entity field is silently dropped by every write path
+// while the whole suite stays green, and a renamed column keeps a write that can
+// never match.
+func TestCatalogRepository_EveryColumnHasAWriter(t *testing.T) {
+	declared := productColumns(t)
+
+	// Every column the patch type can name, plus the Admin-owned margin column.
+	writers := ProductPatch{
+		Name: true, Specifications: true, ProfileRef: true, BasePrice: true, Status: true,
+	}.columns()
+	writers = append(writers, marginOverrideColumn)
 
 	unowned := make(map[string]bool, len(declared))
 	for _, column := range declared {
 		unowned[column] = true
 	}
-	for _, column := range append(slices.Clone(factColumns),
-		"status",          // ProductPatch.Status
-		"margin_override", // UpdateMarginOverride
-		"id",              // the primary key updates nothing
-		"provider_id",     // set at creation, never rewritten
-		"created_at",
-		"updated_at", // GORM bumps it on every write
-	) {
+	for _, column := range append(writers, readOnlyProductColumns...) {
 		delete(unowned, column)
 	}
-
 	assert.Empty(t, unowned,
-		"a new Product column needs a writer: add it to factColumns, give it its own "+
-			"single-column write, or list it above as read-only")
+		"a new Product column needs a writer: add it to ProductPatch.columns, give it its own "+
+			"single-column write, or list it in readOnlyProductColumns")
+
+	for _, column := range writers {
+		assert.Contains(t, declared, column,
+			"%s is written but the Product has no such column", column)
+	}
+}
+
+func productColumns(t *testing.T) []string {
+	t.Helper()
+	parsed, err := schema.Parse(&entity.Product{}, &sync.Map{}, schema.NamingStrategy{})
+	require.NoError(t, err)
+
+	columns := make([]string, 0, len(parsed.Fields))
+	for _, field := range parsed.Fields {
+		columns = append(columns, field.DBName)
+	}
+	return columns
 }

@@ -37,15 +37,6 @@ Wallets, refund and adjust up to a configured cap, and record manual top-ups. `a
 margin, and settlement powers, and is the only role that can exceed the cap. A Provider User may never
 approve its own Provider, set a margin, or decide its own withdrawal, and no role may act on another
 Provider's resources.
-
-The margin column of `providers` is written by the `catalog` domain, because the approved contract
-gives the Admin margin operations to it (`API-CATALOG-003`, `API-CATALOG-004`) alongside the Product
-override that shadows the same default. The write is narrow — `provider.repository.UpdateMargin`
-touches that one column — and the Provider's own writes name their columns too, so no path can revert
-a margin it read earlier. Splitting the margin operations back across two domains would put the
-default and its override in different services for no gain; keeping the write narrow is what protects
-the aggregate's other state.
-
 ## Consequences
 
 **Positive**
@@ -55,8 +46,6 @@ the aggregate's other state.
   staff turnover does not move a balance.
 - Revoking a membership removes access immediately without touching the Account's login.
 - Refund power and payout power are separated by role rather than by trust.
-- Margin has one writer per path and one rule per price, so a decision, a Provider edit, or a Product
-  update cannot silently change what a Product costs.
 
 **Negative / tradeoffs**
 - Every `provider` request costs one extra read to resolve the membership, and a missing row is a

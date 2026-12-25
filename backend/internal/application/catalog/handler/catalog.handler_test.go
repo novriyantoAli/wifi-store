@@ -100,6 +100,8 @@ func TestStorefront_NotFound(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, w.Code)
 	assert.Equal(t, "NOT_FOUND", string(decode(t, w).Code))
+	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"),
+		"a failure must not be cached: a Provider approved later would stay NOT_FOUND")
 }
 
 // The handler refuses to answer without a principal, so mounting the Product
