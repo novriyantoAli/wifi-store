@@ -41,6 +41,7 @@ func RequestIDFromContext(ctx context.Context) string {
 
 // SetStartTime / StartTime — request edge time for runtimeMs.
 func SetStartTime(c *gin.Context, t time.Time) { c.Set(keyStartTime, t) }
+
 func StartTime(c *gin.Context) time.Time {
 	if v, ok := c.Get(keyStartTime); ok {
 		if t, ok := v.(time.Time); ok {

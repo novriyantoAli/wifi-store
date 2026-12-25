@@ -2,7 +2,6 @@ package handler
 
 import (
 	"net/http"
-	"strconv"
 
 	"vibe-ddd-golang/internal/application/user/dto"
 	"vibe-ddd-golang/internal/application/user/service"
@@ -27,15 +26,6 @@ func NewUserHandler(service service.UserService, logger *zap.Logger) *UserHandle
 	}
 }
 
-func parseID(c *gin.Context) (uint, bool) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		response.Render(c, response.NewBadRequestException("invalid id"))
-		return 0, false
-	}
-	return uint(id), true
-}
-
 // GetUser godoc
 // @Summary Get a user by ID
 // @Tags users
@@ -47,7 +37,7 @@ func parseID(c *gin.Context) (uint, bool) {
 // @Failure 404 {object} types.ResponseAPI "User not found"
 // @Router /users/{id} [get]
 func (h *UserHandler) GetUser(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := reqbind.PathID(c)
 	if !ok {
 		return
 	}
@@ -107,7 +97,7 @@ func (h *UserHandler) GetUsers(c *gin.Context) {
 // @Failure 409 {object} types.ResponseAPI "Email already exists"
 // @Router /users/{id} [put]
 func (h *UserHandler) UpdateUser(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := reqbind.PathID(c)
 	if !ok {
 		return
 	}
@@ -141,7 +131,7 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 // @Failure 404 {object} types.ResponseAPI "User not found"
 // @Router /users/{id} [delete]
 func (h *UserHandler) DeleteUser(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := reqbind.PathID(c)
 	if !ok {
 		return
 	}

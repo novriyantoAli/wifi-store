@@ -73,6 +73,31 @@ definitions:
     - description
     - user_id
     type: object
+  dto.CreateProductRequest:
+    properties:
+      base_price:
+        maximum: 10000000
+        type: integer
+      name:
+        maxLength: 120
+        minLength: 3
+        type: string
+      profile_ref:
+        maxLength: 64
+        minLength: 1
+        type: string
+      specifications:
+        items:
+          $ref: '#/definitions/dto.Specification'
+        maxItems: 10
+        minItems: 1
+        type: array
+    required:
+    - base_price
+    - name
+    - profile_ref
+    - specifications
+    type: object
   dto.DecisionRequest:
     properties:
       certificate_fingerprint:
@@ -145,6 +170,22 @@ definitions:
     required:
     - phone
     type: object
+  dto.SetProductMarginRequest:
+    properties:
+      margin:
+        type: integer
+        x-nullable: true
+    required:
+    - margin
+    type: object
+  dto.SetProviderMarginRequest:
+    properties:
+      margin:
+        minimum: 0
+        type: integer
+    required:
+    - margin
+    type: object
   dto.SetSwitchesRequest:
     properties:
       sales_suspended:
@@ -154,6 +195,20 @@ definitions:
     required:
     - sales_suspended
     - settlement_frozen
+    type: object
+  dto.Specification:
+    properties:
+      label:
+        maxLength: 40
+        minLength: 1
+        type: string
+      value:
+        maxLength: 60
+        minLength: 1
+        type: string
+    required:
+    - label
+    - value
     type: object
   dto.UpdatePaymentRequest:
     properties:
@@ -168,6 +223,30 @@ definitions:
         type: string
     required:
     - status
+    type: object
+  dto.UpdateProductRequest:
+    properties:
+      base_price:
+        maximum: 10000000
+        type: integer
+      name:
+        maxLength: 120
+        minLength: 3
+        type: string
+      profile_ref:
+        maxLength: 64
+        minLength: 1
+        type: string
+      specifications:
+        items:
+          $ref: '#/definitions/dto.Specification'
+        maxItems: 10
+        type: array
+      status:
+        enum:
+        - published
+        - archived
+        type: string
     type: object
   dto.UpdateUserRequest:
     properties:
@@ -289,6 +368,52 @@ info:
   title: Vibe DDD Golang API
   version: "1.0"
 paths:
+  /admin/products/{id}/margin:
+    patch:
+      consumes:
+      - application/json
+      description: Prices one Product differently from its Provider default. An explicit
+        null clears the override.
+      parameters:
+      - description: Product ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Margin in IDR or null
+        in: body
+        name: margin
+        required: true
+        schema:
+          $ref: '#/definitions/dto.SetProductMarginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Product with the effective margin
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Margin missing or outside the configured bounds
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "403":
+          description: Admin role required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "404":
+          description: Product not found
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
+      summary: Set or clear a Product margin override
+      tags:
+      - catalog
   /admin/providers/{id}/decision:
     post:
       consumes:
@@ -339,6 +464,52 @@ paths:
       summary: Decide a Provider application
       tags:
       - provider
+  /admin/providers/{id}/margin:
+    patch:
+      consumes:
+      - application/json
+      description: Sets the dealer margin used by the Provider's Products without
+        an override.
+      parameters:
+      - description: Provider ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Margin in IDR
+        in: body
+        name: margin
+        required: true
+        schema:
+          $ref: '#/definitions/dto.SetProviderMarginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Margin set
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Margin outside the configured bounds
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "403":
+          description: Admin role required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "404":
+          description: Provider not found
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
+      summary: Set a Provider margin default
+      tags:
+      - catalog
   /admin/providers/{id}/switches:
     patch:
       consumes:
@@ -893,6 +1064,93 @@ paths:
       summary: Read my Provider profile
       tags:
       - provider
+  /provider/products:
+    post:
+      consumes:
+      - application/json
+      description: Declares a draft Product for the caller's Provider. No Provider
+        id is accepted in the request.
+      parameters:
+      - description: Product facts
+        in: body
+        name: product
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateProductRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Draft Product with margin and final_price
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Invalid payload
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "403":
+          description: provider Role with a live membership required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
+      summary: Create a Product
+      tags:
+      - catalog
+  /provider/products/{id}:
+    patch:
+      consumes:
+      - application/json
+      description: Partial update of the declared facts plus the published/archived
+        transition. A margin field is Admin-owned and ignored here.
+      parameters:
+      - description: Product ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Fields to change
+        in: body
+        name: product
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdateProductRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Updated Product
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Invalid payload
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "403":
+          description: Publishing needs an approved Provider
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "404":
+          description: Product not found for this Provider
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "409":
+          description: The requested transition is not in the state matrix
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
+      summary: Update, publish, or archive a Product
+      tags:
+      - catalog
   /readyz:
     get:
       produces:
@@ -905,6 +1163,30 @@ paths:
       summary: Readiness probe
       tags:
       - health
+  /storefront/{provider_key}:
+    get:
+      description: Public list of one approved Provider's published Products with
+        their price and purchasability. Exposes no private field.
+      parameters:
+      - description: Provider key
+        in: path
+        name: provider_key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Storefront projection
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "404":
+          description: Unknown, pending, or rejected Provider
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      summary: Read a Storefront
+      tags:
+      - catalog
   /users:
     get:
       parameters:

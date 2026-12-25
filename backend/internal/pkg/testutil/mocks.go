@@ -5,6 +5,7 @@ import (
 
 	authDto "vibe-ddd-golang/internal/application/auth/dto"
 	authEntity "vibe-ddd-golang/internal/application/auth/entity"
+	catalogDto "vibe-ddd-golang/internal/application/catalog/dto"
 	"vibe-ddd-golang/internal/application/payment/dto"
 	"vibe-ddd-golang/internal/application/payment/entity"
 	providerDto "vibe-ddd-golang/internal/application/provider/dto"
@@ -369,6 +370,10 @@ func (m *MockProviderRepository) UpdateSwitches(
 	return m.Called(ctx, id, salesSuspended, settlementFrozen).Error(0)
 }
 
+func (m *MockProviderRepository) UpdateMargin(ctx context.Context, id uint, margin int64) error {
+	return m.Called(ctx, id, margin).Error(0)
+}
+
 func (m *MockProviderRepository) GetByID(ctx context.Context, id uint) (*providerEntity.Provider, error) {
 	args := m.Called(ctx, id)
 	if args.Get(0) == nil {
@@ -498,4 +503,59 @@ func (m *MockProviderService) ProvisioningConfig(
 
 func (m *MockProviderService) AssertWithdrawable(ctx context.Context, providerID uint) error {
 	return m.Called(ctx, providerID).Error(0)
+}
+
+// MockCatalogService is a mock implementation of CatalogService.
+type MockCatalogService struct {
+	mock.Mock
+}
+
+func (m *MockCatalogService) Create(
+	ctx context.Context, providerID uint, req *catalogDto.CreateProductRequest,
+) (*catalogDto.ProductResponse, error) {
+	args := m.Called(ctx, providerID, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*catalogDto.ProductResponse), args.Error(1)
+}
+
+func (m *MockCatalogService) Update(
+	ctx context.Context, providerID, productID uint, req *catalogDto.UpdateProductRequest,
+) (*catalogDto.ProductResponse, error) {
+	args := m.Called(ctx, providerID, productID, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*catalogDto.ProductResponse), args.Error(1)
+}
+
+func (m *MockCatalogService) Storefront(
+	ctx context.Context, providerKey string,
+) (*catalogDto.StorefrontResponse, error) {
+	args := m.Called(ctx, providerKey)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*catalogDto.StorefrontResponse), args.Error(1)
+}
+
+func (m *MockCatalogService) SetProviderMargin(
+	ctx context.Context, providerID uint, req *catalogDto.SetProviderMarginRequest,
+) (*catalogDto.ProviderMarginResponse, error) {
+	args := m.Called(ctx, providerID, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*catalogDto.ProviderMarginResponse), args.Error(1)
+}
+
+func (m *MockCatalogService) SetProductMargin(
+	ctx context.Context, productID uint, margin *int64,
+) (*catalogDto.ProductResponse, error) {
+	args := m.Called(ctx, productID, margin)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*catalogDto.ProductResponse), args.Error(1)
 }

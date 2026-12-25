@@ -9,6 +9,7 @@ import (
 	"time"
 
 	authHandler "vibe-ddd-golang/internal/application/auth/handler"
+	catalogHandler "vibe-ddd-golang/internal/application/catalog/handler"
 	paymentHandler "vibe-ddd-golang/internal/application/payment/handler"
 	providerHandler "vibe-ddd-golang/internal/application/provider/handler"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
@@ -52,6 +53,7 @@ func setupServer(t *testing.T) (*gin.Engine, *jwt.Manager) {
 		&userHandler.UserHandler{},
 		&paymentHandler.PaymentHandler{},
 		&providerHandler.ProviderHandler{},
+		&catalogHandler.CatalogHandler{},
 		&walletHandler.WalletHandler{},
 		roleOnlyResolver{},
 		tokens,
@@ -116,6 +118,22 @@ func TestAdminGroup_RejectsStaffRoles(t *testing.T) {
 			assert.Equal(t, http.StatusForbidden, w.Code)
 			assert.Equal(t, string(enum.CodeForbidden), envelopeCode(t, w))
 		})
+	}
+}
+
+// AC-CATALOG-010: margin is Admin-owned. Both margin routes live on the admin
+// group, so a Provider User cannot set its own margin, let alone another's.
+func TestMargin_ProviderRoleForbidden(t *testing.T) {
+	router, tokens := setupServer(t)
+
+	for _, path := range []string{
+		"/api/v1/admin/providers/9/margin",
+		"/api/v1/admin/products/9/margin",
+	} {
+		w := callAs(t, router, tokens, 7, userEntity.UserRoleProvider, http.MethodPatch, path, "")
+
+		assert.Equal(t, http.StatusForbidden, w.Code, path)
+		assert.Equal(t, string(enum.CodeForbidden), envelopeCode(t, w), path)
 	}
 }
 

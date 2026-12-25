@@ -1,11 +1,21 @@
-// Package catalog is part of the provider marketplace (wifi-2).
-//
-// Module is registered in internal/server/api/providers.go before the domain
-// lands so composition lives in one place; the domain ticket adds its
-// repository, service, and handler providers to this file.
+// Package catalog is the marketplace product catalog (wifi-2): Provider-declared
+// Products, the one visible price, and the public Storefront projection.
 package catalog
 
-import "go.uber.org/fx"
+import (
+	"vibe-ddd-golang/internal/application/catalog/handler"
+	"vibe-ddd-golang/internal/application/catalog/repository"
+	"vibe-ddd-golang/internal/application/catalog/service"
+
+	"go.uber.org/fx"
+)
 
 // Module provides the catalog domain's dependencies.
-var Module = fx.Options()
+var Module = fx.Options(
+	fx.Provide(
+		repository.NewCatalogRepository,
+		service.NewProviderReader,
+		service.NewCatalogService,
+		handler.NewCatalogHandler,
+	),
+)

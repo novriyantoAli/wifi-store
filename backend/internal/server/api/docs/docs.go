@@ -24,6 +24,76 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/admin/products/{id}/margin": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Prices one Product differently from its Provider default. An explicit null clears the override.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "summary": "Set or clear a Product margin override",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Product ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Margin in IDR or null",
+                        "name": "margin",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.SetProductMarginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Product with the effective margin",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Margin missing or outside the configured bounds",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "Admin role required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "Product not found",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/providers/{id}/decision": {
             "post": {
                 "security": [
@@ -93,6 +163,76 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Provider is not pending",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/providers/{id}/margin": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sets the dealer margin used by the Provider's Products without an override.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "summary": "Set a Provider margin default",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Provider ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Margin in IDR",
+                        "name": "margin",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.SetProviderMarginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Margin set",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Margin outside the configured bounds",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "Admin role required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "Provider not found",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
@@ -950,6 +1090,139 @@ const docTemplate = `{
                 }
             }
         },
+        "/provider/products": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Declares a draft Product for the caller's Provider. No Provider id is accepted in the request.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "summary": "Create a Product",
+                "parameters": [
+                    {
+                        "description": "Product facts",
+                        "name": "product",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.CreateProductRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Draft Product with margin and final_price",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid payload",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "provider Role with a live membership required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
+        "/provider/products/{id}": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Partial update of the declared facts plus the published/archived transition. A margin field is Admin-owned and ignored here.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "summary": "Update, publish, or archive a Product",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Product ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields to change",
+                        "name": "product",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdateProductRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Updated Product",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid payload",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "Publishing needs an approved Provider",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "Product not found for this Provider",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "409": {
+                        "description": "The requested transition is not in the state matrix",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
         "/readyz": {
             "get": {
                 "produces": [
@@ -962,6 +1235,41 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
+        "/storefront/{provider_key}": {
+            "get": {
+                "description": "Public list of one approved Provider's published Products with their price and purchasability. Exposes no private field.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "summary": "Read a Storefront",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Provider key",
+                        "name": "provider_key",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Storefront projection",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown, pending, or rejected Provider",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
@@ -1367,6 +1675,39 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.CreateProductRequest": {
+            "type": "object",
+            "required": [
+                "base_price",
+                "name",
+                "profile_ref",
+                "specifications"
+            ],
+            "properties": {
+                "base_price": {
+                    "type": "integer",
+                    "maximum": 10000000
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "minLength": 3
+                },
+                "profile_ref": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "minLength": 1
+                },
+                "specifications": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/dto.Specification"
+                    }
+                }
+            }
+        },
         "dto.DecisionRequest": {
             "type": "object",
             "required": [
@@ -1469,6 +1810,30 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.SetProductMarginRequest": {
+            "type": "object",
+            "required": [
+                "margin"
+            ],
+            "properties": {
+                "margin": {
+                    "type": "integer",
+                    "x-nullable": true
+                }
+            }
+        },
+        "dto.SetProviderMarginRequest": {
+            "type": "object",
+            "required": [
+                "margin"
+            ],
+            "properties": {
+                "margin": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            }
+        },
         "dto.SetSwitchesRequest": {
             "type": "object",
             "required": [
@@ -1481,6 +1846,25 @@ const docTemplate = `{
                 },
                 "settlement_frozen": {
                     "type": "boolean"
+                }
+            }
+        },
+        "dto.Specification": {
+            "type": "object",
+            "required": [
+                "label",
+                "value"
+            ],
+            "properties": {
+                "label": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "minLength": 1
+                },
+                "value": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "minLength": 1
                 }
             }
         },
@@ -1500,6 +1884,39 @@ const docTemplate = `{
                         "completed",
                         "failed",
                         "canceled"
+                    ]
+                }
+            }
+        },
+        "dto.UpdateProductRequest": {
+            "type": "object",
+            "properties": {
+                "base_price": {
+                    "type": "integer",
+                    "maximum": 10000000
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "minLength": 3
+                },
+                "profile_ref": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "minLength": 1
+                },
+                "specifications": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                        "$ref": "#/definitions/dto.Specification"
+                    }
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "published",
+                        "archived"
                     ]
                 }
             }

@@ -49,6 +49,12 @@ func TestSetupRoutes_MountsEveryDomain(t *testing.T) {
 		"GET /api/v1/provider/me",
 		"POST /api/v1/admin/providers/:id/decision",
 		"PATCH /api/v1/admin/providers/:id/switches",
+		"POST /api/v1/provider/products",
+		"PATCH /api/v1/provider/products/:id",
+		"PATCH /api/v1/admin/providers/:id/margin",
+		"PATCH /api/v1/admin/products/:id/margin",
+		"GET /api/v1/storefront/:provider_key",
+
 		"GET /api/v1/wallet",
 	}
 

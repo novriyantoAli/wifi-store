@@ -1,0 +1,593 @@
+package service_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"testing"
+	"time"
+
+	"vibe-ddd-golang/internal/application/catalog/dto"
+	"vibe-ddd-golang/internal/application/catalog/entity"
+	"vibe-ddd-golang/internal/application/catalog/repository"
+	"vibe-ddd-golang/internal/application/catalog/service"
+	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
+	providerRepository "vibe-ddd-golang/internal/application/provider/repository"
+	"vibe-ddd-golang/internal/common/enum"
+	"vibe-ddd-golang/internal/common/params"
+	"vibe-ddd-golang/internal/config"
+	"vibe-ddd-golang/internal/pkg/response"
+	"vibe-ddd-golang/internal/pkg/testutil"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+)
+
+type harness struct {
+	svc       service.CatalogService
+	products  repository.CatalogRepository
+	providers providerRepository.ProviderRepository
+	db        *gorm.DB
+	ownerID   uint
+}
+
+func newHarness(t *testing.T) *harness {
+	t.Helper()
+	db, err := testutil.SetupTestDatabase()
+	require.NoError(t, err)
+	require.NoError(t, testutil.PinSQLitePool(db.DB))
+
+	logger := testutil.NewSilentLogger()
+	products := repository.NewCatalogRepository(params.Params{MainDB: db}, logger)
+	providers := providerRepository.NewProviderRepository(params.Params{MainDB: db}, logger)
+
+	cfg := &config.Config{}
+	cfg.Marketplace.MarginMin = 0
+	cfg.Marketplace.MarginMax = 100000
+
+	return &harness{
+		svc:       service.NewCatalogService(products, service.NewProviderReader(providers), cfg, logger),
+		products:  products,
+		providers: providers,
+		db:        db.DB,
+	}
+}
+
+// seedProvider stores a Provider in the given approval state, with a bank and
+// adapter configuration that must never reach a Storefront response.
+func (h *harness) seedProvider(
+	t *testing.T, key, name string, status providerEntity.ProviderStatus, margin int64,
+) *providerEntity.Provider {
+	t.Helper()
+	// providers.owner_user_id is unique among non-rejected Providers, so each
+	// seeded Provider gets its own applicant Account.
+	h.ownerID++
+	provider := &providerEntity.Provider{
+		Key:               key,
+		Name:              name,
+		LegalName:         name + " Digital",
+		Status:            status,
+		OwnerUserID:       h.ownerID,
+		BankName:          "BCA",
+		BankAccountNumber: "1234567890",
+		BankAccountHolder: name + " Digital",
+		ContactPhone:      "081234567890",
+		AdapterKind:       providerEntity.AdapterKindPull,
+		Margin:            margin,
+		CreatedAt:         time.Now().UTC(),
+		UpdatedAt:         time.Now().UTC(),
+	}
+	require.NoError(t, h.providers.Create(context.Background(), provider))
+	return provider
+}
+
+func (h *harness) approve(t *testing.T, provider *providerEntity.Provider) {
+	t.Helper()
+	provider.Status = providerEntity.ProviderStatusApproved
+	require.NoError(t, h.providers.Update(context.Background(), provider))
+}
+
+func (h *harness) productCount(t *testing.T) int64 {
+	t.Helper()
+	var count int64
+	require.NoError(t, h.db.Model(&entity.Product{}).Count(&count).Error)
+	return count
+}
+
+func (h *harness) create(t *testing.T, providerID uint) *dto.ProductResponse {
+	t.Helper()
+	res, err := h.svc.Create(context.Background(), providerID, createRequest())
+	require.NoError(t, err)
+	return res
+}
+
+func (h *harness) publish(t *testing.T, providerID, productID uint) *dto.ProductResponse {
+	t.Helper()
+	status := entity.ProductStatusPublished.String()
+	res, err := h.svc.Update(context.Background(), providerID, productID,
+		&dto.UpdateProductRequest{Status: &status})
+	require.NoError(t, err)
+	return res
+}
+
+func createRequest() *dto.CreateProductRequest {
+	return &dto.CreateProductRequest{
+		Name: "Harian 10 Mbps",
+		Specifications: []dto.Specification{
+			{Label: "Masa aktif", Value: "1 hari"},
+			{Label: "Kecepatan", Value: "10 Mbps"},
+		},
+		ProfileRef: "harian-10m",
+		BasePrice:  5000,
+	}
+}
+
+func assertCode(t *testing.T, err error, code enum.ResultCode) {
+	t.Helper()
+	require.Error(t, err)
+	ae, ok := response.As(err)
+	require.True(t, ok)
+	assert.Equal(t, code, ae.Code)
+}
+
+// AC-CATALOG-001: a Product is not an open field. A missing name, empty
+// specifications, a missing router profile, or a positive bound breach is
+// INVALID_PAYLOAD and stores nothing.
+func TestProductCreate_RequiresDeclaredFacts(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+
+	longRef := string(make([]byte, 65))
+	invalid := []struct {
+		name string
+		req  func() *dto.CreateProductRequest
+	}{
+		{"no name", func() *dto.CreateProductRequest {
+			req := createRequest()
+			req.Name = "  "
+			return req
+		}},
+		{"no specifications", func() *dto.CreateProductRequest {
+			req := createRequest()
+			req.Specifications = nil
+			return req
+		}},
+		{"empty specification", func() *dto.CreateProductRequest {
+			req := createRequest()
+			req.Specifications = []dto.Specification{{Label: "", Value: "1 hari"}}
+			return req
+		}},
+		{"no profile ref", func() *dto.CreateProductRequest {
+			req := createRequest()
+			req.ProfileRef = ""
+			return req
+		}},
+		{"profile ref too long", func() *dto.CreateProductRequest {
+			req := createRequest()
+			req.ProfileRef = longRef
+			return req
+		}},
+		{"zero base price", func() *dto.CreateProductRequest {
+			req := createRequest()
+			req.BasePrice = 0
+			return req
+		}},
+		{"base price above the bound", func() *dto.CreateProductRequest {
+			req := createRequest()
+			req.BasePrice = 10_000_001
+			return req
+		}},
+	}
+
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := h.svc.Create(ctx, provider.ID, tc.req())
+			assert.Nil(t, res)
+			assertCode(t, err, enum.CodeInvalidPayload)
+			assert.Equal(t, int64(0), h.productCount(t), "an invalid Product must not be stored")
+		})
+	}
+}
+
+// AC-CATALOG-005: a Product without an override reports base_price plus the
+// Provider's margin default, and the Storefront shows the same final_price.
+func TestPrice_ProviderMarginDefault(t *testing.T) {
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 1500)
+
+	product := h.create(t, provider.ID)
+	assert.Equal(t, int64(1500), product.Margin)
+	assert.Equal(t, int64(6500), product.FinalPrice)
+	assert.Equal(t, entity.CurrencyIDR, product.Currency)
+
+	h.publish(t, provider.ID, product.ID)
+	storefront, err := h.svc.Storefront(context.Background(), "kopi-net")
+	require.NoError(t, err)
+	require.Len(t, storefront.Products, 1)
+	assert.Equal(t, int64(6500), storefront.Products[0].FinalPrice)
+}
+
+// AC-CATALOG-006: an override wins over the Provider default, and the default
+// does not apply.
+func TestPrice_ProductOverrideWins(t *testing.T) {
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 1500)
+	product := h.create(t, provider.ID)
+	h.publish(t, provider.ID, product.ID)
+
+	override := int64(2000)
+	updated, err := h.svc.SetProductMargin(context.Background(), product.ID, &override)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2000), updated.Margin)
+	assert.Equal(t, int64(7000), updated.FinalPrice)
+
+	storefront, err := h.svc.Storefront(context.Background(), "kopi-net")
+	require.NoError(t, err)
+	require.Len(t, storefront.Products, 1)
+	assert.Equal(t, int64(7000), storefront.Products[0].FinalPrice)
+}
+
+// Clearing an override restores the Provider default without touching the stored
+// base price.
+func TestMargin_ClearRestoresProviderDefault(t *testing.T) {
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 1500)
+	product := h.create(t, provider.ID)
+
+	override := int64(2000)
+	_, err := h.svc.SetProductMargin(context.Background(), product.ID, &override)
+	require.NoError(t, err)
+
+	cleared, err := h.svc.SetProductMargin(context.Background(), product.ID, nil)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1500), cleared.Margin)
+	assert.Equal(t, int64(6500), cleared.FinalPrice)
+}
+
+// AC-CATALOG-007: a margin outside the configured bounds is INVALID_PAYLOAD and
+// leaves the stored value unchanged, for both the Provider default and a Product
+// override.
+func TestMargin_RejectsOutOfBounds(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+	product := h.create(t, provider.ID)
+
+	for _, margin := range []int64{-1, 100001} {
+		margin := margin
+		providerRes, err := h.svc.SetProviderMargin(ctx, provider.ID,
+			&dto.SetProviderMarginRequest{Margin: &margin})
+		assert.Nil(t, providerRes)
+		assertCode(t, err, enum.CodeInvalidPayload)
+
+		override := margin
+		productRes, err := h.svc.SetProductMargin(ctx, product.ID, &override)
+		assert.Nil(t, productRes)
+		assertCode(t, err, enum.CodeInvalidPayload)
+	}
+
+	stored, err := h.providers.GetByID(ctx, provider.ID)
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), stored.Margin, "an out-of-bounds margin must not be written")
+
+	reread, err := h.products.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Nil(t, reread.MarginOverride, "an out-of-bounds override must not be written")
+
+	// The bounds themselves are inclusive.
+	upper := int64(100000)
+	marginRes, err := h.svc.SetProviderMargin(ctx, provider.ID, &dto.SetProviderMarginRequest{Margin: &upper})
+	require.NoError(t, err)
+	assert.Equal(t, int64(100000), marginRes.Margin)
+
+	_, err = h.svc.SetProductMargin(ctx, product.ID, &upper)
+	require.NoError(t, err)
+}
+
+// AC-CATALOG-002: publishing needs an approved Provider; until approval the
+// Product cannot appear in the Storefront, and an unapproved Storefront is 404.
+func TestProductPublish_RequiresApprovedProvider(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusPending, 0)
+	product := h.create(t, provider.ID)
+
+	status := entity.ProductStatusPublished.String()
+	res, err := h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &status})
+	assert.Nil(t, res)
+	assertCode(t, err, enum.CodeForbidden)
+
+	_, err = h.svc.Storefront(ctx, "kopi-net")
+	assertCode(t, err, enum.CodeNotFound)
+
+	h.approve(t, provider)
+	published := h.publish(t, provider.ID, product.ID)
+	assert.Equal(t, entity.ProductStatusPublished.String(), published.Status)
+
+	storefront, err := h.svc.Storefront(ctx, "kopi-net")
+	require.NoError(t, err)
+	require.Len(t, storefront.Products, 1)
+	assert.Equal(t, product.ID, storefront.Products[0].ID)
+}
+
+// AC-CATALOG-003: archiving removes the Product from the Storefront.
+func TestProductArchive_HidesFromStorefront(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+	product := h.create(t, provider.ID)
+	h.publish(t, provider.ID, product.ID)
+
+	storefront, err := h.svc.Storefront(ctx, "kopi-net")
+	require.NoError(t, err)
+	require.Len(t, storefront.Products, 1)
+
+	archived := entity.ProductStatusArchived.String()
+	updated, err := h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &archived})
+	require.NoError(t, err)
+	assert.Equal(t, entity.ProductStatusArchived.String(), updated.Status)
+
+	storefront, err = h.svc.Storefront(ctx, "kopi-net")
+	require.NoError(t, err)
+	assert.Empty(t, storefront.Products)
+}
+
+// The Product state matrix is draft → published → archived: a draft cannot be
+// archived directly and an archived Product cannot be resurrected, while asking
+// for the state a Product is already in is a no-op (API-CATALOG-002 is repeatable,
+// "the final state is the requested state").
+func TestProductStatus_OnlyListedTransitions(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+	product := h.create(t, provider.ID)
+
+	published := entity.ProductStatusPublished.String()
+	archived := entity.ProductStatusArchived.String()
+
+	// draft → archived is not in the matrix.
+	_, err := h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &archived})
+	assertCode(t, err, enum.CodeConflict)
+
+	stored, err := h.products.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, entity.ProductStatusDraft, stored.Status, "a refused transition writes nothing")
+
+	// draft → published is.
+	h.publish(t, provider.ID, product.ID)
+
+	// published → published is the idempotent repeat.
+	repeated, err := h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &published})
+	require.NoError(t, err)
+	assert.Equal(t, entity.ProductStatusPublished.String(), repeated.Status)
+
+	// published → archived is.
+	_, err = h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &archived})
+	require.NoError(t, err)
+
+	// archived is terminal: it cannot be published again.
+	_, err = h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &published})
+	assertCode(t, err, enum.CodeConflict)
+
+	stored, err = h.products.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, entity.ProductStatusArchived, stored.Status, "a resurrected Product must not reappear")
+
+	// Re-archiving stays a no-op rather than an error.
+	repeated, err = h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &archived})
+	require.NoError(t, err)
+	assert.Equal(t, entity.ProductStatusArchived.String(), repeated.Status)
+}
+
+// AC-CATALOG-006 across the two writers: a Provider edit leaves an existing Admin
+// override in place, so the displayed price keeps it. The stale-read race itself
+// is proved at the repository seam
+// (TestCatalogRepository_UpdateKeepsAdminMargin), which is where the full-row
+// write used to lose it.
+func TestProductUpdate_KeepsAdminMarginOverride(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 1500)
+	product := h.create(t, provider.ID)
+	h.publish(t, provider.ID, product.ID)
+
+	override := int64(2000)
+	_, err := h.svc.SetProductMargin(ctx, product.ID, &override)
+	require.NoError(t, err)
+
+	basePrice := int64(6000)
+	updated, err := h.svc.Update(ctx, provider.ID, product.ID,
+		&dto.UpdateProductRequest{BasePrice: &basePrice})
+	require.NoError(t, err)
+	assert.Equal(t, int64(2000), updated.Margin, "the Admin override survives a Provider edit")
+	assert.Equal(t, int64(8000), updated.FinalPrice)
+
+	storefront, err := h.svc.Storefront(ctx, "kopi-net")
+	require.NoError(t, err)
+	require.Len(t, storefront.Products, 1)
+	assert.Equal(t, int64(8000), storefront.Products[0].FinalPrice)
+}
+
+// AC-CATALOG-005 across the domains: a margin set through the catalog operation
+// survives an Admin decision that writes the Provider row. The decision names its
+// columns, so the copy it read before the margin change cannot revert it.
+func TestProviderDecision_KeepsMargin(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusPending, 0)
+
+	margin := int64(2500)
+	_, err := h.svc.SetProviderMargin(ctx, provider.ID, &dto.SetProviderMarginRequest{Margin: &margin})
+	require.NoError(t, err)
+
+	// h.approve writes Provider from the struct seeded before the margin change.
+	h.approve(t, provider)
+
+	stored, err := h.providers.GetByID(ctx, provider.ID)
+	require.NoError(t, err)
+	assert.Equal(t, providerEntity.ProviderStatusApproved, stored.Status)
+	assert.Equal(t, int64(2500), stored.Margin, "an approval must not revert the Admin margin")
+}
+
+// AC-STORE-001: the Storefront is public and lists each published Product's name,
+// specifications, and final_price; drafts stay invisible.
+func TestStorefront_ListsPublishedProducts(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 1000)
+
+	first := h.create(t, provider.ID)
+	h.publish(t, provider.ID, first.ID)
+	second := h.create(t, provider.ID)
+	h.publish(t, provider.ID, second.ID)
+	h.create(t, provider.ID) // stays draft
+
+	storefront, err := h.svc.Storefront(ctx, "kopi-net")
+	require.NoError(t, err)
+	assert.Equal(t, "kopi-net", storefront.Provider.Key)
+	assert.Equal(t, "Kopi Net", storefront.Provider.Name)
+	assert.False(t, storefront.SalesSuspended)
+	require.Len(t, storefront.Products, 2)
+
+	listed := storefront.Products[0]
+	assert.Equal(t, "Harian 10 Mbps", listed.Name)
+	require.Len(t, listed.Specifications, 2)
+	assert.Equal(t, "Masa aktif", listed.Specifications[0].Label)
+	assert.Equal(t, "1 hari", listed.Specifications[0].Value)
+	assert.Equal(t, int64(6000), listed.FinalPrice)
+	assert.Equal(t, "IDR", listed.Currency)
+	assert.True(t, listed.Purchasable)
+}
+
+// AC-STORE-002 / AC-PROV-002: a pending, rejected, or unknown Provider has no
+// Storefront at all.
+func TestStorefront_UnapprovedProviderIsNotFound(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.seedProvider(t, "kopi-pending", "Kopi Pending", providerEntity.ProviderStatusPending, 0)
+	h.seedProvider(t, "kopi-rejected", "Kopi Rejected", providerEntity.ProviderStatusRejected, 0)
+
+	for _, key := range []string{"kopi-pending", "kopi-rejected", "kopi-unknown"} {
+		storefront, err := h.svc.Storefront(ctx, key)
+		assert.Nil(t, storefront, key)
+		assertCode(t, err, enum.CodeNotFound)
+	}
+}
+
+// AC-STORE-003: the Storefront body is an explicit projection — no base price,
+// margin, router profile, bank detail, adapter configuration, or provisioning
+// token can leak, even though all of them are stored.
+func TestStorefront_OmitsPrivateFields(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 1500)
+	product := h.create(t, provider.ID)
+	h.publish(t, provider.ID, product.ID)
+
+	storefront, err := h.svc.Storefront(ctx, "kopi-net")
+	require.NoError(t, err)
+	raw, err := json.Marshal(storefront)
+	require.NoError(t, err)
+
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(raw, &body))
+
+	for _, forbidden := range []string{
+		"base_price", "margin", "margin_override", "profile_ref",
+		"bank_name", "bank_account_number", "bank_account_holder",
+		"adapter_kind", "adapter_endpoint", "adapter_certificate_fingerprint",
+		"provisioning_token_hash", "legal_name", "owner_user_id",
+	} {
+		assert.NotContains(t, string(raw), `"`+forbidden+`"`, forbidden)
+	}
+
+	providerBody := body["provider"].(map[string]any)
+	assert.Len(t, providerBody, 2, "the Storefront Provider exposes only key and name")
+	assert.Contains(t, providerBody, "key")
+	assert.Contains(t, providerBody, "name")
+
+	productBody := body["products"].([]any)[0].(map[string]any)
+	assert.Len(t, productBody, 6, "a ProductSummary has exactly the six public fields")
+}
+
+// AC-STORE-004: suspended sales list the Products as not purchasable instead of
+// hiding them.
+func TestStorefront_SalesSuspendedNotPurchasable(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+	product := h.create(t, provider.ID)
+	h.publish(t, provider.ID, product.ID)
+
+	require.NoError(t, h.providers.UpdateSwitches(ctx, provider.ID, true, false))
+
+	storefront, err := h.svc.Storefront(ctx, "kopi-net")
+	require.NoError(t, err)
+	assert.True(t, storefront.SalesSuspended)
+	require.Len(t, storefront.Products, 1)
+	assert.False(t, storefront.Products[0].Purchasable)
+}
+
+// A Provider User addressing another Provider's Product writes nothing and sees
+// NOT_FOUND (AC-PROV-011 at the catalog seam).
+func TestProductUpdate_OtherProviderNotFound(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	owner := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+	intruder := h.seedProvider(t, "teh-net", "Teh Net", providerEntity.ProviderStatusApproved, 0)
+	product := h.create(t, owner.ID)
+
+	renamed := "Hijacked"
+	_, err := h.svc.Update(ctx, intruder.ID, product.ID, &dto.UpdateProductRequest{Name: &renamed})
+	assertCode(t, err, enum.CodeNotFound)
+
+	stored, err := h.products.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Harian 10 Mbps", stored.Name)
+}
+
+func TestProductNaming_UniquePerProviderSeed(t *testing.T) {
+	// Guard the harness: two Providers with distinct keys must not collide, since
+	// the providers table carries a partial unique index on name and owner.
+	h := newHarness(t)
+	a := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+	b := h.seedProvider(t, "teh-net", "Teh Net", providerEntity.ProviderStatusApproved, 0)
+	assert.NotEqual(t, a.ID, b.ID)
+}
+
+func TestSetProductMargin_UnknownProductNotFound(t *testing.T) {
+	h := newHarness(t)
+	_, err := h.svc.SetProductMargin(context.Background(), 999, nil)
+	assertCode(t, err, enum.CodeNotFound)
+}
+
+func TestSetProviderMargin_UnknownProviderNotFound(t *testing.T) {
+	h := newHarness(t)
+	margin := int64(1000)
+	_, err := h.svc.SetProviderMargin(context.Background(), 999,
+		&dto.SetProviderMarginRequest{Margin: &margin})
+	assertCode(t, err, enum.CodeNotFound)
+}
+
+func TestSetProviderMargin_RequiresMargin(t *testing.T) {
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+
+	_, err := h.svc.SetProviderMargin(context.Background(), provider.ID, &dto.SetProviderMarginRequest{})
+	assertCode(t, err, enum.CodeInvalidPayload)
+}
+
+func TestSetProductMargin_BoundsMessageNamesConfiguration(t *testing.T) {
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+	product := h.create(t, provider.ID)
+
+	tooHigh := int64(100001)
+	_, err := h.svc.SetProductMargin(context.Background(), product.ID, &tooHigh)
+	require.Error(t, err)
+	ae, ok := response.As(err)
+	require.True(t, ok)
+	assert.Contains(t, ae.Message, fmt.Sprintf("%d", 100000))
+}

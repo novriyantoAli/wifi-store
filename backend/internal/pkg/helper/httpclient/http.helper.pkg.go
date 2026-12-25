@@ -26,7 +26,7 @@ type HTTPAPIResponse struct {
 }
 
 type HTTPRequestPayload struct {
-	Method string //http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete
+	Method string // http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete
 	URL    string
 	Body   interface{}
 	Params map[string]string
