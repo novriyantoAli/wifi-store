@@ -30,7 +30,7 @@ acceptance criterion still awaits its owner's evidence.
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
 | `AC-PROV-001` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | E-02 |
-| `AC-PROV-002` | API-STORE-001, API-ORDER-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound, TestCheckout_UnapprovedProviderRejected | `E-05` |
+| `AC-PROV-002` | API-STORE-001, API-ORDER-001 | `T-003`, `T-007` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30), [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | Storefront half TestStorefront_UnapprovedProviderIsNotFound (`T-003`), checkout half TestCheckout_UnapprovedProviderRejected (`T-007`) | `E-05` |
 | `AC-PROV-003` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_GrantsProviderRole | E-02 |
 | `AC-PROV-004` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_BankHolderMismatchRejected | E-02 |
 | `AC-PROV-005` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_RejectRecordsReason | E-02 |
@@ -378,7 +378,7 @@ the block stays where it is; the graph below shows the real order.
   - Requirements: `REQ-ORDER-001`, `REQ-STORE-003`
   - Acceptance criteria: `AC-ORDER-001`–`AC-ORDER-005`, `AC-ORDER-013`, `AC-ORDER-014`,
     `AC-STORE-010`, `AC-STORE-011`, `AC-CATALOG-004`, `AC-CATALOG-008`, `AC-CATALOG-009`,
-    `AC-WALLET-002`
+    `AC-WALLET-002`, `AC-PROV-002` (its checkout half)
   - Contract operations: `API-ORDER-001`, `API-ORDER-002`
   - Scope: one transaction over debit + Order + snapshot + first timeline row; idempotency key
     scoped to the Account; refusal paths (`402`, `409`, `410`); cancel only before dispatch.
