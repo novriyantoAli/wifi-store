@@ -44,10 +44,10 @@ acceptance criterion still awaits its owner's evidence.
 | `AC-PROV-013` | API-PROV-003, API-SETTLE-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_ProviderCannotDecide | `E-03` |
 | `AC-CATALOG-001` | API-CATALOG-001, API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductCreate_RequiresDeclaredFacts | `E-05` |
 | `AC-CATALOG-002` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductPublish_RequiresApprovedProvider | `E-05` |
-| `AC-CATALOG-003` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductArchive_HidesFromStorefront | `E-05` |
+| `AC-CATALOG-003` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductArchive_HidesFromStorefront, TestProductStatus_OnlyListedTransitions | `E-05` |
 | `AC-CATALOG-004` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_UnknownProductNotFound | — |
 | `AC-CATALOG-005` | API-CATALOG-003, API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProviderMarginDefault | `E-05` |
-| `AC-CATALOG-006` | API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProductOverrideWins | `E-05` |
+| `AC-CATALOG-006` | API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProductOverrideWins, TestProductUpdate_KeepsAdminMarginOverride, TestCatalogRepository_UpdateKeepsAdminMargin | `E-05` |
 | `AC-CATALOG-007` | API-CATALOG-003, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_RejectsOutOfBounds | `E-05` |
 | `AC-CATALOG-008` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestOrder_SnapshotUnaffectedByPriceChange | — |
 | `AC-CATALOG-009` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_ChargesDisplayedFinalPrice | — |
@@ -124,7 +124,7 @@ the command, the commit, and the observed result.
 
 | `E-04` | `go test -race ./internal/application/wallet/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_wallet_ledger`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `374ec6b` | wallet package/handler/repository/service `ok` under `-race` (`TestLedger_BalanceIsSumOfEntries`, `TestLedger_WriteLogCarriesNoSensitiveFields`, `TestCheckout_InsufficientBalanceWritesNothing`, `TestWallet_OtherAccountNotFound`, `TestWallet_NoSensitiveFields`); full suite `ok` under `-race` incl. `test/integration`; vet silent; build ok; lint `0 issues`; Swagger shows `GET /wallet` with no drift; migration `20261224141145_add_wallet_ledger` applies, rolls back, and reapplies cleanly and status shows 4 applied / 0 pending; all four repo checks pass |
 
-| `E-05` | `go test -race ./internal/application/catalog/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_product_catalog`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh`; booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `447f9ec` | catalog handler and service `ok` under `-race` (`TestProductCreate_RequiresDeclaredFacts`, `TestProductPublish_RequiresApprovedProvider`, `TestProductArchive_HidesFromStorefront`, `TestPrice_ProviderMarginDefault`, `TestPrice_ProductOverrideWins`, `TestMargin_RejectsOutOfBounds`, `TestStorefront_ListsPublishedProducts`, `TestStorefront_UnapprovedProviderIsNotFound`, `TestStorefront_OmitsPrivateFields`, `TestStorefront_SalesSuspendedNotPurchasable`); full suite `ok` under `-race` (37 packages, incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists `POST /provider/products`, `PATCH /provider/products/{id}`, `PATCH /admin/providers/{id}/margin`, `PATCH /admin/products/{id}/margin`, and `GET /storefront/{provider_key}` with no drift; migration `20261224213250_add_product_catalog` (products table with jsonb `specifications`) applies, rolls back, and reapplies cleanly and status shows 5 applied / 0 pending; all four repo checks pass; booted API: `/healthz` `200`, public Storefront `404 NOT_FOUND` and protected catalog routes `401 UNAUTHORIZED` without a token |
+| `E-05` | `go test -race ./internal/application/catalog/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_product_catalog`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh`; booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `1e9b9c8` | catalog handler, repository, and service `ok` under `-race` (`TestProductCreate_RequiresDeclaredFacts`, `TestProductPublish_RequiresApprovedProvider`, `TestProductArchive_HidesFromStorefront`, `TestPrice_ProviderMarginDefault`, `TestPrice_ProductOverrideWins`, `TestMargin_RejectsOutOfBounds`, `TestStorefront_ListsPublishedProducts`, `TestStorefront_UnapprovedProviderIsNotFound`, `TestStorefront_OmitsPrivateFields`, `TestStorefront_SalesSuspendedNotPurchasable`, and after the review fixes `TestCatalogRepository_CreateAndGet`, `TestCatalogRepository_GetByProviderAndIDScopesRead`, `TestCatalogRepository_ListPublishedByProvider`, `TestCatalogRepository_UpdateKeepsAdminMargin`, `TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts`, `TestProductUpdate_KeepsAdminMarginOverride`, `TestProductStatus_OnlyListedTransitions`); full suite `ok` under `-race` (37 packages, incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists `POST /provider/products`, `PATCH /provider/products/{id}`, `PATCH /admin/providers/{id}/margin`, `PATCH /admin/products/{id}/margin`, and `GET /storefront/{provider_key}` with no drift; migration `20261224213250_add_product_catalog` (products table with jsonb `specifications`) applies, rolls back, and reapplies cleanly and status shows 5 applied / 0 pending; all four repo checks pass; booted API: `/healthz` `200`, public Storefront `404 NOT_FOUND` and protected catalog routes `401 UNAUTHORIZED` without a token |
 
 ## Task Graph
 
@@ -247,15 +247,16 @@ the block stays where it is; the graph below shows the real order.
       `TestProductArchive_HidesFromStorefront`, `TestPrice_ProviderMarginDefault`,
       `TestPrice_ProductOverrideWins`, `TestMargin_RejectsOutOfBounds`,
       `TestStorefront_ListsPublishedProducts`, `TestStorefront_UnapprovedProviderIsNotFound`,
-      `TestStorefront_OmitsPrivateFields`, `TestStorefront_SalesSuspendedNotPurchasable`); full suite
-      `ok` under `-race` (37 packages, incl. `test/integration`); vet silent; build ok; lint
+      `TestStorefront_OmitsPrivateFields`, `TestStorefront_SalesSuspendedNotPurchasable`); the
+      repository suite added by the review `TestCatalogRepository_CreateAndGet`, `TestCatalogRepository_GetByProviderAndIDScopesRead`, `TestCatalogRepository_ListPublishedByProvider`, `TestCatalogRepository_UpdateKeepsAdminMargin`, `TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts`, `TestProductUpdate_KeepsAdminMarginOverride`, `TestProductStatus_OnlyListedTransitions`);
+      full suite `ok` under `-race` (37 packages, incl. `test/integration`); vet silent; build ok; lint
       `0 issues`; Swagger lists the five new operations with no drift; migration
       `20261224213250_add_product_catalog` applies, rolls back, and reapplies cleanly and status
       shows 5 applied / 0 pending; all four repo checks pass; booted API: `/healthz` `200`, public
       `GET /api/v1/storefront/kopi-net` `404 NOT_FOUND` without a token, protected
       `POST /api/v1/provider/products` and `PATCH /api/v1/admin/providers/1/margin` `401
       UNAUTHORIZED` (see `E-05`)
-    - PR/commit: `447f9ec`
+    - PR/commit: `1e9b9c8`
     - Deviations: `AC-PROV-002`'s Storefront half is proved here
       (`TestStorefront_UnapprovedProviderIsNotFound`); its checkout half
       (`TestCheckout_UnapprovedProviderRejected`) stays with T-006/T-007. `AC-CATALOG-001`'s
@@ -271,8 +272,21 @@ the block stays where it is; the graph below shows the real order.
       own invariants. `API-STORE-001`'s `provider_key` format (`6–40`, `[a-z0-9-]`) is not regex
       validated: any unknown key is the same `404` the contract specifies. No `Cache-Control`
       header is emitted by the Storefront handler; the read is safe and the 30-second cache advice
-      stays with the portal template (`T-012`). `AC-CATALOG-010`'s margin-route gate stays `E-03`'s;
-      the two new margin routes mount on that same admin group.
+      stays with the portal template (`T-012`), which is itself a deviation from `API-STORE-001`'s
+      "safe, cacheable for 30 seconds" — recorded here until a transport-level header lands.
+      `AC-CATALOG-010`'s margin-route gate stays `E-03`'s; the two new margin routes mount on that
+      same admin group. The review of this ticket fixed two defects rather than deferring them:
+      `CatalogRepository.Update` now names the columns a Provider owns, so a Provider edit can no
+      longer rewrite `margin_override` from its earlier read and discard an Admin margin
+      (`TestCatalogRepository_UpdateKeepsAdminMargin`), and `UpdateMarginOverride` writes that one
+      column so a margin write cannot rewrite the declared facts
+      (`TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts`); the publish/archive
+      transitions are now the requirements' matrix — `draft`→`published`→`archived`, with a repeat
+      of the current state a no-op because `API-CATALOG-002` is repeatable — so an archived Product
+      cannot be resurrected and a `draft` cannot be archived directly
+      (`TestProductStatus_OnlyListedTransitions`). The `price` rule is still unexported: T-007 must
+      widen this interface to snapshot it (`AC-CATALOG-009`), and its absence is why no Order path
+      recomputes a price here.
 
 - [x] `T-004` Build the `wallet` ledger and the checkout debit
   - Jira: [#28](https://github.com/novriyantoAli/wifi-store/issues/28)
