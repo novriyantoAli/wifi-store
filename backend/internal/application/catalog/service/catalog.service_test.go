@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"vibe-ddd-golang/internal/application/catalog/dto"
 	"vibe-ddd-golang/internal/application/catalog/entity"
@@ -30,6 +29,7 @@ type harness struct {
 	products  repository.CatalogRepository
 	providers providerRepository.ProviderRepository
 	db        *gorm.DB
+	cfg       *config.Config
 	ownerID   uint
 }
 
@@ -52,6 +52,7 @@ func newHarness(t *testing.T) *harness {
 		products:  products,
 		providers: providers,
 		db:        db.DB,
+		cfg:       cfg,
 	}
 }
 
@@ -64,21 +65,9 @@ func (h *harness) seedProvider(
 	// providers.owner_user_id is unique among non-rejected Providers, so each
 	// seeded Provider gets its own applicant Account.
 	h.ownerID++
-	provider := &providerEntity.Provider{
-		Key:               key,
-		Name:              name,
-		LegalName:         name + " Digital",
-		Status:            status,
-		OwnerUserID:       h.ownerID,
-		BankName:          "BCA",
-		BankAccountNumber: "1234567890",
-		BankAccountHolder: name + " Digital",
-		ContactPhone:      "081234567890",
-		AdapterKind:       providerEntity.AdapterKindPull,
-		Margin:            margin,
-		CreatedAt:         time.Now().UTC(),
-		UpdatedAt:         time.Now().UTC(),
-	}
+	provider := testutil.CreateProviderFixture(key, name, h.ownerID)
+	provider.Status = status
+	provider.Margin = margin
 	require.NoError(t, h.providers.Create(context.Background(), provider))
 	return provider
 }
@@ -86,7 +75,8 @@ func (h *harness) seedProvider(
 func (h *harness) approve(t *testing.T, provider *providerEntity.Provider) {
 	t.Helper()
 	provider.Status = providerEntity.ProviderStatusApproved
-	require.NoError(t, h.providers.Update(context.Background(), provider))
+	require.NoError(t, h.providers.Decide(
+		context.Background(), provider, providerEntity.ProviderStatusPending))
 }
 
 func (h *harness) productCount(t *testing.T) int64 {
@@ -277,7 +267,14 @@ func TestMargin_RejectsOutOfBounds(t *testing.T) {
 	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
 	product := h.create(t, provider.ID)
 
-	for _, margin := range []int64{-1, 100001} {
+	// The bounds come from config, which is where the service reads them: a test
+	// with its own constants would stay green if the service stopped reading
+	// `marketplace.margin_min`/`margin_max` altogether. That the defaults are 0 and
+	// 100000 is the config test's assertion (`TestConfig_...Marketplace`), not this
+	// one's, so changing a default cannot fail a catalog test.
+	bounds := h.cfg.Marketplace
+
+	for _, margin := range []int64{bounds.MarginMin - 1, bounds.MarginMax + 1} {
 		providerRes, err := h.svc.SetProviderMargin(ctx, provider.ID,
 			&dto.SetProviderMarginRequest{Margin: &margin})
 		assert.Nil(t, providerRes)
@@ -298,10 +295,10 @@ func TestMargin_RejectsOutOfBounds(t *testing.T) {
 	assert.Nil(t, reread.MarginOverride, "an out-of-bounds override must not be written")
 
 	// The bounds themselves are inclusive.
-	upper := int64(100000)
+	upper := bounds.MarginMax
 	marginRes, err := h.svc.SetProviderMargin(ctx, provider.ID, &dto.SetProviderMarginRequest{Margin: &upper})
 	require.NoError(t, err)
-	assert.Equal(t, int64(100000), marginRes.Margin)
+	assert.Equal(t, bounds.MarginMax, marginRes.Margin)
 
 	_, err = h.svc.SetProductMargin(ctx, product.ID, &upper)
 	require.NoError(t, err)
@@ -696,4 +693,107 @@ func TestSetProductMargin_BoundsMessageNamesConfiguration(t *testing.T) {
 	ae, ok := response.As(err)
 	require.True(t, ok)
 	assert.Contains(t, ae.Message, fmt.Sprintf("%d", 100000))
+}
+
+// AC-CATALOG-005 through the operation the contract names (API-CATALOG-003):
+// setting the Provider default reprices every Product without an override
+// immediately, and leaves an overridden Product alone.
+func TestPrice_ProviderMarginChangeRepricesTheStorefront(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 1500)
+
+	plain := h.create(t, provider.ID)
+	overridden := h.create(t, provider.ID)
+	h.publish(t, provider.ID, plain.ID)
+	h.publish(t, provider.ID, overridden.ID)
+
+	override := int64(2000)
+	_, err := h.svc.SetProductMargin(ctx, overridden.ID, &override)
+	require.NoError(t, err)
+
+	margin := int64(2500)
+	res, err := h.svc.SetProviderMargin(ctx, provider.ID,
+		&dto.SetProviderMarginRequest{Margin: &margin})
+	require.NoError(t, err)
+	assert.Equal(t, int64(2500), res.Margin)
+
+	snapshot, err := h.svc.Price(ctx, plain.ID)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2500), snapshot.Margin, "the new default applies immediately")
+	assert.Equal(t, int64(7500), snapshot.FinalPrice)
+
+	storefront, err := h.svc.Storefront(ctx, "kopi-net")
+	require.NoError(t, err)
+	require.Len(t, storefront.Products, 2)
+
+	prices := map[uint]int64{}
+	for _, summary := range storefront.Products {
+		prices[summary.ID] = summary.FinalPrice
+	}
+	assert.Equal(t, int64(7500), prices[plain.ID], "a Product without an override follows the default")
+	assert.Equal(t, int64(7000), prices[overridden.ID], "an override is not rewritten by the default")
+}
+
+// API-CATALOG-002's lost update is a conflict, not a malformed request: the same
+// answer a racing Provider decision gets. The repository reports the lost race
+// and the service maps it, so the code is observable without an interleaving.
+func TestProductUpdate_LostStatusRaceIsConflict(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+	product := h.create(t, provider.ID)
+
+	svc := service.NewCatalogService(
+		losingRaceCatalog{read: h.products},
+		service.NewProviderGateway(h.providers), h.cfg, testutil.NewSilentLogger())
+
+	status := entity.ProductStatusPublished.String()
+	updated, err := svc.Update(ctx, provider.ID, product.ID,
+		&dto.UpdateProductRequest{Status: &status})
+	assert.Nil(t, updated)
+	assertCode(t, err, enum.CodeConflict)
+}
+
+// losingRaceCatalog stands in for the request that lost a status race. It is an
+// explicit stub rather than one method bolted onto the real repository, so a test
+// that reaches an unexpected method fails to compile instead of nil-panicking
+// through an embedded interface.
+type losingRaceCatalog struct {
+	read repository.CatalogRepository
+}
+
+func (l losingRaceCatalog) Create(ctx context.Context, product *entity.Product) error {
+	return l.read.Create(ctx, product)
+}
+
+func (l losingRaceCatalog) Update(
+	_ context.Context, _ *entity.Product, patch repository.ProductPatch,
+) error {
+	if patch.Status {
+		return repository.ErrStatusChanged
+	}
+	return nil
+}
+
+func (l losingRaceCatalog) UpdateMarginOverride(
+	ctx context.Context, id uint, margin *int64,
+) error {
+	return l.read.UpdateMarginOverride(ctx, id, margin)
+}
+
+func (l losingRaceCatalog) GetByID(ctx context.Context, id uint) (*entity.Product, error) {
+	return l.read.GetByID(ctx, id)
+}
+
+func (l losingRaceCatalog) GetByProviderAndID(
+	ctx context.Context, providerID, id uint,
+) (*entity.Product, error) {
+	return l.read.GetByProviderAndID(ctx, providerID, id)
+}
+
+func (l losingRaceCatalog) ListPublishedByProvider(
+	ctx context.Context, providerID uint,
+) ([]entity.Product, error) {
+	return l.read.ListPublishedByProvider(ctx, providerID)
 }

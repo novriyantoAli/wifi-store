@@ -1,6 +1,9 @@
 package handler
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"net/http"
 
 	"vibe-ddd-golang/internal/application/catalog/dto"
@@ -67,7 +70,7 @@ func (h *CatalogHandler) Create(c *gin.Context) {
 
 // Update godoc
 // @Summary Update, publish, or archive a Product
-// @Description Partial update of the declared facts plus the published/archived transition. A margin field is Admin-owned and ignored here.
+// @Description Partial update of the facts and the publish/archive transition; the Admin margin is refused.
 // @Tags catalog
 // @Accept json
 // @Produce json
@@ -75,10 +78,11 @@ func (h *CatalogHandler) Create(c *gin.Context) {
 // @Param id path int true "Product ID"
 // @Param product body dto.UpdateProductRequest true "Fields to change"
 // @Success 200 {object} types.ResponseAPI "Updated Product"
-// @Failure 400 {object} types.ResponseAPI "Invalid payload"
+// @Failure 400 {object} types.ResponseAPI "Invalid payload, including a transition the state matrix does not allow"
 // @Failure 401 {object} types.ResponseAPI "Authentication required"
-// @Failure 403 {object} types.ResponseAPI "Publishing needs an approved Provider"
+// @Failure 403 {object} types.ResponseAPI "Publishing needs an approved Provider, or the body carries the Admin-owned margin"
 // @Failure 404 {object} types.ResponseAPI "Product not found for this Provider"
+// @Failure 409 {object} types.ResponseAPI "The Product moved on since it was read; retry"
 // @Router /provider/products/{id} [patch]
 func (h *CatalogHandler) Update(c *gin.Context) {
 	p, ok := response.RequireProviderScope(c)
@@ -96,6 +100,14 @@ func (h *CatalogHandler) Update(c *gin.Context) {
 		return
 	}
 	if err := response.Validate(c, &req); err != nil {
+		return
+	}
+	// Margin is Admin-owned (API-CATALOG-004) and has no meaning on this route, so a
+	// body that carries one is refused rather than silently dropped
+	// (AC-CATALOG-010). Reading the bound body is the handler's job, so the service
+	// never has to inspect raw JSON.
+	if len(req.Margin) > 0 {
+		response.Render(c, response.NewForbiddenException("margin is set by an admin"))
 		return
 	}
 
@@ -187,7 +199,7 @@ func (h *CatalogHandler) SetProductMargin(c *gin.Context) {
 		return
 	}
 
-	value, err := req.Value()
+	value, err := marginValue(req.Margin)
 	if err != nil {
 		response.Render(c, response.NewBadRequestException(err.Error()))
 		return
@@ -235,6 +247,27 @@ func (h *CatalogHandler) Storefront(c *gin.Context) {
 		Message:    "OK",
 		Data:       res,
 	})
+}
+
+// errInvalidMargin reports a margin field that is present but neither a number nor
+// `null`. An absent field never reaches here: `required` rejects it first.
+var errInvalidMargin = errors.New("margin must be an integer or null")
+
+// marginValue parses the JSON shape the request carries — a number, or `null` for
+// "clear the override" — so the DTO stays a plain transport struct and the
+// interpretation of the body happens where bodies are read.
+func marginValue(raw json.RawMessage) (*int64, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if bytes.Equal(trimmed, []byte("null")) {
+		// nil margin with no error is API-CATALOG-004's "clear the override", not an
+		// invalid value.
+		return nil, nil //nolint:nilnil // null is the contract's clear instruction
+	}
+	var margin int64
+	if err := json.Unmarshal(trimmed, &margin); err != nil {
+		return nil, errInvalidMargin
+	}
+	return &margin, nil
 }
 
 // RegisterRoutes mounts the Storefront on the public group, the Product writes on

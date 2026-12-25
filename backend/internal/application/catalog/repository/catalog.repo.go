@@ -9,6 +9,7 @@ import (
 	database "vibe-ddd-golang/internal/pkg/db"
 
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 )
 
 // CatalogRepository owns the Product aggregate. It performs data access only:
@@ -69,6 +70,15 @@ type ProductPatch struct {
 	StatusFrom entity.ProductStatus
 }
 
+// ChangesFacts reports whether the patch replaces any declared fact. The service
+// asks this instead of re-deriving the same four booleans, so the two places that
+// used to decide "does this patch change a fact?" are now one. columns() is still a
+// separate list, because it is the SET clause rather than the predicate: a new fact
+// has to be added to both.
+func (p ProductPatch) ChangesFacts() bool {
+	return p.Name || p.Specifications || p.ProfileRef || p.BasePrice
+}
+
 // columns is the SET list for this patch, in a stable order.
 func (p ProductPatch) columns() []string {
 	columns := make([]string, 0, 5)
@@ -124,13 +134,39 @@ func (r *catalogRepository) Update(
 	if result.Error != nil {
 		return result.Error
 	}
-	if result.RowsAffected == 0 {
-		if patch.Status {
-			return ErrStatusChanged
-		}
+	if result.RowsAffected > 0 {
+		return nil
+	}
+	return r.explainMiss(ctx, product, patch)
+}
+
+// explainMiss answers the three ways a write can match no row: the Product is
+// gone, the write changed nothing because the row already holds the requested
+// state, or the status moved on since the request read it. A zero row count alone
+// cannot tell them apart, because drivers disagree about what it counts.
+func (r *catalogRepository) explainMiss(
+	ctx context.Context, product *entity.Product, patch ProductPatch,
+) error {
+	var stored entity.Product
+	err := r.db.WithContext(ctx).
+		Select("id", "status").
+		First(&stored, product.ID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrProductGone
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+	if !patch.Status {
+		// Nothing the patch named differs from what is stored.
+		return nil
+	}
+	if stored.Status == product.Status {
+		// The row already holds the requested state: API-CATALOG-002 is
+		// repeatable, so a repeat is a no-op rather than a lost race.
+		return nil
+	}
+	return ErrStatusChanged
 }
 
 func (r *catalogRepository) UpdateMarginOverride(
@@ -143,7 +179,16 @@ func (r *catalogRepository) UpdateMarginOverride(
 	if result.Error != nil {
 		return result.Error
 	}
-	if result.RowsAffected == 0 {
+	if result.RowsAffected > 0 {
+		return nil
+	}
+	// Re-setting the margin already stored reports zero rows on some drivers, so
+	// only a missing row is ErrProductGone (ADR 0008).
+	exists, err := database.RowExists(ctx, r.db, &entity.Product{}, id)
+	if err != nil {
+		return err
+	}
+	if !exists {
 		return ErrProductGone
 	}
 	return nil

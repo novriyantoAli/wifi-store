@@ -51,7 +51,9 @@ func (k AdapterKind) IsValid() bool {
 // switches. Its people are ordinary Accounts linked through ProviderMember; the
 // token carries a Role, never a Provider id (ADR 0006).
 type Provider struct {
-	ID        uint           `json:"id" gorm:"primaryKey"`
+	ID uint `json:"id" gorm:"primaryKey"`
+	// Key is the Storefront path segment. The column is wider than the window in
+	// key.go so tightening the window never needs a migration.
 	Key       string         `json:"key" gorm:"size:80;not null;uniqueIndex:idx_providers_key"`
 	Name      string         `json:"name" gorm:"size:150;not null;uniqueIndex:idx_providers_name_active,where:status <> 'rejected'"`
 	LegalName string         `json:"legal_name" gorm:"size:150;not null"`

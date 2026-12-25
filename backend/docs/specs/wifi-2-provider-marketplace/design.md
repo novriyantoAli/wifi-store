@@ -4,10 +4,10 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Requirements revision**: 1
-- **Contract revision**: 1
+- **Contract revision**: 2
 - **Requirements status**: Approved
 - **Contract status**: Approved
-- **Design revision**: 1
+- **Design revision**: 2
 - **Status**: Approved
 
 ## Architecture References
@@ -137,7 +137,7 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
 | Service method | Called by | Cross-domain work |
 |---|---|---|
 | `provider.Apply`, `Decide`, `SetSwitches`, `Me` | provider/admin handlers | none |
-| `catalog.Create`, `Update`, `Storefront`, `SetProviderMargin`, `SetProductMargin` | provider/admin/public handlers | reads `provider` for approval and margin |
+| `catalog.Create`, `Update`, `Storefront`, `SetProviderMargin`, `SetProductMargin`, `Price` | provider/admin/public handlers; `Price` is called by `order.Checkout` once `T-007` lands, and has no caller yet | reads `provider` for approval and margin; `Price` returns the `PriceSnapshot` an Order stores, so the rule is not duplicated |
 | `store.OpenSession`, `SessionStatus`, `Rebind` | public handlers | reads `provider`, `catalog`, and (for status) the Order + credential view owned by `order` |
 | `wallet.RequestTopUp`, `HandleCallback`, `Get`, `ManualTopUp`, `Adjust` | wallet, CS, and callback handlers | callback verifies the signature in `pkg/tripay`, then one transaction |
 | `order.Checkout`, `Cancel`, `Get`, `List`, `Refund` | order and CS handlers | one transaction over `wallet` debit + `order` + `provisioning.Prepare`; then dispatch outside it |
@@ -232,6 +232,15 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
   `TestWithdrawal_ConcurrentClaimsPostgres`.
 - **Re-bind** — the counter increments in the same statement that rewrites `client_mac`
   (`AC-STORE-008`), avoiding a read-then-write race.
+- **Narrow writes** — every write on the Provider and Product aggregates names its columns, so one
+  operation cannot carry a value it read earlier back over another's (ADR 0007). The precondition
+  travels from the service as a parameter (`ProductPatch.StatusFrom`,
+  `ProviderRepository.Decide(…, from)`), so the repository holds no transition rule of its own.
+- **A write that matched nothing** — the repository asks the row before answering, because MySQL
+  counts changed rows while PostgreSQL and SQLite count matched rows: a deleted row is `404`, a
+  precondition that no longer holds is `409`, and a write of the values already stored is a no-op
+  (ADR 0008). One shared helper (`db.RowExists`) and one mapper per service keep the two aggregates
+  from answering the same miss differently.
 
 ### Security and Authorization
 
@@ -239,7 +248,9 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
   resolved from the token's Account, never from a request field (`AC-PROV-011`).
 - Admin-only operations (`API-PROV-003`, `API-PROV-004`, `API-CATALOG-003`, `API-CATALOG-004`,
   `API-SETTLE-004`) reject `provider` and `customer_service` with `403` (`AC-PROV-013`,
-  `AC-SETTLE-008`).
+  `AC-SETTLE-008`). `AC-CATALOG-010` is the same rule seen from the Product route: a Provider that
+  sends `margin` on `API-CATALOG-002` is refused there too, so the two criteria share one refusal
+  rather than describing two.
 - Customer-Service adjustments are capped in the service, not the handler; the actor id is written on
   every entry, so no adjustment is unattributable (`AC-WALLET-012`, `AC-WALLET-013`).
 - Credential passwords use `secretbox` (AES-256-GCM) with an associated-data binding to the Order id,
@@ -291,7 +302,7 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | AC | Method | Planned evidence |
 |---|---|---|
 | `AC-PROV-001` | integration | `TestProviderApply_CreatesPending`, `TestProviderApply_SecondApplicationConflicts` |
-| `AC-PROV-002` | integration | `TestStorefront_UnapprovedProviderIsNotFound`, `TestCheckout_UnapprovedProviderRejected` |
+| `AC-PROV-002` | integration | `TestStorefront_UnapprovedProviderIsNotFound`; `TestCheckout_UnapprovedProviderRejected` is `T-007`'s half |
 | `AC-PROV-003` | integration | `TestProviderDecision_GrantsProviderRole` |
 | `AC-PROV-004` | unit | `TestProviderApply_BankHolderMismatchRejected` |
 | `AC-PROV-005` | unit | `TestProviderDecision_RejectRecordsReason` |
@@ -305,14 +316,14 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-PROV-013` | integration | `TestProviderScope_ProviderCannotDecide` |
 | `AC-CATALOG-001` | unit | `TestProductCreate_RequiresDeclaredFacts` |
 | `AC-CATALOG-002` | integration | `TestProductPublish_RequiresApprovedProvider` |
-| `AC-CATALOG-003` | integration | `TestProductArchive_HidesFromStorefront` |
+| `AC-CATALOG-003` | integration | `TestProductArchive_HidesFromStorefront` for the Storefront half; the accepted-Order half needs the `orders` table (`T-007`) |
 | `AC-CATALOG-004` | integration | `TestCheckout_UnknownProductNotFound` |
-| `AC-CATALOG-005` | unit | `TestPrice_ProviderMarginDefault` |
+| `AC-CATALOG-005` | unit | `TestPrice_ProviderMarginDefault`, `TestPrice_ProviderMarginChangeRepricesTheStorefront` |
 | `AC-CATALOG-006` | unit | `TestPrice_ProductOverrideWins` |
 | `AC-CATALOG-007` | unit | `TestMargin_RejectsOutOfBounds` |
 | `AC-CATALOG-008` | repository + integration | `TestOrder_SnapshotUnaffectedByPriceChange` |
 | `AC-CATALOG-009` | integration | `TestCheckout_ChargesDisplayedFinalPrice` |
-| `AC-CATALOG-010` | handler | `TestMargin_ProviderRoleForbidden` |
+| `AC-CATALOG-010` | handler + service | `TestMargin_ProviderRoleForbidden`, `TestCatalogUpdate_ProviderMarginIsForbidden`, `TestCatalogUpdate_ProviderMarginForbiddenEndToEnd` |
 | `AC-STORE-001` | integration | `TestStorefront_ListsPublishedProducts` |
 | `AC-STORE-002` | integration | `TestStorefront_UnapprovedProviderIsNotFound` |
 | `AC-STORE-003` | unit | `TestStorefront_OmitsPrivateFields` |
@@ -434,7 +445,8 @@ from approved requirements, the four ADRs above, and repository conventions.
 - [x] Requirements are Approved and identified by revision.
 - [x] Architecture Decision Scan is complete.
 - [x] Visual Architecture Check is complete.
-- [x] Required ADRs are Accepted (0003–0006).
+- [x] Required ADRs are Accepted (0003–0006, plus 0007 for margin ownership and 0008 for how a
+  write that matched nothing is reported).
 - [x] Applicable API contract is Approved and revision-pinned above.
 - [x] Every triggered visual concern has a meaningful view (durable or feature-local).
 - [x] Every requirement maps to one design component.

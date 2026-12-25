@@ -88,7 +88,7 @@ func TestProviderDecision_RejectRecordsReason(t *testing.T) {
 	repo.On("GetByID", mock.Anything, uint(7)).Return(pending, nil)
 
 	var updated *entity.Provider
-	repo.On("Update", mock.Anything, mock.AnythingOfType("*entity.Provider")).
+	repo.On("Decide", mock.Anything, mock.AnythingOfType("*entity.Provider"), entity.ProviderStatusPending).
 		Run(func(args mock.Arguments) { updated = args.Get(1).(*entity.Provider) }).
 		Return(nil)
 
@@ -240,7 +240,7 @@ func TestProviderDecision_ApproveRequiresFingerprintForGRPC(t *testing.T) {
 		Decision: "approve",
 	})
 	assertCode(t, err, enum.CodeInvalidPayload)
-	repo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+	repo.AssertNotCalled(t, "Decide", mock.Anything, mock.Anything, mock.Anything)
 }
 
 // TestProviderDecision_ApproveGrantsRoleWithMembership uses a real database so
@@ -451,7 +451,7 @@ func TestProviderDecision_AdminCannotApproveOwnProvider(t *testing.T) {
 	})
 
 	assertCode(t, err, enum.CodeForbidden)
-	repo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+	repo.AssertNotCalled(t, "Decide", mock.Anything, mock.Anything, mock.Anything)
 	repo.AssertNotCalled(t, "CreateMember", mock.Anything, mock.Anything)
 	users.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
 }

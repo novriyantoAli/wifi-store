@@ -12,30 +12,31 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func newRepo(t *testing.T) repository.ProviderRepository {
 	t.Helper()
+	return newRepoWithDB(t).repo
+}
+
+type repoHarness struct {
+	repo repository.ProviderRepository
+	db   *gorm.DB
+}
+
+func newRepoWithDB(t *testing.T) repoHarness {
+	t.Helper()
 	db, err := testutil.SetupTestDatabase()
 	require.NoError(t, err)
-	return repository.NewProviderRepository(params.Params{MainDB: db}, testutil.NewSilentLogger())
+	return repoHarness{
+		repo: repository.NewProviderRepository(params.Params{MainDB: db}, testutil.NewSilentLogger()),
+		db:   db.DB,
+	}
 }
 
 func pendingProvider(ownerID uint) *entity.Provider {
-	return &entity.Provider{
-		Key:               "kopi-net",
-		Name:              "Kopi Net",
-		LegalName:         "Kopi Net Digital",
-		Status:            entity.ProviderStatusPending,
-		OwnerUserID:       ownerID,
-		BankName:          "BCA",
-		BankAccountNumber: "1234567890",
-		BankAccountHolder: "Kopi Net Digital",
-		ContactPhone:      "081234567890",
-		AdapterKind:       entity.AdapterKindPull,
-		CreatedAt:         time.Now().UTC(),
-		UpdatedAt:         time.Now().UTC(),
-	}
+	return testutil.CreateProviderFixture("kopi-net", "Kopi Net", ownerID)
 }
 
 // A decision writes the decision columns and nothing else: a margin set after the
@@ -57,7 +58,7 @@ func TestProviderRepository_DecisionKeepsTheMargin(t *testing.T) {
 	provider.DecidedBy = &decidedBy
 	provider.DecidedAt = &now
 	provider.AdapterCertificateFingerprint = nil
-	require.NoError(t, repo.Update(ctx, provider))
+	require.NoError(t, repo.Decide(ctx, provider, entity.ProviderStatusPending))
 
 	stored, err := repo.GetByID(ctx, provider.ID)
 	require.NoError(t, err)
@@ -78,14 +79,50 @@ func TestProviderRepository_DecisionRefusesANonPendingProvider(t *testing.T) {
 	require.NoError(t, repo.Create(ctx, provider))
 
 	provider.Status = entity.ProviderStatusApproved
-	require.NoError(t, repo.Update(ctx, provider))
+	require.NoError(t, repo.Decide(ctx, provider, entity.ProviderStatusPending))
 
 	other := *provider
 	other.Status = entity.ProviderStatusRejected
-	err := repo.Update(ctx, &other)
+	err := repo.Decide(ctx, &other, entity.ProviderStatusPending)
 	assert.ErrorIs(t, err, repository.ErrNotPending)
 
 	stored, err := repo.GetByID(ctx, provider.ID)
 	require.NoError(t, err)
 	assert.Equal(t, entity.ProviderStatusApproved, stored.Status, "the first decision stands")
+}
+
+// Every write on the aggregate reports a deleted row the same way: NOT_FOUND, not a
+// silent success and not a fabricated 409 (ADR 0008).
+func TestProviderRepository_DeletingTheProviderReportsGone(t *testing.T) {
+	ctx := context.Background()
+	h := newRepoWithDB(t)
+
+	provider := pendingProvider(1)
+	require.NoError(t, h.repo.Create(ctx, provider))
+	require.NoError(t, h.db.Delete(&entity.Provider{}, provider.ID).Error)
+
+	err := h.repo.Decide(ctx, provider, entity.ProviderStatusPending)
+	assert.ErrorIs(t, err, repository.ErrProviderGone)
+
+	err = h.repo.UpdateSwitches(ctx, provider.ID, true, false)
+	assert.ErrorIs(t, err, repository.ErrProviderGone)
+
+	err = h.repo.UpdateMargin(ctx, provider.ID, 2500)
+	assert.ErrorIs(t, err, repository.ErrProviderGone)
+}
+
+// Writing the values already stored is a no-op, not a missing row: on drivers that
+// count changed rows the write reports zero and the repository asks the row.
+func TestProviderRepository_RewritingTheSameSwitchesIsANoOp(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	provider := pendingProvider(1)
+	require.NoError(t, repo.Create(ctx, provider))
+
+	require.NoError(t, repo.UpdateSwitches(ctx, provider.ID, true, false))
+	require.NoError(t, repo.UpdateSwitches(ctx, provider.ID, true, false))
+
+	require.NoError(t, repo.UpdateMargin(ctx, provider.ID, 2500))
+	require.NoError(t, repo.UpdateMargin(ctx, provider.ID, 2500))
 }

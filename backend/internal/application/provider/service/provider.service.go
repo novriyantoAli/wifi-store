@@ -336,13 +336,19 @@ func (s *providerService) approve(
 	}
 
 	now := time.Now().UTC()
+	// The decision is made against the status the service read (decide() has
+	// already refused anything but pending); the repository writes only while the
+	// stored status still equals it, so a racing decision loses instead of
+	// overwriting.
+	from := provider.Status
+
 	provider.Status = entity.ProviderStatusApproved
 	provider.DecidedBy = &adminID
 	provider.DecidedAt = &now
 	provider.RejectionReason = nil
 
 	if err := s.tx.Transaction(ctx, func(ctx context.Context) error {
-		if err := s.repo.Update(ctx, provider); err != nil {
+		if err := s.repo.Decide(ctx, provider, from); err != nil {
 			return err
 		}
 		if err := s.repo.CreateMember(ctx, &entity.ProviderMember{
@@ -366,10 +372,7 @@ func (s *providerService) approve(
 		}
 		return nil
 	}); err != nil {
-		if errors.Is(err, repository.ErrNotPending) {
-			return nil, response.NewConflictException("provider is not pending")
-		}
-		return nil, response.NewInternalServerException("failed to approve provider").WithCause(err)
+		return nil, mapWriteError(err, "failed to approve provider")
 	}
 
 	s.logger.Info("Provider approved",
@@ -389,18 +392,18 @@ func (s *providerService) reject(
 	}
 
 	now := time.Now().UTC()
+	// Same precondition as approve: decided against the status that was read.
+	from := provider.Status
+
 	provider.Status = entity.ProviderStatusRejected
 	provider.RejectionReason = &reason
 	provider.DecidedBy = &adminID
 	provider.DecidedAt = &now
 
 	if err := s.tx.Transaction(ctx, func(ctx context.Context) error {
-		return s.repo.Update(ctx, provider)
+		return s.repo.Decide(ctx, provider, from)
 	}); err != nil {
-		if errors.Is(err, repository.ErrNotPending) {
-			return nil, response.NewConflictException("provider is not pending")
-		}
-		return nil, response.NewInternalServerException("failed to reject provider").WithCause(err)
+		return nil, mapWriteError(err, "failed to reject provider")
 	}
 
 	s.logger.Info("Provider rejected",
@@ -427,7 +430,7 @@ func (s *providerService) SetSwitches(
 	}
 
 	if err := s.repo.UpdateSwitches(ctx, providerID, *req.SalesSuspended, *req.SettlementFrozen); err != nil {
-		return nil, response.NewInternalServerException("failed to set provider switches").WithCause(err)
+		return nil, mapWriteError(err, "failed to set provider switches")
 	}
 
 	s.logger.Info("Provider switches set",
@@ -499,18 +502,12 @@ func (s *providerService) AssertWithdrawable(ctx context.Context, providerID uin
 
 func (s *providerService) uniqueKey(ctx context.Context, name string) (string, error) {
 	base := slugify(name)
-	if base == "" {
-		base = "provider"
-	}
 	for i := 0; i < 50; i++ {
 		candidate := base
 		if i > 0 {
-			// base stays within maxProviderKeyLength-keySuffixRoom, so the suffix
-			// cannot push the key past the contract's ceiling.
+			// base stays within entity.MaxKeyLength-keySuffixRoom, so the
+			// suffix cannot push the key past the contract's ceiling.
 			candidate = fmt.Sprintf("%s-%d", base, i+1)
-		}
-		if len(candidate) < minProviderKeyLength {
-			continue
 		}
 		_, err := s.repo.GetByKey(ctx, candidate)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -556,30 +553,41 @@ func hashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Provider key window from API-STORE-001: the Storefront path is 6–40 characters
-// of [a-z0-9-]. A generated key has to land inside it, or an approved Provider's
-// Storefront would answer NOT_FOUND forever.
-const (
-	minProviderKeyLength = 6
-	maxProviderKeyLength = 40
-	// keySuffixRoom is what uniqueKey may append as "-NN".
-	keySuffixRoom = 3
-)
+// mapWriteError turns a repository write error into the one envelope code the
+// provider contract defines (ADR 0008): a decision that lost the race is CONFLICT,
+// a row that is gone is NOT_FOUND, anything else is the internal failure the caller
+// names. Every Provider write goes through it, so two operations cannot report the
+// same outcome differently.
+func mapWriteError(err error, failure string) error {
+	switch {
+	case errors.Is(err, repository.ErrNotPending):
+		return response.NewConflictException("provider is not pending")
+	case errors.Is(err, repository.ErrProviderGone):
+		return response.NewNotFoundException("provider not found")
+	default:
+		return response.NewInternalServerException(failure).WithCause(err)
+	}
+}
+
+// keySuffixRoom is how much of the window uniqueKey keeps free for its "-NN" suffix.
+// It belongs to the generator alone: no reader of a key cares.
+const keySuffixRoom = 3
 
 // slugify turns a Provider name into a stable, URL-safe Storefront key inside the
 // contract's window. A name that slugs shorter than the floor gains a short
 // deterministic suffix from its own bytes, so the key still fits [a-z0-9-] and is
 // reproducible; a name that slugs longer is cut at the ceiling, leaving room for
-// uniqueKey's "-NN".
+// uniqueKey's "-NN". It never returns an empty string or one shorter than the
+// floor, which is why uniqueKey needs no fallback branch.
 func slugify(name string) string {
 	slug := strings.Trim(slugRunes(name), "-")
 	if slug == "" {
 		slug = "provider"
 	}
-	if len(slug) > maxProviderKeyLength-keySuffixRoom {
-		slug = strings.Trim(slug[:maxProviderKeyLength-keySuffixRoom], "-")
+	if len(slug) > entity.MaxKeyLength-keySuffixRoom {
+		slug = strings.Trim(slug[:entity.MaxKeyLength-keySuffixRoom], "-")
 	}
-	if len(slug) < minProviderKeyLength {
+	if len(slug) < entity.MinKeyLength {
 		sum := sha256.Sum256([]byte(name))
 		slug = fmt.Sprintf("%s-%x", slug, sum[:2])
 	}

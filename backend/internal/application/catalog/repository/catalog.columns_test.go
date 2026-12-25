@@ -1,24 +1,24 @@
 package repository
 
 import (
-	"sync"
 	"testing"
 
 	"vibe-ddd-golang/internal/application/catalog/entity"
+	"vibe-ddd-golang/internal/pkg/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm/schema"
 )
 
 // readOnlyProductColumns are the Product columns no service write names: the
 // primary key, the owner set at creation, and the timestamps GORM maintains.
 var readOnlyProductColumns = []string{"id", "provider_id", "created_at", "updated_at"}
 
-// Every Product column has exactly one writer, and every named writer is a real
+// Every Product column is named by a write path, and every named writer is a real
 // column. Without this, a new entity field is silently dropped by every write path
 // while the whole suite stays green, and a renamed column keeps a write that can
-// never match.
+// never match. It cannot prove a column has only one writer: two patch fields
+// naming the same column would still pass.
 func TestCatalogRepository_EveryColumnHasAWriter(t *testing.T) {
 	declared := productColumns(t)
 
@@ -47,12 +47,7 @@ func TestCatalogRepository_EveryColumnHasAWriter(t *testing.T) {
 
 func productColumns(t *testing.T) []string {
 	t.Helper()
-	parsed, err := schema.Parse(&entity.Product{}, &sync.Map{}, schema.NamingStrategy{})
+	columns, err := testutil.DeclaredColumns(&entity.Product{})
 	require.NoError(t, err)
-
-	columns := make([]string, 0, len(parsed.Fields))
-	for _, field := range parsed.Fields {
-		columns = append(columns, field.DBName)
-	}
 	return columns
 }

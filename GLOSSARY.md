@@ -82,7 +82,7 @@ _Avoid_: Support, helpdesk, operator, CS agent
 **Provider**:
 A hotspot operator that sells internet **Products** through the store, publishing each **Product**
 with its own specifications, and is paid for the access sold at its hotspots.
-_Avoid_: Operator, tenant, merchant, partner, reseller
+_Avoid_: Operator, tenant, merchant, partner, reseller, Group (ADR 0007 uses it for the same thing)
 
 **Provider User**:
 A person who acts for one **Provider**, authenticated as an **Account** with the `provider` **Role**.
@@ -140,6 +140,12 @@ _Avoid_: P2P, send money, remittance
 The list of one **Provider**'s **Products** as the store presents them.
 _Avoid_: Shop, stand, toko, catalog
 
+**Storefront Key**:
+The lower-case, hyphenated name a **Provider** is addressed by in a **Storefront** path: 6 to 40
+characters of `[a-z0-9-]`. An **Admin** approval generates it from the Provider's name, and the
+Storefront is the only reader, so the two share one definition of its shape.
+_Avoid_: Slug, handle, URL name, username
+
 **Product**:
 A purchasable internet plan offered by a **Provider**, carrying specifications such as active
 period and speed.
@@ -151,6 +157,13 @@ The dealer's mark-up added to a **Product**'s base price to make the **Final Pri
 **Admin**-owned Provider default that a single **Product** may override, and an **Order**
 snapshots the value that applied when it was accepted.
 _Avoid_: Fee, commission, tax, dealer cut
+
+**Final Price**:
+What a **Customer** pays for a **Product**: its base price plus the **Margin** that applies. A
+**Provider** sees it in its own Product responses but never sets the **Margin** behind it, because
+**Admin** owns the **Margin**; an **Order** stores the **Final Price** that applied when it was
+accepted.
+_Avoid_: Selling price, total, harga jual, price after tax
 
 **Order**:
 A **Customer**'s purchase of one **Product**, paid from the **Wallet**.

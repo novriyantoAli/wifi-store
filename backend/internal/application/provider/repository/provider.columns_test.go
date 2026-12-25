@@ -2,14 +2,13 @@ package repository
 
 import (
 	"slices"
-	"sync"
 	"testing"
 
 	"vibe-ddd-golang/internal/application/provider/entity"
+	"vibe-ddd-golang/internal/pkg/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm/schema"
 )
 
 // switchColumns are the two switches UpdateSwitches writes, and marginColumn is the
@@ -26,9 +25,10 @@ var readOnlyProviderColumns = []string{
 	"adapter_kind", "adapter_endpoint", "provisioning_token_hash", "created_at", "updated_at",
 }
 
-// Every Provider column has exactly one writer, and every named writer is a real
+// Every Provider column is named by a write path, and every named writer is a real
 // column. Without this, dropping a delete from decisionColumns or a switch from
-// switchColumns fails nothing at all.
+// switchColumns fails nothing at all. It cannot prove a column has only one
+// writer: two write lists naming the same column would still pass.
 func TestProviderRepository_EveryColumnHasAWriter(t *testing.T) {
 	declared := providerColumns(t)
 
@@ -53,12 +53,7 @@ func TestProviderRepository_EveryColumnHasAWriter(t *testing.T) {
 
 func providerColumns(t *testing.T) []string {
 	t.Helper()
-	parsed, err := schema.Parse(&entity.Provider{}, &sync.Map{}, schema.NamingStrategy{})
+	columns, err := testutil.DeclaredColumns(&entity.Provider{})
 	require.NoError(t, err)
-
-	columns := make([]string, 0, len(parsed.Fields))
-	for _, field := range parsed.Fields {
-		columns = append(columns, field.DBName)
-	}
 	return columns
 }

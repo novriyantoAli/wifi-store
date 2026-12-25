@@ -9,6 +9,7 @@ import (
 	database "vibe-ddd-golang/internal/pkg/db"
 
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 )
 
 // ProviderRepository owns the Provider aggregate and its membership link.
@@ -16,17 +17,22 @@ import (
 // (ADR 0006).
 type ProviderRepository interface {
 	Create(ctx context.Context, provider *entity.Provider) error
-	// Update records an Admin decision: it writes only the decision columns, and
-	// only while the Provider is still pending. A decision therefore cannot revert
-	// a value another request set between its read and its write, and two
-	// decisions racing cannot both land. Margin is Admin-owned but belongs to the
-	// catalog margin operation (API-CATALOG-003), so this write leaves it alone.
-	Update(ctx context.Context, provider *entity.Provider) error
+	// Decide records an Admin approve/reject decision. It writes only the decision
+	// columns, and only while the stored status still equals from — the state the
+	// service decided against, passed down so the repository holds no transition
+	// rule of its own (the catalog repository takes StatusFrom the same way). A
+	// decision therefore cannot revert a value another request set between its read
+	// and its write, and two decisions racing cannot both land. Margin is
+	// Admin-owned but belongs to the catalog margin operation (API-CATALOG-003), so
+	// this write leaves it alone.
+	Decide(ctx context.Context, provider *entity.Provider, from entity.ProviderStatus) error
 	// UpdateSwitches replaces both switch columns together and writes no other
-	// field, so one switch can never silently change the other.
+	// field, so one switch can never silently change the other. A write that
+	// matched no row reports ErrProviderGone.
 	UpdateSwitches(ctx context.Context, id uint, salesSuspended, settlementFrozen bool) error
 	// UpdateMargin writes only the default margin, the one Provider column the
-	// catalog domain sets after creation (API-CATALOG-003).
+	// catalog domain sets after creation (API-CATALOG-003). A write that matched no
+	// row reports ErrProviderGone.
 	UpdateMargin(ctx context.Context, id uint, margin int64) error
 
 	GetByID(ctx context.Context, id uint) (*entity.Provider, error)
@@ -47,6 +53,11 @@ type providerRepository struct {
 // pending, so the write was refused instead of overwriting another decision.
 var ErrNotPending = errors.New("provider is not pending")
 
+// ErrProviderGone reports a write whose row no longer exists. Every write on this
+// aggregate returns it, so the seam can tell "gone" from "written" instead of
+// letting a missing row pass as success (the catalog repository does the same).
+var ErrProviderGone = errors.New("provider is gone")
+
 // decisionColumns are the Provider columns an Admin approve/reject writes. Naming
 // them keeps margin out of the write: the margin is set by its own operation
 // (API-CATALOG-003), so a decision cannot revert it from the read it started on.
@@ -63,38 +74,77 @@ func (r *providerRepository) Create(ctx context.Context, provider *entity.Provid
 	return r.db.WithContext(ctx).Create(provider).Error
 }
 
-func (r *providerRepository) Update(ctx context.Context, provider *entity.Provider) error {
-	r.logger.Info("Updating provider", zap.Uint("id", provider.ID))
+func (r *providerRepository) Decide(
+	ctx context.Context, provider *entity.Provider, from entity.ProviderStatus,
+) error {
+	r.logger.Info("Deciding provider",
+		zap.Uint("id", provider.ID),
+		zap.String("from", from.String()),
+		zap.String("to", provider.Status.String()))
 	result := r.db.WithContext(ctx).Model(&entity.Provider{}).
-		Where("id = ? AND status = ?", provider.ID, entity.ProviderStatusPending).
+		Where("id = ? AND status = ?", provider.ID, from).
 		Select(decisionColumns).
 		Updates(provider)
 	if result.Error != nil {
 		return result.Error
 	}
-	if result.RowsAffected == 0 {
-		return ErrNotPending
+	if result.RowsAffected > 0 {
+		return nil
 	}
-	return nil
+	// The write matched nothing: either the row is gone or the status moved on. A
+	// count tells the two apart, so a deleted Provider is NOT_FOUND rather than a
+	// fabricated 409 (ADR 0008).
+	exists, err := database.RowExists(ctx, r.db, &entity.Provider{}, provider.ID)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return ErrProviderGone
+	}
+	return ErrNotPending
 }
 
 func (r *providerRepository) UpdateSwitches(
 	ctx context.Context, id uint, salesSuspended, settlementFrozen bool,
 ) error {
 	r.logger.Info("Setting provider switches", zap.Uint("id", id))
-	return r.db.WithContext(ctx).Model(&entity.Provider{}).
+	result := r.db.WithContext(ctx).Model(&entity.Provider{}).
 		Where("id = ?", id).
 		Updates(map[string]any{
 			"sales_suspended":   salesSuspended,
 			"settlement_frozen": settlementFrozen,
-		}).Error
+		})
+	return r.mustTouch(ctx, id, result)
 }
 
 func (r *providerRepository) UpdateMargin(ctx context.Context, id uint, margin int64) error {
 	r.logger.Info("Setting provider margin", zap.Uint("id", id), zap.Int64("margin", margin))
-	return r.db.WithContext(ctx).Model(&entity.Provider{}).
+	result := r.db.WithContext(ctx).Model(&entity.Provider{}).
 		Where("id = ?", id).
-		Update("margin", margin).Error
+		Update("margin", margin)
+	return r.mustTouch(ctx, id, result)
+}
+
+// mustTouch turns a write that matched no row into ErrProviderGone, so every
+// write on this aggregate answers the same way. A zero-row result is not proof
+// the row is missing — a write of the values already stored reports zero on some
+// drivers — so it asks the row before answering.
+func (r *providerRepository) mustTouch(ctx context.Context, id uint, result *gorm.DB) error {
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected > 0 {
+		return nil
+	}
+	exists, err := database.RowExists(ctx, r.db, &entity.Provider{}, id)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		r.logger.Info("Provider write matched no row", zap.Uint("id", id))
+		return ErrProviderGone
+	}
+	return nil
 }
 
 func (r *providerRepository) GetByID(ctx context.Context, id uint) (*entity.Provider, error) {
