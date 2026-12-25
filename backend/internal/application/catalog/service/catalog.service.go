@@ -152,13 +152,9 @@ func (s *catalogService) Update(
 	}
 
 	if req.Status != nil {
-		status := entity.ProductStatus(*req.Status)
-		if !status.IsValid() || status == entity.ProductStatusDraft {
-			return nil, response.NewBadRequestException("status must be published or archived")
-		}
-		if status == entity.ProductStatusPublished &&
-			provider.Status != providerEntity.ProviderStatusApproved {
-			return nil, response.NewForbiddenException("provider is not approved")
+		status, err := resolveStatus(next.Status, *req.Status, provider)
+		if err != nil {
+			return nil, err
 		}
 		next.Status = status
 	}
@@ -242,16 +238,17 @@ func (s *catalogService) SetProductMargin(
 			return nil, err
 		}
 	}
-
-	product.MarginOverride = margin
-	if err := s.repo.Update(ctx, product); err != nil {
-		return nil, response.NewInternalServerException("failed to set product margin").WithCause(err)
-	}
-
+	// Resolve the Provider before writing, so a Provider that cannot be read
+	// leaves the stored margin untouched instead of failing after the write.
 	provider, err := s.provider(ctx, product.ProviderID)
 	if err != nil {
 		return nil, err
 	}
+
+	if err := s.repo.UpdateMarginOverride(ctx, product.ID, margin); err != nil {
+		return nil, response.NewInternalServerException("failed to set product margin").WithCause(err)
+	}
+	product.MarginOverride = margin
 
 	s.logger.Info("Product margin set", zap.Uint("product_id", productID))
 	return productResponse(product, provider.Margin), nil
@@ -283,6 +280,47 @@ func (s *catalogService) productForProvider(
 	return product, nil
 }
 
+// resolveStatus decides the publication request API-CATALOG-002 may carry: the
+// target must be published or archived, the move must appear in the state matrix,
+// and publication needs an approved Provider (AC-CATALOG-002).
+func resolveStatus(
+	current entity.ProductStatus, requested string, provider *providerEntity.Provider,
+) (entity.ProductStatus, error) {
+	status := entity.ProductStatus(requested)
+	if !status.IsValid() || status == entity.ProductStatusDraft {
+		return current, response.NewBadRequestException("status must be published or archived")
+	}
+	if !canTransition(current, status) {
+		return current, response.NewBadRequestException(fmt.Sprintf(
+			"product cannot move from %s to %s", current.String(), status.String()))
+	}
+	if status == entity.ProductStatusPublished &&
+		provider.Status != providerEntity.ProviderStatusApproved {
+		return current, response.NewForbiddenException("provider is not approved")
+	}
+	return status, nil
+}
+
+// canTransition is the Product state matrix from the requirements: a draft
+// publishes once, a published Product archives once, and repeating the state you
+// are already in is a no-op because API-CATALOG-002 is idempotent ("the final
+// state is the requested state"). A draft cannot be archived directly and an
+// archived Product is terminal, so a hidden Product cannot be resurrected.
+func canTransition(from, to entity.ProductStatus) bool {
+	switch from {
+	case entity.ProductStatusDraft:
+		return to == entity.ProductStatusPublished
+	case entity.ProductStatusPublished:
+		return to == entity.ProductStatusPublished || to == entity.ProductStatusArchived
+	case entity.ProductStatusArchived:
+		return to == entity.ProductStatusArchived
+	default:
+		return false
+	}
+}
+
+// validateMargin keeps the Provider default and the Product override inside the
+// configured bounds (AC-CATALOG-007).
 func (s *catalogService) validateMargin(margin int64) error {
 	if margin < s.config.Marketplace.MarginMin || margin > s.config.Marketplace.MarginMax {
 		return response.NewBadRequestException(fmt.Sprintf(

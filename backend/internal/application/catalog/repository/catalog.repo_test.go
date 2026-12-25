@@ -1,0 +1,159 @@
+package repository_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"vibe-ddd-golang/internal/application/catalog/entity"
+	"vibe-ddd-golang/internal/application/catalog/repository"
+	"vibe-ddd-golang/internal/common/params"
+	"vibe-ddd-golang/internal/pkg/testutil"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+)
+
+func newRepo(t *testing.T) repository.CatalogRepository {
+	t.Helper()
+	db, err := testutil.SetupTestDatabase()
+	require.NoError(t, err)
+	return repository.NewCatalogRepository(params.Params{MainDB: db}, testutil.NewSilentLogger())
+}
+
+func newProduct(providerID uint) *entity.Product {
+	return &entity.Product{
+		ProviderID: providerID,
+		Name:       "Harian 10 Mbps",
+		Specifications: entity.Specifications{
+			{Label: "Masa aktif", Value: "1 hari"},
+		},
+		ProfileRef: "harian-10m",
+		BasePrice:  5000,
+		Status:     entity.ProductStatusDraft,
+	}
+}
+
+func TestCatalogRepository_CreateAndGet(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	product := newProduct(1)
+	require.NoError(t, repo.Create(ctx, product))
+	assert.NotZero(t, product.ID)
+
+	got, err := repo.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Harian 10 Mbps", got.Name)
+	assert.Equal(t, int64(5000), got.BasePrice)
+	assert.Equal(t, entity.ProductStatusDraft, got.Status)
+	assert.Nil(t, got.MarginOverride)
+	// The specifications value object must survive the jsonb round-trip.
+	require.Len(t, got.Specifications, 1)
+	assert.Equal(t, "Masa aktif", got.Specifications[0].Label)
+	assert.Equal(t, "1 hari", got.Specifications[0].Value)
+}
+
+// A Provider User addressing another Provider's Product is NOT_FOUND, never a
+// cross-Provider read (AC-PROV-011 at the catalog seam).
+func TestCatalogRepository_GetByProviderAndIDScopesRead(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	product := newProduct(7)
+	require.NoError(t, repo.Create(ctx, product))
+
+	got, err := repo.GetByProviderAndID(ctx, 7, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, product.ID, got.ID)
+
+	_, err = repo.GetByProviderAndID(ctx, 8, product.ID)
+	assert.True(t, errors.Is(err, gorm.ErrRecordNotFound))
+}
+
+// The Storefront read returns one Provider's published Products and nothing else:
+// drafts are invisible and another Provider's Products never leak in.
+func TestCatalogRepository_ListPublishedByProvider(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	first := newProduct(1)
+	first.Status = entity.ProductStatusPublished
+	require.NoError(t, repo.Create(ctx, first))
+
+	second := newProduct(1)
+	second.Name = "Mingguan 20 Mbps"
+	second.Status = entity.ProductStatusPublished
+	require.NoError(t, repo.Create(ctx, second))
+
+	draft := newProduct(1)
+	draft.Name = "Bulanan 30 Mbps"
+	require.NoError(t, repo.Create(ctx, draft))
+
+	other := newProduct(2)
+	other.Status = entity.ProductStatusPublished
+	require.NoError(t, repo.Create(ctx, other))
+
+	published, err := repo.ListPublishedByProvider(ctx, 1)
+	require.NoError(t, err)
+	require.Len(t, published, 2)
+	assert.Equal(t, first.ID, published[0].ID)
+	assert.Equal(t, second.ID, published[1].ID)
+}
+
+// Update writes the Provider-owned columns and leaves margin_override alone. The
+// caller's struct carries the stale read from before the update, which is exactly
+// the race that a full-row Save loses: an Admin margin set in between must survive
+// (AC-CATALOG-006).
+func TestCatalogRepository_UpdateKeepsAdminMargin(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	product := newProduct(1)
+	require.NoError(t, repo.Create(ctx, product))
+
+	override := int64(2000)
+	require.NoError(t, repo.UpdateMarginOverride(ctx, product.ID, &override))
+
+	product.Name = "Harian 20 Mbps"
+	product.BasePrice = 7000
+	product.Status = entity.ProductStatusPublished
+	require.NoError(t, repo.Update(ctx, product))
+
+	got, err := repo.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Harian 20 Mbps", got.Name)
+	assert.Equal(t, int64(7000), got.BasePrice)
+	assert.Equal(t, entity.ProductStatusPublished, got.Status)
+	require.NotNil(t, got.MarginOverride)
+	assert.Equal(t, int64(2000), *got.MarginOverride, "a Provider edit must not clear the Admin margin")
+}
+
+// UpdateMarginOverride writes only the margin, so setting it never rewrites the
+// declared facts, and clearing it stores NULL.
+func TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	product := newProduct(1)
+	require.NoError(t, repo.Create(ctx, product))
+
+	override := int64(2000)
+	require.NoError(t, repo.UpdateMarginOverride(ctx, product.ID, &override))
+
+	got, err := repo.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Harian 10 Mbps", got.Name)
+	assert.Equal(t, int64(5000), got.BasePrice)
+	assert.Equal(t, "harian-10m", got.ProfileRef)
+	require.NotNil(t, got.MarginOverride)
+	assert.Equal(t, int64(2000), *got.MarginOverride)
+
+	require.NoError(t, repo.UpdateMarginOverride(ctx, product.ID, nil))
+
+	cleared, err := repo.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Nil(t, cleared.MarginOverride)
+	assert.Equal(t, int64(5000), cleared.BasePrice)
+}

@@ -334,6 +334,82 @@ func TestProductArchive_HidesFromStorefront(t *testing.T) {
 	assert.Empty(t, storefront.Products)
 }
 
+// The Product state matrix is draft → published → archived: a draft cannot be
+// archived directly and an archived Product cannot be resurrected, while asking
+// for the state a Product is already in is a no-op (API-CATALOG-002 is repeatable,
+// "the final state is the requested state").
+func TestProductStatus_OnlyListedTransitions(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+	product := h.create(t, provider.ID)
+
+	published := entity.ProductStatusPublished.String()
+	archived := entity.ProductStatusArchived.String()
+
+	// draft → archived is not in the matrix.
+	_, err := h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &archived})
+	assertCode(t, err, enum.CodeInvalidPayload)
+
+	stored, err := h.products.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, entity.ProductStatusDraft, stored.Status, "a refused transition writes nothing")
+
+	// draft → published is.
+	h.publish(t, provider.ID, product.ID)
+
+	// published → published is the idempotent repeat.
+	repeated, err := h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &published})
+	require.NoError(t, err)
+	assert.Equal(t, entity.ProductStatusPublished.String(), repeated.Status)
+
+	// published → archived is.
+	_, err = h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &archived})
+	require.NoError(t, err)
+
+	// archived is terminal: it cannot be published again.
+	_, err = h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &published})
+	assertCode(t, err, enum.CodeInvalidPayload)
+
+	stored, err = h.products.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, entity.ProductStatusArchived, stored.Status, "a resurrected Product must not reappear")
+
+	// Re-archiving stays a no-op rather than an error.
+	repeated, err = h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &archived})
+	require.NoError(t, err)
+	assert.Equal(t, entity.ProductStatusArchived.String(), repeated.Status)
+}
+
+// AC-CATALOG-006 across the two writers: a Provider edit leaves an existing Admin
+// override in place, so the displayed price keeps it. The stale-read race itself
+// is proved at the repository seam
+// (TestCatalogRepository_UpdateKeepsAdminMargin), which is where the full-row
+// write used to lose it.
+func TestProductUpdate_KeepsAdminMarginOverride(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 1500)
+	product := h.create(t, provider.ID)
+	h.publish(t, provider.ID, product.ID)
+
+	override := int64(2000)
+	_, err := h.svc.SetProductMargin(ctx, product.ID, &override)
+	require.NoError(t, err)
+
+	basePrice := int64(6000)
+	updated, err := h.svc.Update(ctx, provider.ID, product.ID,
+		&dto.UpdateProductRequest{BasePrice: &basePrice})
+	require.NoError(t, err)
+	assert.Equal(t, int64(2000), updated.Margin, "the Admin override survives a Provider edit")
+	assert.Equal(t, int64(8000), updated.FinalPrice)
+
+	storefront, err := h.svc.Storefront(ctx, "kopi-net")
+	require.NoError(t, err)
+	require.Len(t, storefront.Products, 1)
+	assert.Equal(t, int64(8000), storefront.Products[0].FinalPrice)
+}
+
 // AC-STORE-001: the Storefront is public and lists each published Product's name,
 // specifications, and final_price; drafts stay invisible.
 func TestStorefront_ListsPublishedProducts(t *testing.T) {
