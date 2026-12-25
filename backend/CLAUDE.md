@@ -100,8 +100,8 @@ internal/pkg/testutil      | test harness                                       
 internal/application/auth  | phone auth — registration/OTP, login, sessions     | entity, dto, repository, service, handler (+tests), module.go
 internal/application/user  | REFERENCE domain — mirror this                     | entity, dto, repository, service, handler (+gRPC), module.go, *_test.go
 internal/application/payment | 2nd example; cross-domain dep on user            | same shape
-internal/application/provider | marketplace provider domain (wifi-2)              | module.go
-internal/application/catalog | marketplace products + Storefront (wifi-2)         | module.go
+internal/application/provider | marketplace Provider aggregate: applications, decisions, switches (wifi-2) | entity, dto, repository, service, handler, scope.go, module.go
+internal/application/catalog | marketplace Products, one visible price, public Storefront (wifi-2) | entity, dto, repository, service, handler, module.go
 internal/application/wallet | marketplace ledger, derived Wallet, checkout debit (wifi-2) | entity, repository, service, handler, module.go
 internal/application/store | marketplace captive sessions (wifi-2)              | module.go
 internal/application/order | marketplace checkout, timeline, refunds (wifi-2)   | module.go

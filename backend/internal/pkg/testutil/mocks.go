@@ -369,6 +369,10 @@ func (m *MockProviderRepository) UpdateSwitches(
 	return m.Called(ctx, id, salesSuspended, settlementFrozen).Error(0)
 }
 
+func (m *MockProviderRepository) UpdateMargin(ctx context.Context, id uint, margin int64) error {
+	return m.Called(ctx, id, margin).Error(0)
+}
+
 func (m *MockProviderRepository) GetByID(ctx context.Context, id uint) (*providerEntity.Provider, error) {
 	args := m.Called(ctx, id)
 	if args.Get(0) == nil {

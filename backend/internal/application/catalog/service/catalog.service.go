@@ -1,0 +1,375 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"vibe-ddd-golang/internal/application/catalog/dto"
+	"vibe-ddd-golang/internal/application/catalog/entity"
+	"vibe-ddd-golang/internal/application/catalog/repository"
+	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
+	providerRepository "vibe-ddd-golang/internal/application/provider/repository"
+	"vibe-ddd-golang/internal/config"
+	"vibe-ddd-golang/internal/pkg/response"
+
+	"go.uber.org/zap"
+	"gorm.io/gorm"
+)
+
+// ProviderReader is the narrow slice of the provider aggregate the catalog needs:
+// approval for publication, the default margin for pricing, and the one column
+// API-CATALOG-003 writes. Keeping it an interface means the catalog depends on the
+// Provider contract rather than its concrete repository.
+type ProviderReader interface {
+	GetByID(ctx context.Context, id uint) (*providerEntity.Provider, error)
+	GetByKey(ctx context.Context, key string) (*providerEntity.Provider, error)
+	UpdateMargin(ctx context.Context, id uint, margin int64) error
+}
+
+// NewProviderReader adapts the provider repository to the smaller interface
+// above. Fx matches exact types, so this binding is what makes the graph
+// buildable.
+func NewProviderReader(repo providerRepository.ProviderRepository) ProviderReader {
+	return repo
+}
+
+// CatalogService owns Products, the one visible price, and the public Storefront.
+// The price rule lives here once: order.service calls it and snapshots the
+// result, so a displayed price and a charged price cannot drift (REQ-CATALOG-002).
+type CatalogService interface {
+	// Create is API-CATALOG-001. The Product belongs to the caller's Provider and
+	// is stored as a draft.
+	Create(ctx context.Context, providerID uint, req *dto.CreateProductRequest) (*dto.ProductResponse, error)
+	// Update is API-CATALOG-002: a partial update plus the publish/archive
+	// transitions.
+	Update(ctx context.Context, providerID, productID uint, req *dto.UpdateProductRequest) (*dto.ProductResponse, error)
+	// Storefront is API-STORE-001, public and projection-only.
+	Storefront(ctx context.Context, providerKey string) (*dto.StorefrontResponse, error)
+	// SetProviderMargin is API-CATALOG-003: the default Products without an
+	// override report.
+	SetProviderMargin(ctx context.Context, providerID uint, req *dto.SetProviderMarginRequest) (*dto.ProviderMarginResponse, error)
+	// SetProductMargin is API-CATALOG-004: a per-Product override, or nil to
+	// restore the Provider default.
+	SetProductMargin(ctx context.Context, productID uint, margin *int64) (*dto.ProductResponse, error)
+}
+
+type catalogService struct {
+	repo      repository.CatalogRepository
+	providers ProviderReader
+	config    *config.Config
+	logger    *zap.Logger
+}
+
+func NewCatalogService(
+	repo repository.CatalogRepository, providers ProviderReader,
+	cfg *config.Config, logger *zap.Logger,
+) CatalogService {
+	return &catalogService{repo: repo, providers: providers, config: cfg, logger: logger}
+}
+
+// Product fact bounds; they mirror the request tags and the API contract so the
+// service owns the rule even when it is called without a handler.
+const (
+	minNameLength     = 3
+	maxNameLength     = 120
+	maxSpecifications = 10
+	maxSpecLabel      = 40
+	maxSpecValue      = 60
+	maxProfileRef     = 64
+	maxBasePrice      = 10_000_000
+)
+
+func (s *catalogService) Create(
+	ctx context.Context, providerID uint, req *dto.CreateProductRequest,
+) (*dto.ProductResponse, error) {
+	if req == nil {
+		return nil, response.NewBadRequestException("product is required")
+	}
+
+	name := strings.TrimSpace(req.Name)
+	profileRef := strings.TrimSpace(req.ProfileRef)
+	if err := validateFacts(name, req.Specifications, profileRef, req.BasePrice); err != nil {
+		return nil, err
+	}
+
+	provider, err := s.provider(ctx, providerID)
+	if err != nil {
+		return nil, err
+	}
+
+	product := &entity.Product{
+		ProviderID:     providerID,
+		Name:           name,
+		Specifications: specificationEntities(req.Specifications),
+		ProfileRef:     profileRef,
+		BasePrice:      req.BasePrice,
+		Status:         entity.ProductStatusDraft,
+	}
+	if err := s.repo.Create(ctx, product); err != nil {
+		return nil, response.NewInternalServerException("failed to create product").WithCause(err)
+	}
+
+	s.logger.Info("Product created",
+		zap.Uint("product_id", product.ID), zap.Uint("provider_id", providerID))
+	return productResponse(product, provider.Margin), nil
+}
+
+func (s *catalogService) Update(
+	ctx context.Context, providerID, productID uint, req *dto.UpdateProductRequest,
+) (*dto.ProductResponse, error) {
+	if req == nil {
+		return nil, response.NewBadRequestException("product update is required")
+	}
+
+	product, err := s.productForProvider(ctx, providerID, productID)
+	if err != nil {
+		return nil, err
+	}
+	provider, err := s.provider(ctx, providerID)
+	if err != nil {
+		return nil, err
+	}
+
+	next := *product
+	if req.Name != nil {
+		next.Name = strings.TrimSpace(*req.Name)
+	}
+	if req.Specifications != nil {
+		next.Specifications = specificationEntities(*req.Specifications)
+	}
+	if req.ProfileRef != nil {
+		next.ProfileRef = strings.TrimSpace(*req.ProfileRef)
+	}
+	if req.BasePrice != nil {
+		next.BasePrice = *req.BasePrice
+	}
+	if err := validateFacts(
+		next.Name, specificationDTOs(next.Specifications), next.ProfileRef, next.BasePrice,
+	); err != nil {
+		return nil, err
+	}
+
+	if req.Status != nil {
+		status := entity.ProductStatus(*req.Status)
+		if !status.IsValid() || status == entity.ProductStatusDraft {
+			return nil, response.NewBadRequestException("status must be published or archived")
+		}
+		if status == entity.ProductStatusPublished &&
+			provider.Status != providerEntity.ProviderStatusApproved {
+			return nil, response.NewForbiddenException("provider is not approved")
+		}
+		next.Status = status
+	}
+
+	if err := s.repo.Update(ctx, &next); err != nil {
+		return nil, response.NewInternalServerException("failed to update product").WithCause(err)
+	}
+
+	s.logger.Info("Product updated",
+		zap.Uint("product_id", next.ID), zap.String("status", next.Status.String()))
+	return productResponse(&next, provider.Margin), nil
+}
+
+func (s *catalogService) Storefront(
+	ctx context.Context, providerKey string,
+) (*dto.StorefrontResponse, error) {
+	provider, err := s.providers.GetByKey(ctx, strings.TrimSpace(providerKey))
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, response.NewNotFoundException("storefront not found")
+		}
+		return nil, response.NewInternalServerException("failed to read provider").WithCause(err)
+	}
+	// A pending or rejected Provider has no Storefront at all (AC-STORE-002,
+	// AC-PROV-002); being unapproved is indistinguishable from not existing.
+	if provider.Status != providerEntity.ProviderStatusApproved {
+		return nil, response.NewNotFoundException("storefront not found")
+	}
+
+	products, err := s.repo.ListPublishedByProvider(ctx, provider.ID)
+	if err != nil {
+		return nil, response.NewInternalServerException("failed to list products").WithCause(err)
+	}
+
+	res := &dto.StorefrontResponse{
+		Provider:       dto.StorefrontProvider{Key: provider.Key, Name: provider.Name},
+		SalesSuspended: provider.SalesSuspended,
+		Products:       make([]dto.ProductSummary, 0, len(products)),
+	}
+	for i := range products {
+		res.Products = append(res.Products, summary(&products[i], provider.Margin,
+			!provider.SalesSuspended))
+	}
+	return res, nil
+}
+
+func (s *catalogService) SetProviderMargin(
+	ctx context.Context, providerID uint, req *dto.SetProviderMarginRequest,
+) (*dto.ProviderMarginResponse, error) {
+	if req == nil || req.Margin == nil {
+		return nil, response.NewBadRequestException("margin is required")
+	}
+	if err := s.validateMargin(*req.Margin); err != nil {
+		return nil, err
+	}
+	if _, err := s.provider(ctx, providerID); err != nil {
+		return nil, err
+	}
+
+	if err := s.providers.UpdateMargin(ctx, providerID, *req.Margin); err != nil {
+		return nil, response.NewInternalServerException("failed to set provider margin").WithCause(err)
+	}
+
+	s.logger.Info("Provider margin set",
+		zap.Uint("provider_id", providerID), zap.Int64("margin", *req.Margin))
+	return &dto.ProviderMarginResponse{ProviderID: providerID, Margin: *req.Margin}, nil
+}
+
+func (s *catalogService) SetProductMargin(
+	ctx context.Context, productID uint, margin *int64,
+) (*dto.ProductResponse, error) {
+	product, err := s.repo.GetByID(ctx, productID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, response.NewNotFoundException("product not found")
+		}
+		return nil, response.NewInternalServerException("failed to read product").WithCause(err)
+	}
+	if margin != nil {
+		if err := s.validateMargin(*margin); err != nil {
+			return nil, err
+		}
+	}
+
+	product.MarginOverride = margin
+	if err := s.repo.Update(ctx, product); err != nil {
+		return nil, response.NewInternalServerException("failed to set product margin").WithCause(err)
+	}
+
+	provider, err := s.provider(ctx, product.ProviderID)
+	if err != nil {
+		return nil, err
+	}
+
+	s.logger.Info("Product margin set", zap.Uint("product_id", productID))
+	return productResponse(product, provider.Margin), nil
+}
+
+func (s *catalogService) provider(
+	ctx context.Context, providerID uint,
+) (*providerEntity.Provider, error) {
+	provider, err := s.providers.GetByID(ctx, providerID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, response.NewNotFoundException("provider not found")
+		}
+		return nil, response.NewInternalServerException("failed to read provider").WithCause(err)
+	}
+	return provider, nil
+}
+
+func (s *catalogService) productForProvider(
+	ctx context.Context, providerID, productID uint,
+) (*entity.Product, error) {
+	product, err := s.repo.GetByProviderAndID(ctx, providerID, productID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, response.NewNotFoundException("product not found")
+		}
+		return nil, response.NewInternalServerException("failed to read product").WithCause(err)
+	}
+	return product, nil
+}
+
+func (s *catalogService) validateMargin(margin int64) error {
+	if margin < s.config.Marketplace.MarginMin || margin > s.config.Marketplace.MarginMax {
+		return response.NewBadRequestException(fmt.Sprintf(
+			"margin must be between %d and %d", s.config.Marketplace.MarginMin,
+			s.config.Marketplace.MarginMax))
+	}
+	return nil
+}
+
+// validateFacts owns the "not an open field" rule (AC-CATALOG-001): a Product
+// cannot exist without a name, at least one declared specification, a router
+// profile, and a positive bounded base price.
+func validateFacts(name string, specs []dto.Specification, profileRef string, basePrice int64) error {
+	if len(name) < minNameLength || len(name) > maxNameLength {
+		return response.NewBadRequestException("name must be 3 to 120 characters")
+	}
+	if len(specs) < 1 || len(specs) > maxSpecifications {
+		return response.NewBadRequestException("at least one specification is required")
+	}
+	for _, spec := range specs {
+		label := strings.TrimSpace(spec.Label)
+		value := strings.TrimSpace(spec.Value)
+		if label == "" || len(label) > maxSpecLabel || value == "" || len(value) > maxSpecValue {
+			return response.NewBadRequestException("each specification needs a short label and value")
+		}
+	}
+	if len(profileRef) < 1 || len(profileRef) > maxProfileRef {
+		return response.NewBadRequestException("profile_ref must be 1 to 64 characters")
+	}
+	if basePrice <= 0 || basePrice > maxBasePrice {
+		return response.NewBadRequestException("base_price must be positive and at most 10000000")
+	}
+	return nil
+}
+
+// price is the one visible price rule: base price plus the override when set,
+// otherwise the Provider default (AC-CATALOG-005, AC-CATALOG-006).
+func price(base int64, override *int64, providerMargin int64) (int64, int64) {
+	margin := providerMargin
+	if override != nil {
+		margin = *override
+	}
+	return margin, base + margin
+}
+
+func productResponse(product *entity.Product, providerMargin int64) *dto.ProductResponse {
+	margin, finalPrice := price(product.BasePrice, product.MarginOverride, providerMargin)
+	return &dto.ProductResponse{
+		ID:             product.ID,
+		Name:           product.Name,
+		Specifications: specificationDTOs(product.Specifications),
+		ProfileRef:     product.ProfileRef,
+		BasePrice:      product.BasePrice,
+		Margin:         margin,
+		FinalPrice:     finalPrice,
+		Currency:       entity.CurrencyIDR,
+		Status:         product.Status.String(),
+	}
+}
+
+func summary(product *entity.Product, providerMargin int64, purchasable bool) dto.ProductSummary {
+	_, finalPrice := price(product.BasePrice, product.MarginOverride, providerMargin)
+	return dto.ProductSummary{
+		ID:             product.ID,
+		Name:           product.Name,
+		Specifications: specificationDTOs(product.Specifications),
+		FinalPrice:     finalPrice,
+		Currency:       entity.CurrencyIDR,
+		Purchasable:    purchasable,
+	}
+}
+
+func specificationEntities(specs []dto.Specification) entity.Specifications {
+	out := make(entity.Specifications, 0, len(specs))
+	for _, spec := range specs {
+		out = append(out, entity.Specification{
+			Label: strings.TrimSpace(spec.Label),
+			Value: strings.TrimSpace(spec.Value),
+		})
+	}
+	return out
+}
+
+func specificationDTOs(specs entity.Specifications) []dto.Specification {
+	out := make([]dto.Specification, 0, len(specs))
+	for _, spec := range specs {
+		out = append(out, dto.Specification{Label: spec.Label, Value: spec.Value})
+	}
+	return out
+}

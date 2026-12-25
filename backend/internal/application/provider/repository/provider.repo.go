@@ -19,6 +19,9 @@ type ProviderRepository interface {
 	// UpdateSwitches replaces both switch columns together and writes no other
 	// field, so one switch can never silently change the other.
 	UpdateSwitches(ctx context.Context, id uint, salesSuspended, settlementFrozen bool) error
+	// UpdateMargin writes only the default margin, the one Provider column the
+	// catalog domain sets after creation (API-CATALOG-003).
+	UpdateMargin(ctx context.Context, id uint, margin int64) error
 
 	GetByID(ctx context.Context, id uint) (*entity.Provider, error)
 	GetByOwnerUserID(ctx context.Context, userID uint) (*entity.Provider, error)
@@ -58,6 +61,13 @@ func (r *providerRepository) UpdateSwitches(
 			"sales_suspended":   salesSuspended,
 			"settlement_frozen": settlementFrozen,
 		}).Error
+}
+
+func (r *providerRepository) UpdateMargin(ctx context.Context, id uint, margin int64) error {
+	r.logger.Info("Setting provider margin", zap.Uint("id", id), zap.Int64("margin", margin))
+	return r.db.WithContext(ctx).Model(&entity.Provider{}).
+		Where("id = ?", id).
+		Update("margin", margin).Error
 }
 
 func (r *providerRepository) GetByID(ctx context.Context, id uint) (*entity.Provider, error) {

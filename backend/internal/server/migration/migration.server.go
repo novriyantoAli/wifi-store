@@ -2,6 +2,7 @@ package migration
 
 import (
 	authEntity "vibe-ddd-golang/internal/application/auth/entity"
+	catalogEntity "vibe-ddd-golang/internal/application/catalog/entity"
 	paymentEntity "vibe-ddd-golang/internal/application/payment/entity"
 	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
@@ -22,6 +23,7 @@ func entities() []any {
 		authEntity.OTPChallenge{},
 		providerEntity.Provider{},
 		providerEntity.ProviderMember{},
+		catalogEntity.Product{},
 		walletEntity.LedgerEntry{},
 	}
 }
@@ -38,6 +40,7 @@ func ListTableEntity() []string {
 		authEntity.OTPChallenge{}.TableName(),
 		providerEntity.Provider{}.TableName(),
 		providerEntity.ProviderMember{}.TableName(),
+		catalogEntity.Product{}.TableName(),
 		walletEntity.LedgerEntry{}.TableName(),
 	}
 }
