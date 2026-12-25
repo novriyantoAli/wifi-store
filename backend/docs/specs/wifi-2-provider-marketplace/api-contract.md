@@ -2,7 +2,7 @@
 
 - **Jira feature**: Unassigned (package directory chosen by the product owner)
 - **Requirements**: [requirements.md](requirements.md)
-- **Requirements revision**: 1
+- **Requirements revision**: 2
 - **Requirements status**: Approved
 - **Contract revision**: 2
 - **Applicability**: HTTP
@@ -126,7 +126,7 @@ no existing code changes meaning.
 | `API-PROV-005` | HTTP | `GET` | `/provider/me` | `REQ-PROV-003` | `AC-PROV-011`, `AC-PROV-012` |
 | `API-PROV-006` | HTTP | `GET` | `/provider-provisioning/{token}/script` | `REQ-ORDER-002` | `AC-ORDER-008`–`AC-ORDER-011` |
 | `API-PROV-007` | HTTP | `POST` | `/provider-provisioning/{token}/ack` | `REQ-ORDER-002`, `REQ-ORDER-003`, `REQ-SETTLE-001` | `AC-ORDER-009`, `AC-ORDER-016`, `AC-SETTLE-001` |
-| `API-CATALOG-001` | HTTP | `POST` | `/provider/products` | `REQ-CATALOG-001` | `AC-CATALOG-001` |
+| `API-CATALOG-001` | HTTP | `POST` | `/provider/products` | `REQ-CATALOG-001` | `AC-CATALOG-001`, `AC-CATALOG-010` |
 | `API-CATALOG-002` | HTTP | `PATCH` | `/provider/products/{id}` | `REQ-CATALOG-001`, `REQ-CATALOG-002` | `AC-CATALOG-001`–`AC-CATALOG-003`, `AC-CATALOG-010` |
 | `API-CATALOG-003` | HTTP | `PATCH` | `/admin/providers/{id}/margin` | `REQ-CATALOG-002` | `AC-CATALOG-005`, `AC-CATALOG-007`, `AC-CATALOG-008` |
 | `API-CATALOG-004` | HTTP | `PATCH` | `/admin/products/{id}/margin` | `REQ-CATALOG-002` | `AC-CATALOG-006`–`AC-CATALOG-008`, `AC-CATALOG-010` |
@@ -394,7 +394,8 @@ New operation. Provider implementations may send results in any order.
 ## API-CATALOG-001: Create a Product
 
 - **Purpose**: Declare a Product with its specifications, router profile, and base price.
-- **Requirements**: `REQ-CATALOG-001` · **ACs**: `AC-CATALOG-001`
+- **Requirements**: `REQ-CATALOG-001` · **ACs**: `AC-CATALOG-001`, `AC-CATALOG-010` (the refusal of
+  `margin`)
 - **Stability**: New · **Authorization**: `provider` · **Idempotency**: not idempotent
 
 | Location | Name | Type | Required | Validation and meaning |
@@ -403,6 +404,7 @@ New operation. Provider implementations may send results in any order.
 | body | `specifications` | array of `{label, value}` | Yes | 1–10 items; label 1–40 characters, value 1–60 characters |
 | body | `profile_ref` | string | Yes | 1–64 characters; router profile name |
 | body | `base_price` | integer | Yes | `> 0`, at most `10_000_000` |
+| body | `margin` | integer or `null` | No | Refused on presence, whatever the value: Admin-owned, `403 FORBIDDEN` (`AC-CATALOG-010`) |
 
 ```json
 {
@@ -429,12 +431,15 @@ New operation. Provider implementations may send results in any order.
 |---|---:|---|
 | Missing field, empty specifications, out-of-range price | `400` | `INVALID_PAYLOAD` |
 | Caller is not a `provider` User | `403` | `FORBIDDEN` |
+| A `margin` in the body (Admin-owned) | `403` | `FORBIDDEN` |
 
 ### Side Effects and Guarantees
 
 - The Product is owned by the caller's Provider; a `provider` User cannot create a Product for
   another Provider because no Provider field exists in the request.
 - `draft` Products are invisible to the Storefront.
+- A Provider cannot set `margin` here either. One field, one answer: both Product writes refuse it on
+  presence, so a client cannot learn a different rule depending on which write it used.
 
 ### Compatibility
 
@@ -467,14 +472,16 @@ New operation.
 | A `margin` in the body (Admin-owned) | `403` | `FORBIDDEN` |
 | Invalid payload | `400` | `INVALID_PAYLOAD` |
 | A transition outside the Product state matrix | `400` | `INVALID_PAYLOAD` |
-| The Product moved on since it was read, so the requested state cannot be guaranteed (`AC-CATALOG-002`: the final state is the requested state) | `409` | `CONFLICT` |
+| The Product moved on since it was read, so the requested state cannot be guaranteed (`AC-CATALOG-002`: the final state is the requested state). Not answered when the stored state is the one the request asked for, which is the no-op below | `409` | `CONFLICT` |
 | Product belongs to another Provider | `404` | `NOT_FOUND` |
 | Archiving an unknown Product | `404` | `NOT_FOUND` |
 
-The `margin` refusal is decided before the Product is read, so it takes precedence: a request that
-carries `margin` answers `403 FORBIDDEN` even when `id` names another Provider's Product or no Product
-at all. Reading the body needs no lookup, and answering `404` first would make the same request shape
-return two codes depending on data the caller cannot see.
+Precedence, in the order the request passes through: body validation first (`400`), then the `margin`
+refusal (`403`), then the Product read (`404`). So a body that is invalid *and* carries `margin`
+answers `400`, while a body that is valid and carries `margin` answers `403` even when `id` names
+another Provider's Product or no Product at all. Reading the body needs no lookup, and answering
+`404` first would make the same request shape return two codes depending on data the caller cannot
+see.
 
 ### Side Effects and Guarantees
 
@@ -490,9 +497,13 @@ return two codes depending on data the caller cannot see.
 - The publication matrix is `draft`→`published`→`archived`. Repeating the stored state is a no-op
   because the operation is repeatable; any other move is `400 INVALID_PAYLOAD`, including
   `draft`→`archived`.
-- A status write is conditional on the stored status still being the one the request read. If another
-  request moved the Product in between, the write matches nothing and the answer is `409 CONFLICT`; a
-  deleted Product is `404 NOT_FOUND`.
+- A write is conditional on the stored status still being the one the request read. If another
+  request moved the Product in between, nothing is written: a status-only repeat of the state already
+  stored is a no-op `200`, and every other case is `409 CONFLICT`. A patch that carries facts
+  *together with* a status change is one statement, so a lost race there writes neither and answers
+  `409` rather than a `200` that claims the facts.
+- A deleted Product is `404 NOT_FOUND`, decided by asking the row rather than by reading the affected
+  count, which drivers disagree about.
 
 ### Compatibility
 
@@ -1136,7 +1147,7 @@ New operation.
 | Revision | Change | Compatibility |
 |---|---|---|
 | 1 | Initial contract: 31 operations, five new stable result codes, integer IDR money, opaque Captive Session ids | — (no prior surface) |
-| 2 | `API-CATALOG-002` answers `409 CONFLICT` when the Product moved on since it was read, `400` for a transition outside the state matrix, and `403` on presence of the Admin-owned `margin` (which is no longer silently ignored, and is refused before the Product is read) | Breaking for a client that sent `margin` on this route and expected `200`; additive otherwise |
+| 2 | `API-CATALOG-001` and `API-CATALOG-002` refuse the Admin-owned `margin` on presence (`403`), before the Product is read; `API-CATALOG-002` answers `409 CONFLICT` when the write lost a race and `400` for a transition outside the state matrix, and documents the order body validation → margin → lookup | Breaking for a client that sent `margin` on either Product write and expected `201`/`200`; additive otherwise |
 
 ## Contract Traceability
 
@@ -1149,7 +1160,7 @@ New operation.
 | `API-PROV-005` | `REQ-PROV-003` | `AC-PROV-011`, `AC-PROV-012` | `provider.service.Me` | `TestProviderScope_*` |
 | `API-PROV-006` | `REQ-ORDER-002` | `AC-ORDER-008`–`AC-ORDER-011` | `provisioning.PullScript` | `TestPullScript_*` |
 | `API-PROV-007` | `REQ-ORDER-002`, `REQ-ORDER-003`, `REQ-SETTLE-001` | `AC-ORDER-009`, `AC-ORDER-016`, `AC-SETTLE-001` | `provisioning.Acknowledge` | `TestAcknowledge_*` |
-| `API-CATALOG-001` | `REQ-CATALOG-001` | `AC-CATALOG-001` | `catalog.service.Create` | `TestProductCreate_*` |
+| `API-CATALOG-001` | `REQ-CATALOG-001` | `AC-CATALOG-001`, `AC-CATALOG-010` | `catalog.service.Create` | `TestProductCreate_*`, `TestCatalogCreate_ProviderMarginIsForbidden` |
 | `API-CATALOG-002` | `REQ-CATALOG-001`, `REQ-CATALOG-002` | `AC-CATALOG-001`–`AC-CATALOG-003`, `AC-CATALOG-010` | `catalog.service.Update` | `TestProductUpdate_*`, `TestCatalogUpdate_ProviderMarginIsForbidden` |
 | `API-CATALOG-003` | `REQ-CATALOG-002` | `AC-CATALOG-005`, `AC-CATALOG-007`, `AC-CATALOG-008` | `catalog.service.SetProviderMargin` | `TestMargin_*` |
 | `API-CATALOG-004` | `REQ-CATALOG-002` | `AC-CATALOG-006`–`AC-CATALOG-008`, `AC-CATALOG-010` | `catalog.service.SetProductMargin` | `TestMargin_*` |

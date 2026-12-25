@@ -3,7 +3,7 @@
 - **Jira feature**: Unassigned — the package directory name was chosen by the product owner;
   no Jira feature exists yet
 - **Status**: Approved
-- **Revision**: 1
+- **Revision**: 2
 - **Owner**: Product owner (WiFi Store), backend
 - **PRD references**: —
 - **API contract**: [api-contract.md](api-contract.md) — Required
@@ -513,6 +513,8 @@ A Provider can take out only money that is old enough and only with approval.
 | `published` | archive | `archived`, hidden from Storefront | Yes |
 | `archived` | Storefront read | omitted | No |
 | `archived` | checkout | `409 PRODUCT_UNAVAILABLE` | No |
+| any | repeat the state already stored | unchanged, no write | Yes |
+| any | write decided against a state another request already changed | nothing written, `409 CONFLICT` | No |
 
 **Captive Session**
 
@@ -561,6 +563,8 @@ A Provider can take out only money that is old enough and only with approval.
 | Body validation (missing Product, amount out of bounds, margin out of bounds) | Rejected before the service is called | `400 INVALID_PAYLOAD` |
 | Account addresses another Account's Wallet or Order | Not found, never enumerated | `404 NOT_FOUND` |
 | Role not permitted (Provider acting as Admin or on another Provider) | No state change | `403 FORBIDDEN` |
+| A Provider sends the Admin-owned margin on a Product write | No state change | `403 FORBIDDEN` |
+| A Product write is decided against a state another request already changed | Nothing written | `409 CONFLICT` |
 | Wallet cannot cover the price | No Order, no debit | `402 INSUFFICIENT_BALANCE` |
 | Captive Session expired | No Order, no debit | `410 CAPTIVE_SESSION_EXPIRED` |
 | Provider not approved, Product archived, sales suspended | No Order, no debit | `409 PRODUCT_UNAVAILABLE` |

@@ -1197,7 +1197,7 @@
                         }
                     },
                     "403": {
-                        "description": "Publishing needs an approved Provider, or the body carries the Admin-owned margin",
+                        "description": "Not an approved Provider, or the body carries the Admin-owned margin (refused before the read)",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }

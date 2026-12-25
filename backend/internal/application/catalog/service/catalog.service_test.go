@@ -745,7 +745,7 @@ func TestProductUpdate_LostStatusRaceIsConflict(t *testing.T) {
 	product := h.create(t, provider.ID)
 
 	svc := service.NewCatalogService(
-		losingRaceCatalog{read: h.products},
+		catalogStub{read: h.products, updateErr: repository.ErrStatusChanged},
 		service.NewProviderGateway(h.providers), h.cfg, testutil.NewSilentLogger())
 
 	status := entity.ProductStatusPublished.String()
@@ -755,45 +755,63 @@ func TestProductUpdate_LostStatusRaceIsConflict(t *testing.T) {
 	assertCode(t, err, enum.CodeConflict)
 }
 
-// losingRaceCatalog stands in for the request that lost a status race. It is an
-// explicit stub rather than one method bolted onto the real repository, so a test
-// that reaches an unexpected method fails to compile instead of nil-panicking
+// catalogStub answers every write with the error the test names, so the mapping from
+// a repository outcome to an envelope code is observable without a real interleaving.
+// It is an explicit stub rather than one method bolted onto the real repository, so a
+// test that reaches an unexpected method fails to compile instead of nil-panicking
 // through an embedded interface.
-type losingRaceCatalog struct {
-	read repository.CatalogRepository
+type catalogStub struct {
+	read      repository.CatalogRepository
+	updateErr error
 }
 
-func (l losingRaceCatalog) Create(ctx context.Context, product *entity.Product) error {
+func (l catalogStub) Create(ctx context.Context, product *entity.Product) error {
 	return l.read.Create(ctx, product)
 }
 
-func (l losingRaceCatalog) Update(
-	_ context.Context, _ *entity.Product, patch repository.ProductPatch,
+func (l catalogStub) Update(
+	_ context.Context, _ *entity.Product, _ repository.ProductPatch,
 ) error {
-	if patch.Status {
-		return repository.ErrStatusChanged
-	}
-	return nil
+	return l.updateErr
 }
 
-func (l losingRaceCatalog) UpdateMarginOverride(
+func (l catalogStub) UpdateMarginOverride(
 	ctx context.Context, id uint, margin *int64,
 ) error {
 	return l.read.UpdateMarginOverride(ctx, id, margin)
 }
 
-func (l losingRaceCatalog) GetByID(ctx context.Context, id uint) (*entity.Product, error) {
+func (l catalogStub) GetByID(ctx context.Context, id uint) (*entity.Product, error) {
 	return l.read.GetByID(ctx, id)
 }
 
-func (l losingRaceCatalog) GetByProviderAndID(
+func (l catalogStub) GetByProviderAndID(
 	ctx context.Context, providerID, id uint,
 ) (*entity.Product, error) {
 	return l.read.GetByProviderAndID(ctx, providerID, id)
 }
 
-func (l losingRaceCatalog) ListPublishedByProvider(
+func (l catalogStub) ListPublishedByProvider(
 	ctx context.Context, providerID uint,
 ) ([]entity.Product, error) {
 	return l.read.ListPublishedByProvider(ctx, providerID)
+}
+
+// A write whose row was deleted answers NOT_FOUND, not a conflict and not a 200: the
+// repository reports it and the service maps it (ADR 0008).
+func TestProductUpdate_DeletedProductIsNotFound(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+	product := h.create(t, provider.ID)
+
+	svc := service.NewCatalogService(
+		catalogStub{read: h.products, updateErr: repository.ErrProductGone},
+		service.NewProviderGateway(h.providers), h.cfg, testutil.NewSilentLogger())
+
+	name := "Harian 20 Mbps"
+	updated, err := svc.Update(ctx, provider.ID, product.ID,
+		&dto.UpdateProductRequest{Name: &name})
+	assert.Nil(t, updated)
+	assertCode(t, err, enum.CodeNotFound)
 }

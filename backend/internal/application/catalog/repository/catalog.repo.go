@@ -9,7 +9,6 @@ import (
 	database "vibe-ddd-golang/internal/pkg/db"
 
 	"go.uber.org/zap"
-	"gorm.io/gorm"
 )
 
 // CatalogRepository owns the Product aggregate. It performs data access only:
@@ -151,19 +150,25 @@ func (r *catalogRepository) explainMiss(
 	err := r.db.WithContext(ctx).
 		Select("id", "status").
 		First(&stored, product.ID).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if database.IsNotFound(err) {
 		return ErrProductGone
 	}
 	if err != nil {
 		return err
 	}
+	if patch.Status && patch.ChangesFacts() {
+		// The statement carried fact columns as well as the status, so a zero match
+		// means the facts were not written either: whatever the stored status is,
+		// reporting a no-op here would answer 200 for a change that never landed.
+		return ErrStatusChanged
+	}
 	if !patch.Status {
-		// Nothing the patch named differs from what is stored.
+		// A facts-only patch that matched nothing wrote values already stored.
 		return nil
 	}
 	if stored.Status == product.Status {
-		// The row already holds the requested state: API-CATALOG-002 is
-		// repeatable, so a repeat is a no-op rather than a lost race.
+		// A status-only patch whose row already holds the requested state is
+		// API-CATALOG-002's repeatable no-op, not a lost race.
 		return nil
 	}
 	return ErrStatusChanged

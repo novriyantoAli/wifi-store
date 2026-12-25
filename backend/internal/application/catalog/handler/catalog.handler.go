@@ -53,6 +53,9 @@ func (h *CatalogHandler) Create(c *gin.Context) {
 	if err := response.Validate(c, &req); err != nil {
 		return
 	}
+	if refuseAdminMargin(c, req.Margin) {
+		return
+	}
 
 	res, err := h.service.Create(c.Request.Context(), p.ProviderID, &req)
 	if err != nil {
@@ -80,7 +83,7 @@ func (h *CatalogHandler) Create(c *gin.Context) {
 // @Success 200 {object} types.ResponseAPI "Updated Product"
 // @Failure 400 {object} types.ResponseAPI "Invalid payload, including a transition the state matrix does not allow"
 // @Failure 401 {object} types.ResponseAPI "Authentication required"
-// @Failure 403 {object} types.ResponseAPI "Publishing needs an approved Provider, or the body carries the Admin-owned margin"
+// @Failure 403 {object} types.ResponseAPI "Not an approved Provider, or the body carries the Admin-owned margin (refused before the read)"
 // @Failure 404 {object} types.ResponseAPI "Product not found for this Provider"
 // @Failure 409 {object} types.ResponseAPI "The Product moved on since it was read; retry"
 // @Router /provider/products/{id} [patch]
@@ -102,12 +105,7 @@ func (h *CatalogHandler) Update(c *gin.Context) {
 	if err := response.Validate(c, &req); err != nil {
 		return
 	}
-	// Margin is Admin-owned (API-CATALOG-004) and has no meaning on this route, so a
-	// body that carries one is refused rather than silently dropped
-	// (AC-CATALOG-010). Reading the bound body is the handler's job, so the service
-	// never has to inspect raw JSON.
-	if len(req.Margin) > 0 {
-		response.Render(c, response.NewForbiddenException("margin is set by an admin"))
+	if refuseAdminMargin(c, req.Margin) {
 		return
 	}
 
@@ -252,6 +250,20 @@ func (h *CatalogHandler) Storefront(c *gin.Context) {
 // errInvalidMargin reports a margin field that is present but neither a number nor
 // `null`. An absent field never reaches here: `required` rejects it first.
 var errInvalidMargin = errors.New("margin must be an integer or null")
+
+// refuseAdminMargin answers FORBIDDEN and reports true when the body carries the
+// Admin-owned `margin` (AC-CATALOG-010). Both Product writes call it, so one field
+// has one answer rather than a refusal on PATCH and a silent drop on POST. It runs
+// before the Product is read, which is why the contract records the refusal as
+// taking precedence over NOT_FOUND; reading the bound body is the handler's job, so
+// the service never inspects raw JSON.
+func refuseAdminMargin(c *gin.Context, raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	response.Render(c, response.NewForbiddenException("margin is set by an admin"))
+	return true
+}
 
 // marginValue parses the JSON shape the request carries — a number, or `null` for
 // "clear the override" — so the DTO stays a plain transport struct and the

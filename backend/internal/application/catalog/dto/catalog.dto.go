@@ -17,6 +17,11 @@ type CreateProductRequest struct {
 	Specifications []Specification `json:"specifications" validate:"required,min=1,max=10,dive"`
 	ProfileRef     string          `json:"profile_ref" validate:"required,min=1,max=64"`
 	BasePrice      int64           `json:"base_price" validate:"required,gt=0,lte=10000000"`
+	// Margin is Admin-owned (API-CATALOG-004) and has no meaning on this route. It is
+	// declared only so the decoder surfaces it: the handler refuses a body that
+	// carries one with 403 (AC-CATALOG-010), so one field has one answer across both
+	// Product writes. It is not part of the published body schema.
+	Margin json.RawMessage `json:"margin" swaggerignore:"true"`
 }
 
 // UpdateProductRequest is API-CATALOG-002. Every field is optional so a PATCH is

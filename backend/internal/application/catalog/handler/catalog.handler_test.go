@@ -302,3 +302,18 @@ func TestCatalogUpdate_ProviderMarginForbiddenEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Harian 20 Mbps", renamed.Name, "the same route still accepts a declared fact")
 }
+
+// AC-CATALOG-010 on the other Product write: the Admin-owned `margin` is refused on
+// create too, so one field has one answer instead of a 403 on PATCH and a silent drop
+// on POST.
+func TestCatalogCreate_ProviderMarginIsForbidden(t *testing.T) {
+	svc := new(testutil.MockCatalogService)
+
+	w := do(setup(svc, withPrincipal(7, 42)), http.MethodPost, "/api/v1/provider/products",
+		`{"name": "Harian 10 Mbps", "specifications": [{"label": "Masa aktif", "value": "1 hari"}],
+		  "profile_ref": "harian-10m", "base_price": 5000, "margin": 5000}`)
+
+	assert.Equal(t, http.StatusForbidden, w.Code)
+	assert.Equal(t, "FORBIDDEN", string(decode(t, w).Code))
+	svc.AssertNumberOfCalls(t, "Create", 0)
+}

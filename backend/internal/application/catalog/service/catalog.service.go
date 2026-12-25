@@ -178,7 +178,7 @@ func (s *catalogService) Storefront(
 	// API-STORE-001 fixes the path format at 6–40 characters of lower-case
 	// letters, digits, and hyphens. A key outside it cannot belong to any Provider,
 	// so it gets the same NOT_FOUND as an unknown one.
-	if !providerEntity.KeyPattern.MatchString(key) {
+	if !providerEntity.IsValidKey(key) {
 		return nil, response.NewNotFoundException("storefront not found")
 	}
 

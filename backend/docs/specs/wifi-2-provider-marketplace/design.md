@@ -3,7 +3,7 @@
 - **Jira feature**: Unassigned (package directory chosen by the product owner)
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
-- **Requirements revision**: 1
+- **Requirements revision**: 2
 - **Contract revision**: 2
 - **Requirements status**: Approved
 - **Contract status**: Approved
@@ -38,6 +38,8 @@
 | Field-level encryption | Deliberately absent today (`AGENTS.md`) | design (`internal/pkg/secretbox`) | create |
 | Storefront delivery | Static template calls `backendBaseUrl` + `/packages` (unimplemented) | design (public `catalog`+`store` handlers) | replace the dangling contract |
 | Dependency direction | `payment` → `user` service precedent (no cycles) | design (consumer-defined port below) | reuse pattern |
+| Where a write's precondition lives, and how a missed write is reported | No rule; three Provider writes answered a zero-row result three ways | [ADR 0008](../../adr/0008-report-a-write-that-matched-nothing.md) | create |
+| Cross-aggregate margin ownership | `providers.margin` is the Provider's column, the pricing rule is `catalog`'s | [ADR 0007](../../adr/0007-let-catalog-write-the-admin-margin.md) | reuse |
 
 ## Visual Architecture Check
 
@@ -239,8 +241,10 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 - **A write that matched nothing** — the repository asks the row before answering, because MySQL
   counts changed rows while PostgreSQL and SQLite count matched rows: a deleted row is `404`, a
   precondition that no longer holds is `409`, and a write of the values already stored is a no-op
-  (ADR 0008). One shared helper (`db.RowExists`) and one mapper per service keep the two aggregates
-  from answering the same miss differently.
+  (ADR 0008). A patch that carries facts *together with* a status change is one statement, so a lost
+  race there is `409`: the facts were not written either, and answering a no-op would claim them. One
+  shared helper (`db.RowExists`) and one mapper per service keep the two aggregates from answering the
+  same miss differently.
 
 ### Security and Authorization
 
@@ -323,7 +327,7 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-CATALOG-007` | unit | `TestMargin_RejectsOutOfBounds` |
 | `AC-CATALOG-008` | repository + integration | `TestOrder_SnapshotUnaffectedByPriceChange` |
 | `AC-CATALOG-009` | integration | `TestCheckout_ChargesDisplayedFinalPrice` |
-| `AC-CATALOG-010` | handler + service | `TestMargin_ProviderRoleForbidden`, `TestCatalogUpdate_ProviderMarginIsForbidden`, `TestCatalogUpdate_ProviderMarginForbiddenEndToEnd` |
+| `AC-CATALOG-010` | handler | `TestMargin_ProviderRoleForbidden`, `TestCatalogUpdate_ProviderMarginIsForbidden`, `TestCatalogCreate_ProviderMarginIsForbidden`, `TestCatalogUpdate_ProviderMarginForbiddenEndToEnd` |
 | `AC-STORE-001` | integration | `TestStorefront_ListsPublishedProducts` |
 | `AC-STORE-002` | integration | `TestStorefront_UnapprovedProviderIsNotFound` |
 | `AC-STORE-003` | unit | `TestStorefront_OmitsPrivateFields` |

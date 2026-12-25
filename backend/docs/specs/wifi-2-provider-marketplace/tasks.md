@@ -4,9 +4,9 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Design**: [design.md](design.md)
-- **Requirements revision**: 1
-- **Contract revision**: 1
-- **Design revision**: 1
+- **Requirements revision**: 2
+- **Contract revision**: 2
+- **Design revision**: 2
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Design status**: Approved
@@ -41,7 +41,7 @@ acceptance criterion still awaits its owner's evidence.
 | `AC-PROV-010` | API-PROV-004 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_Independent | E-02 |
 | `AC-PROV-011` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_CrossProviderForbidden | `E-03` |
 | `AC-PROV-012` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_MissingMembershipForbidden | `E-03` |
-| `AC-PROV-013` | API-PROV-003, API-SETTLE-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_ProviderCannotDecide | `E-03` |
+| `AC-PROV-013` | API-PROV-003, API-SETTLE-004, API-CATALOG-001, API-CATALOG-002 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_ProviderCannotDecide | `E-03` |
 | `AC-CATALOG-001` | API-CATALOG-001, API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductCreate_RequiresDeclaredFacts | `E-05` |
 | `AC-CATALOG-002` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductPublish_RequiresApprovedProvider | `E-05` |
 | `AC-CATALOG-003` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | Storefront half: TestProductArchive_HidesFromStorefront, TestProductStatus_OnlyListedTransitions. "Orders already accepted are unaffected" needs the `orders` table and is `T-007`'s | `E-05` |
@@ -51,7 +51,7 @@ acceptance criterion still awaits its owner's evidence.
 | `AC-CATALOG-007` | API-CATALOG-003, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_RejectsOutOfBounds | `E-05` |
 | `AC-CATALOG-008` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestOrder_SnapshotUnaffectedByPriceChange | — |
 | `AC-CATALOG-009` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_ChargesDisplayedFinalPrice | — |
-| `AC-CATALOG-010` | API-CATALOG-002, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_ProviderRoleForbidden (`E-05`); TestCatalogUpdate_ProviderMarginIsForbidden, TestCatalogUpdate_ProviderMarginForbiddenEndToEnd (`E-06`) | `E-05`, `E-06` |
+| `AC-CATALOG-010` | API-CATALOG-002, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_ProviderRoleForbidden (`E-05`); TestCatalogUpdate_ProviderMarginIsForbidden, TestCatalogUpdate_ProviderMarginForbiddenEndToEnd (`E-06`); TestCatalogCreate_ProviderMarginIsForbidden (awaiting a SHA) | `E-05`, `E-06` |
 | `AC-STORE-001` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_ListsPublishedProducts | `E-05` |
 | `AC-STORE-002` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound | `E-05` |
 | `AC-STORE-003` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_OmitsPrivateFields | `E-05` |
@@ -113,7 +113,8 @@ acceptance criterion still awaits its owner's evidence.
 ## Evidence Log
 
 Nothing had been run when this package was written. Each completed task appends one row here with
-the command, the commit, and the observed result.
+the command, the commit, and the observed result; a task that runs more than one round therefore
+owns more than one row (`T-003` has `E-05` and `E-06`).
 
 | ID | Command | Commit | Observed result |
 |---|---|---|---|
@@ -327,8 +328,9 @@ the block stays where it is; the graph below shows the real order.
       two halves and both are now proved: a Provider Role cannot reach either Admin margin operation
       (`TestMargin_ProviderRoleForbidden`), and a Provider that sends `margin` on its own Product is
       refused with `403 FORBIDDEN` instead of the field being dropped by the decoder
-      (`TestProductUpdate_RejectsAdminMargin` at the service seam,
-      `TestCatalogUpdate_ProviderMarginIsForbidden` at the transport). The review of this ticket fixed two defects rather than deferring them:
+      (`TestCatalogUpdate_ProviderMarginIsForbidden` on the update route,
+      `TestCatalogCreate_ProviderMarginIsForbidden` on the create route, and
+      `TestCatalogUpdate_ProviderMarginForbiddenEndToEnd` through the composed route). The review of this ticket fixed two defects rather than deferring them:
       `CatalogRepository.Update` now names the columns a Provider owns, so a Provider edit can no
       longer rewrite `margin_override` from its earlier read and discard an Admin margin
       (`TestCatalogRepository_UpdateKeepsAdminMargin`), and `UpdateMarginOverride` writes that one

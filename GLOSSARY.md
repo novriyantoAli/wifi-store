@@ -142,8 +142,9 @@ _Avoid_: Shop, stand, toko, catalog
 
 **Storefront Key**:
 The lower-case, hyphenated name a **Provider** is addressed by in a **Storefront** path: 6 to 40
-characters of `[a-z0-9-]`. An **Admin** approval generates it from the Provider's name, and the
-Storefront is the only reader, so the two share one definition of its shape.
+characters of `[a-z0-9-]`. It is generated from the Provider's name when the Provider applies, and
+both the generator and the Storefront read one definition of its shape, so a key that is written is
+a key that resolves.
 _Avoid_: Slug, handle, URL name, username
 
 **Product**:

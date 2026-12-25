@@ -336,10 +336,9 @@ func (s *providerService) approve(
 	}
 
 	now := time.Now().UTC()
-	// The decision is made against the status the service read (decide() has
-	// already refused anything but pending); the repository writes only while the
-	// stored status still equals it, so a racing decision loses instead of
-	// overwriting.
+	// The decision is made against the status the service read (Decide has already
+	// refused anything but pending); the repository writes only while the stored
+	// status still equals it, so a racing decision loses instead of overwriting.
 	from := provider.Status
 
 	provider.Status = entity.ProviderStatusApproved

@@ -21,7 +21,7 @@ func TestSlugify_StaysInsideTheStorefrontKeyWindow(t *testing.T) {
 
 	for name, why := range cases {
 		key := slugify(name)
-		assert.Regexp(t, providerEntity.KeyPattern, key, "%s (%s)", name, why)
+		assert.True(t, providerEntity.IsValidKey(key), "%s (%s)", name, why)
 		assert.Equal(t, key, slugify(name), "a key must be reproducible for the same name")
 	}
 
@@ -35,7 +35,7 @@ func TestSlugify_StaysInsideTheStorefrontKeyWindow(t *testing.T) {
 	// The writer and the reader share one window, so a key the generator produces
 	// is a key the Storefront accepts (AC-STORE-001).
 	for name := range cases {
-		assert.True(t, providerEntity.KeyPattern.MatchString(slugify(name)),
+		assert.True(t, providerEntity.IsValidKey(slugify(name)),
 			"the Storefront must accept every key the generator produces: %q", name)
 	}
 }

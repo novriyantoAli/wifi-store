@@ -340,3 +340,36 @@ func TestCatalogRepository_RepeatingTheMarginIsANoOp(t *testing.T) {
 	require.NoError(t, repo.UpdateMarginOverride(ctx, product.ID, &margin))
 	require.NoError(t, repo.UpdateMarginOverride(ctx, product.ID, &margin))
 }
+
+// A patch that carries facts *and* a status change is one statement: if the status
+// precondition fails, the facts were not written either, so the miss must be
+// reported instead of answered as a no-op. Reporting it as a no-op would return 200
+// for a rename that never landed.
+func TestCatalogRepository_FactsWithALostStatusRaceReportTheRace(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	product := newProduct(1)
+	require.NoError(t, repo.Create(ctx, product))
+
+	published := *product
+	published.Status = entity.ProductStatusPublished
+	require.NoError(t, repo.Update(ctx, &published, repository.ProductPatch{
+		Status: true, StatusFrom: entity.ProductStatusDraft,
+	}))
+
+	// This request read the Product while it was still a draft and asks for a rename
+	// together with the publish the other request already performed.
+	stale := *product
+	stale.Name = "Harian 20 Mbps"
+	stale.Status = entity.ProductStatusPublished
+	err := repo.Update(ctx, &stale, repository.ProductPatch{
+		Name: true, Status: true, StatusFrom: entity.ProductStatusDraft,
+	})
+	assert.ErrorIs(t, err, repository.ErrStatusChanged,
+		"a dropped fact write must not be answered as a no-op")
+
+	stored, err := repo.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Harian 10 Mbps", stored.Name, "the rename never landed")
+}

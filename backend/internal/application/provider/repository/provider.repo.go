@@ -114,7 +114,7 @@ func (r *providerRepository) UpdateSwitches(
 			"sales_suspended":   salesSuspended,
 			"settlement_frozen": settlementFrozen,
 		})
-	return r.mustTouch(ctx, id, result)
+	return r.requireRow(ctx, id, result)
 }
 
 func (r *providerRepository) UpdateMargin(ctx context.Context, id uint, margin int64) error {
@@ -122,14 +122,14 @@ func (r *providerRepository) UpdateMargin(ctx context.Context, id uint, margin i
 	result := r.db.WithContext(ctx).Model(&entity.Provider{}).
 		Where("id = ?", id).
 		Update("margin", margin)
-	return r.mustTouch(ctx, id, result)
+	return r.requireRow(ctx, id, result)
 }
 
-// mustTouch turns a write that matched no row into ErrProviderGone, so every
+// requireRow answers a write that matched no row with ErrProviderGone, so every
 // write on this aggregate answers the same way. A zero-row result is not proof
 // the row is missing — a write of the values already stored reports zero on some
 // drivers — so it asks the row before answering.
-func (r *providerRepository) mustTouch(ctx context.Context, id uint, result *gorm.DB) error {
+func (r *providerRepository) requireRow(ctx context.Context, id uint, result *gorm.DB) error {
 	if result.Error != nil {
 		return result.Error
 	}
