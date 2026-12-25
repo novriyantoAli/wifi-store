@@ -25,7 +25,7 @@
 ## Coverage
 
 Every acceptance criterion appears once. The foundation task recorded its verification in `E-01`,
-`T-001` in `E-02`, `T-002` in `E-03`, `T-004` in `E-04`, and `T-003` in `E-05`; every other
+`T-001` in `E-02`, `T-002` in `E-03`, `T-004` in `E-04`, and `T-003` in `E-05`–`E-06`; every other
 acceptance criterion still awaits its owner's evidence.
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
@@ -46,12 +46,12 @@ acceptance criterion still awaits its owner's evidence.
 | `AC-CATALOG-002` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductPublish_RequiresApprovedProvider | `E-05` |
 | `AC-CATALOG-003` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | Storefront half: TestProductArchive_HidesFromStorefront, TestProductStatus_OnlyListedTransitions. "Orders already accepted are unaffected" needs the `orders` table and is `T-007`'s | `E-05` |
 | `AC-CATALOG-004` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_UnknownProductNotFound | — |
-| `AC-CATALOG-005` | API-CATALOG-003, API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProviderMarginDefault; adds TestPrice_ProviderMarginChangeRepricesTheStorefront (awaiting a SHA) | `E-05` |
+| `AC-CATALOG-005` | API-CATALOG-003, API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProviderMarginDefault (`E-05`); TestPrice_ProviderMarginChangeRepricesTheStorefront (`E-06`) | `E-05`, `E-06` |
 | `AC-CATALOG-006` | API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProductOverrideWins, TestProductUpdate_KeepsAdminMarginOverride, TestCatalogRepository_UpdateKeepsAdminMargin | `E-05` |
 | `AC-CATALOG-007` | API-CATALOG-003, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_RejectsOutOfBounds | `E-05` |
 | `AC-CATALOG-008` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestOrder_SnapshotUnaffectedByPriceChange | — |
 | `AC-CATALOG-009` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_ChargesDisplayedFinalPrice | — |
-| `AC-CATALOG-010` | API-CATALOG-002, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_ProviderRoleForbidden; adds TestCatalogUpdate_ProviderMarginIsForbidden and TestCatalogUpdate_ProviderMarginForbiddenEndToEnd (both awaiting a SHA) | `E-05` |
+| `AC-CATALOG-010` | API-CATALOG-002, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_ProviderRoleForbidden (`E-05`); TestCatalogUpdate_ProviderMarginIsForbidden, TestCatalogUpdate_ProviderMarginForbiddenEndToEnd (`E-06`) | `E-05`, `E-06` |
 | `AC-STORE-001` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_ListsPublishedProducts | `E-05` |
 | `AC-STORE-002` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound | `E-05` |
 | `AC-STORE-003` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_OmitsPrivateFields | `E-05` |
@@ -125,6 +125,7 @@ the command, the commit, and the observed result.
 | `E-04` | `go test -race ./internal/application/wallet/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_wallet_ledger`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `374ec6b` | wallet package/handler/repository/service `ok` under `-race` (`TestLedger_BalanceIsSumOfEntries`, `TestLedger_WriteLogCarriesNoSensitiveFields`, `TestCheckout_InsufficientBalanceWritesNothing`, `TestWallet_OtherAccountNotFound`, `TestWallet_NoSensitiveFields`); full suite `ok` under `-race` incl. `test/integration`; vet silent; build ok; lint `0 issues`; Swagger shows `GET /wallet` with no drift; migration `20261224141145_add_wallet_ledger` applies, rolls back, and reapplies cleanly and status shows 4 applied / 0 pending; all four repo checks pass |
 
 | `E-05` | `go test -race ./internal/application/catalog/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_product_catalog`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh`; booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `10e98fb` | catalog handler, repository, and service `ok` under `-race` (`TestProductCreate_RequiresDeclaredFacts`, `TestProductPublish_RequiresApprovedProvider`, `TestProductArchive_HidesFromStorefront`, `TestPrice_ProviderMarginDefault`, `TestPrice_ProductOverrideWins`, `TestMargin_RejectsOutOfBounds`, `TestStorefront_ListsPublishedProducts`, `TestStorefront_UnapprovedProviderIsNotFound`, `TestStorefront_OmitsPrivateFields`, `TestStorefront_SalesSuspendedNotPurchasable`, and after the review fixes `TestCatalogRepository_CreateAndGet`, `TestCatalogRepository_GetByProviderAndIDScopesRead`, `TestCatalogRepository_ListPublishedByProvider`, `TestCatalogRepository_UpdateKeepsAdminMargin`, `TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts`, `TestProductUpdate_KeepsAdminMarginOverride`, `TestProductStatus_OnlyListedTransitions`, `TestCatalogRepository_UpdateStatusOnlyKeepsFacts`, `TestProviderDecision_KeepsMargin`); the Storefront margin route refuses a `provider` Role (`TestMargin_ProviderRoleForbidden` in `internal/server/api`); full suite `ok` under `-race` (incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists `POST /provider/products`, `PATCH /provider/products/{id}`, `PATCH /admin/providers/{id}/margin`, `PATCH /admin/products/{id}/margin`, and `GET /storefront/{provider_key}` with no drift; migration `20261224213250_add_product_catalog` (products table with jsonb `specifications`) applies, rolls back, and reapplies cleanly and status shows 5 applied / 0 pending; all four repo checks pass; booted API: `/healthz` `200`, public Storefront `404 NOT_FOUND` and protected catalog routes `401 UNAUTHORIZED` without a token |
+| `E-06` | `go build ./...`, `go vet ./...`, `gofmt -l internal/`, `go test ./...`, `go test -race ./...`, `make build`, `golangci-lint run`, `make swagger-gen`, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `2ba355b` | build ok; vet silent; gofmt reports nothing; full suite `ok` with and without `-race`; Swagger regenerated so `PATCH /provider/products/{id}` documents `403` (Admin margin) and `409` (lost update) with no drift; new proofs: `TestCatalogUpdate_ProviderMarginIsForbidden` and `TestCatalogUpdate_ProviderMarginForbiddenEndToEnd` (`403`, nothing stored, a fact still applies), `TestProductUpdate_LostStatusRaceIsConflict` (`409`), `TestCatalogRepository_DeletingTheProductReportsGone` and `TestProviderRepository_DeletingTheProviderReportsGone` (`404`), `TestCatalogRepository_RepeatingTheStatusIsANoOp`, `TestCatalogRepository_RepeatingTheMarginIsANoOp`, and `TestProviderRepository_RewritingTheSameSwitchesIsANoOp` (a repeated write is a no-op), `TestPrice_ProviderMarginChangeRepricesTheStorefront` (API-CATALOG-003 reprices only the Products without an override); lint `0 issues`; all four repo checks pass. Not run here: the migration and booted-API probes `E-05` records, which this round does not change |
 
 ## Task Graph
 
@@ -313,16 +314,14 @@ the block stays where it is; the graph below shows the real order.
       `TestCatalogRepository_DeletingTheProductReportsGone`,
       `TestCatalogRepository_RepeatingTheStatusIsANoOp`, and
       `TestProviderRepository_DeletingTheProviderReportsGone`.
-      This review round adds `TestPrice_ProviderMarginChangeRepricesTheStorefront`,
+      The second review round adds `TestPrice_ProviderMarginChangeRepricesTheStorefront`,
       `TestCatalogUpdate_ProviderMarginIsForbidden`, `TestCatalogUpdate_ProviderMarginForbiddenEndToEnd`,
       `TestProductUpdate_LostStatusRaceIsConflict`, `TestCatalogRepository_DeletingTheProductReportsGone`,
       `TestCatalogRepository_RepeatingTheStatusIsANoOp`,
       `TestCatalogRepository_RepeatingTheMarginIsANoOp`,
       `TestProviderRepository_DeletingTheProviderReportsGone`, and
-      `TestProviderRepository_RewritingTheSameSwitchesIsANoOp`. They are uncommitted, so no SHA
-      contains them yet: `E-05` keeps citing `10e98fb`, which holds every test named above it, and
-      this sentence is replaced by a commit citation when this round lands. Do not add them to
-      `E-05`'s commit until one does. `AC-CATALOG-010`'s margin-route gate was `E-03`'s
+      `TestProviderRepository_RewritingTheSameSwitchesIsANoOp`, all recorded in `E-06`
+      (`2ba355b`). `E-05` keeps citing `10e98fb`, which is where the tests it names live. `AC-CATALOG-010`'s margin-route gate was `E-03`'s
       while no test addressed the margin routes;
       this ticket adds `TestMargin_ProviderRoleForbidden` on both margin routes. The criterion has
       two halves and both are now proved: a Provider Role cannot reach either Admin margin operation
