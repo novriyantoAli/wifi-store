@@ -371,7 +371,7 @@ func (s *providerService) approve(
 		}
 		return nil
 	}); err != nil {
-		return nil, mapWriteError(err, "failed to approve provider")
+		return nil, mapWriteError(err, "failed to approve provider", "provider not found")
 	}
 
 	s.logger.Info("Provider approved",
@@ -402,7 +402,7 @@ func (s *providerService) reject(
 	if err := s.tx.Transaction(ctx, func(ctx context.Context) error {
 		return s.repo.Decide(ctx, provider, from)
 	}); err != nil {
-		return nil, mapWriteError(err, "failed to reject provider")
+		return nil, mapWriteError(err, "failed to reject provider", "provider not found")
 	}
 
 	s.logger.Info("Provider rejected",
@@ -429,7 +429,7 @@ func (s *providerService) SetSwitches(
 	}
 
 	if err := s.repo.UpdateSwitches(ctx, providerID, *req.SalesSuspended, *req.SettlementFrozen); err != nil {
-		return nil, mapWriteError(err, "failed to set provider switches")
+		return nil, mapWriteError(err, "failed to set provider switches", "provider not found")
 	}
 
 	s.logger.Info("Provider switches set",
@@ -557,12 +557,12 @@ func hashToken(token string) string {
 // a row that is gone is NOT_FOUND, anything else is the internal failure the caller
 // names. Every Provider write goes through it, so two operations cannot report the
 // same outcome differently.
-func mapWriteError(err error, failure string) error {
+func mapWriteError(err error, failure, notFound string) error {
 	switch {
 	case errors.Is(err, repository.ErrNotPending):
 		return response.NewConflictException("provider is not pending")
 	case errors.Is(err, repository.ErrProviderGone):
-		return response.NewNotFoundException("provider not found")
+		return response.NewNotFoundException(notFound)
 	default:
 		return response.NewInternalServerException(failure).WithCause(err)
 	}

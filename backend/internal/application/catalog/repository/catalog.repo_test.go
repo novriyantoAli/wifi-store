@@ -17,22 +17,17 @@ import (
 
 func newRepo(t *testing.T) repository.CatalogRepository {
 	t.Helper()
-	return newRepoWithDB(t).repo
+	repo, _ := newRepoWithDB(t)
+	return repo
 }
 
-type repoHarness struct {
-	repo repository.CatalogRepository
-	db   *gorm.DB
-}
-
-func newRepoWithDB(t *testing.T) repoHarness {
+// newRepoWithDB also hands back the handle, so a test can delete a row the
+// repository then has to report.
+func newRepoWithDB(t *testing.T) (repository.CatalogRepository, *gorm.DB) {
 	t.Helper()
 	db, err := testutil.SetupTestDatabase()
 	require.NoError(t, err)
-	return repoHarness{
-		repo: repository.NewCatalogRepository(params.Params{MainDB: db}, testutil.NewSilentLogger()),
-		db:   db.DB,
-	}
+	return repository.NewCatalogRepository(params.Params{MainDB: db}, testutil.NewSilentLogger()), db.DB
 }
 
 func newProduct(providerID uint) *entity.Product {
@@ -286,19 +281,19 @@ func TestCatalogRepository_EmptyPatchWritesNothing(t *testing.T) {
 // (ADR 0008). The zero-row count alone cannot say which, so the write asks the row.
 func TestCatalogRepository_DeletingTheProductReportsGone(t *testing.T) {
 	ctx := context.Background()
-	h := newRepoWithDB(t)
+	repo, db := newRepoWithDB(t)
 
 	product := newProduct(1)
-	require.NoError(t, h.repo.Create(ctx, product))
-	require.NoError(t, h.db.Delete(&entity.Product{}, product.ID).Error)
+	require.NoError(t, repo.Create(ctx, product))
+	require.NoError(t, db.Delete(&entity.Product{}, product.ID).Error)
 
 	renamed := *product
 	renamed.Name = "Harian 20 Mbps"
-	err := h.repo.Update(ctx, &renamed, repository.ProductPatch{Name: true})
+	err := repo.Update(ctx, &renamed, repository.ProductPatch{Name: true})
 	assert.ErrorIs(t, err, repository.ErrProductGone)
 
 	margin := int64(2000)
-	err = h.repo.UpdateMarginOverride(ctx, product.ID, &margin)
+	err = repo.UpdateMarginOverride(ctx, product.ID, &margin)
 	assert.ErrorIs(t, err, repository.ErrProductGone)
 }
 

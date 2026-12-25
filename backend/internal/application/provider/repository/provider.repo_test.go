@@ -17,22 +17,17 @@ import (
 
 func newRepo(t *testing.T) repository.ProviderRepository {
 	t.Helper()
-	return newRepoWithDB(t).repo
+	repo, _ := newRepoWithDB(t)
+	return repo
 }
 
-type repoHarness struct {
-	repo repository.ProviderRepository
-	db   *gorm.DB
-}
-
-func newRepoWithDB(t *testing.T) repoHarness {
+// newRepoWithDB also hands back the handle, so a test can delete a row the
+// repository then has to report.
+func newRepoWithDB(t *testing.T) (repository.ProviderRepository, *gorm.DB) {
 	t.Helper()
 	db, err := testutil.SetupTestDatabase()
 	require.NoError(t, err)
-	return repoHarness{
-		repo: repository.NewProviderRepository(params.Params{MainDB: db}, testutil.NewSilentLogger()),
-		db:   db.DB,
-	}
+	return repository.NewProviderRepository(params.Params{MainDB: db}, testutil.NewSilentLogger()), db.DB
 }
 
 func pendingProvider(ownerID uint) *entity.Provider {
@@ -95,19 +90,19 @@ func TestProviderRepository_DecisionRefusesANonPendingProvider(t *testing.T) {
 // silent success and not a fabricated 409 (ADR 0008).
 func TestProviderRepository_DeletingTheProviderReportsGone(t *testing.T) {
 	ctx := context.Background()
-	h := newRepoWithDB(t)
+	repo, db := newRepoWithDB(t)
 
 	provider := pendingProvider(1)
-	require.NoError(t, h.repo.Create(ctx, provider))
-	require.NoError(t, h.db.Delete(&entity.Provider{}, provider.ID).Error)
+	require.NoError(t, repo.Create(ctx, provider))
+	require.NoError(t, db.Delete(&entity.Provider{}, provider.ID).Error)
 
-	err := h.repo.Decide(ctx, provider, entity.ProviderStatusPending)
+	err := repo.Decide(ctx, provider, entity.ProviderStatusPending)
 	assert.ErrorIs(t, err, repository.ErrProviderGone)
 
-	err = h.repo.UpdateSwitches(ctx, provider.ID, true, false)
+	err = repo.UpdateSwitches(ctx, provider.ID, true, false)
 	assert.ErrorIs(t, err, repository.ErrProviderGone)
 
-	err = h.repo.UpdateMargin(ctx, provider.ID, 2500)
+	err = repo.UpdateMargin(ctx, provider.ID, 2500)
 	assert.ErrorIs(t, err, repository.ErrProviderGone)
 }
 

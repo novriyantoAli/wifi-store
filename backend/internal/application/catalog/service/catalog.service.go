@@ -13,10 +13,10 @@ import (
 	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
 	providerRepository "vibe-ddd-golang/internal/application/provider/repository"
 	"vibe-ddd-golang/internal/config"
+	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/response"
 
 	"go.uber.org/zap"
-	"gorm.io/gorm"
 )
 
 // ProviderGateway is the narrow slice of the provider aggregate the catalog needs:
@@ -184,7 +184,7 @@ func (s *catalogService) Storefront(
 
 	provider, err := s.providers.GetByKey(ctx, key)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if database.IsNotFound(err) {
 			return nil, response.NewNotFoundException("storefront not found")
 		}
 		return nil, response.NewInternalServerException("failed to read provider").WithCause(err)
@@ -280,35 +280,35 @@ func (s *catalogService) Price(ctx context.Context, productID uint) (*dto.PriceS
 }
 
 // productByID and productForProvider are the two Product reads the aggregate has.
-// They exist so a caller names what it is reading, and both go through productFrom,
-// which maps the one read error they can produce.
+// They exist so a caller names what it is reading, and both answer through
+// mapReadError, so a new caller cannot refuse a missing Product differently.
 func (s *catalogService) productByID(
 	ctx context.Context, productID uint,
 ) (*entity.Product, error) {
-	return productFrom(func() (*entity.Product, error) {
-		return s.repo.GetByID(ctx, productID)
-	})
+	product, err := s.repo.GetByID(ctx, productID)
+	if err != nil {
+		return nil, mapReadError(err)
+	}
+	return product, nil
 }
 
 func (s *catalogService) productForProvider(
 	ctx context.Context, providerID, productID uint,
 ) (*entity.Product, error) {
-	return productFrom(func() (*entity.Product, error) {
-		return s.repo.GetByProviderAndID(ctx, providerID, productID)
-	})
-}
-
-// productFrom maps the one read error every Product lookup can produce, so a new
-// caller cannot answer NOT_FOUND differently.
-func productFrom(read func() (*entity.Product, error)) (*entity.Product, error) {
-	product, err := read()
+	product, err := s.repo.GetByProviderAndID(ctx, providerID, productID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, response.NewNotFoundException("product not found")
-		}
-		return nil, response.NewInternalServerException("failed to read product").WithCause(err)
+		return nil, mapReadError(err)
 	}
 	return product, nil
+}
+
+// mapReadError turns the one read error a lookup can produce into the envelope code
+// the contract defines: a missing row is NOT_FOUND, anything else is internal.
+func mapReadError(err error) error {
+	if database.IsNotFound(err) {
+		return response.NewNotFoundException("product not found")
+	}
+	return response.NewInternalServerException("failed to read product").WithCause(err)
 }
 
 // carryFacts copies the facts a PATCH carries onto next and reports exactly those
@@ -339,7 +339,7 @@ func (s *catalogService) provider(
 ) (*providerEntity.Provider, error) {
 	provider, err := s.providers.GetByID(ctx, providerID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if database.IsNotFound(err) {
 			return nil, response.NewNotFoundException("provider not found")
 		}
 		return nil, response.NewInternalServerException("failed to read provider").WithCause(err)

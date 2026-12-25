@@ -156,17 +156,28 @@ func (r *catalogRepository) explainMiss(
 	if err != nil {
 		return err
 	}
+	return missOutcome(patch, stored.Status, product.Status)
+}
+
+// missOutcome decides what a zero-row write means when the row is still there. It is
+// split out of the read so the case this whole seam exists for — a driver that counts
+// changed rows, where a write of the values already stored reports zero — has a test
+// that does not need a MySQL server. PostgreSQL and SQLite count matched rows, so on
+// this harness the write only misses when the row is gone.
+func missOutcome(
+	patch ProductPatch, stored, requested entity.ProductStatus,
+) error {
 	if patch.Status && patch.ChangesFacts() {
 		// The statement carried fact columns as well as the status, so a zero match
 		// means the facts were not written either: whatever the stored status is,
-		// reporting a no-op here would answer 200 for a change that never landed.
+		// answering a no-op here would report 200 for a change that never landed.
 		return ErrStatusChanged
 	}
 	if !patch.Status {
 		// A facts-only patch that matched nothing wrote values already stored.
 		return nil
 	}
-	if stored.Status == product.Status {
+	if stored == requested {
 		// A status-only patch whose row already holds the requested state is
 		// API-CATALOG-002's repeatable no-op, not a lost race.
 		return nil
