@@ -25,12 +25,12 @@
 ## Coverage
 
 Every acceptance criterion appears once. The foundation task recorded its verification in `E-01`,
-`T-001` in `E-02`, `T-002` in `E-03`, and `T-004` in `E-04`; every other acceptance criterion still
-awaits its owner's evidence.
+`T-001` in `E-02`, `T-002` in `E-03`, `T-004` in `E-04`, and `T-003` in `E-05`; every other
+acceptance criterion still awaits its owner's evidence.
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
 | `AC-PROV-001` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | E-02 |
-| `AC-PROV-002` | API-STORE-001, API-ORDER-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound, TestCheckout_UnapprovedProviderRejected | — |
+| `AC-PROV-002` | API-STORE-001, API-ORDER-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound, TestCheckout_UnapprovedProviderRejected | `E-05` |
 | `AC-PROV-003` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_GrantsProviderRole | E-02 |
 | `AC-PROV-004` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_BankHolderMismatchRejected | E-02 |
 | `AC-PROV-005` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_RejectRecordsReason | E-02 |
@@ -42,20 +42,20 @@ awaits its owner's evidence.
 | `AC-PROV-011` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_CrossProviderForbidden | `E-03` |
 | `AC-PROV-012` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_MissingMembershipForbidden | `E-03` |
 | `AC-PROV-013` | API-PROV-003, API-SETTLE-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_ProviderCannotDecide | `E-03` |
-| `AC-CATALOG-001` | API-CATALOG-001, API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductCreate_RequiresDeclaredFacts | — |
-| `AC-CATALOG-002` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductPublish_RequiresApprovedProvider | — |
-| `AC-CATALOG-003` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductArchive_HidesFromStorefront | — |
+| `AC-CATALOG-001` | API-CATALOG-001, API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductCreate_RequiresDeclaredFacts | `E-05` |
+| `AC-CATALOG-002` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductPublish_RequiresApprovedProvider | `E-05` |
+| `AC-CATALOG-003` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductArchive_HidesFromStorefront | `E-05` |
 | `AC-CATALOG-004` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_UnknownProductNotFound | — |
-| `AC-CATALOG-005` | API-CATALOG-003, API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProviderMarginDefault | — |
-| `AC-CATALOG-006` | API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProductOverrideWins | — |
-| `AC-CATALOG-007` | API-CATALOG-003, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_RejectsOutOfBounds | — |
+| `AC-CATALOG-005` | API-CATALOG-003, API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProviderMarginDefault | `E-05` |
+| `AC-CATALOG-006` | API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProductOverrideWins | `E-05` |
+| `AC-CATALOG-007` | API-CATALOG-003, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_RejectsOutOfBounds | `E-05` |
 | `AC-CATALOG-008` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestOrder_SnapshotUnaffectedByPriceChange | — |
 | `AC-CATALOG-009` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_ChargesDisplayedFinalPrice | — |
 | `AC-CATALOG-010` | API-CATALOG-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestMargin_ProviderRoleForbidden | `E-03` |
-| `AC-STORE-001` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_ListsPublishedProducts | — |
-| `AC-STORE-002` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound | — |
-| `AC-STORE-003` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_OmitsPrivateFields | — |
-| `AC-STORE-004` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_SalesSuspendedNotPurchasable | — |
+| `AC-STORE-001` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_ListsPublishedProducts | `E-05` |
+| `AC-STORE-002` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound | `E-05` |
+| `AC-STORE-003` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_OmitsPrivateFields | `E-05` |
+| `AC-STORE-004` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_SalesSuspendedNotPurchasable | `E-05` |
 | `AC-STORE-005` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_Create | — |
 | `AC-STORE-006` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestPortalRuntime_ClassifiedFromUserAgent | — |
 | `AC-STORE-007` | API-STORE-002, API-ORDER-001 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_ExpiredRejectsCheckout | — |
@@ -123,6 +123,8 @@ the command, the commit, and the observed result.
 | `E-03` | `go test -race ./internal/pkg/middleware/... ./internal/application/provider/... ./internal/server/api/`, `go test ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `bash scripts/swagger-drift-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/spec-tasks-check.sh` | `579d98d` | middleware `ok` (`TestRequireRole_*`, `TestProviderScope_*`), provider package/handler/service `ok`, api `ok` (`TestProviderScope_ProviderCannotDecide`, `TestAdminGroup_RejectsStaffRoles`, `TestProviderGroup_RejectsProviderRoleWithoutMembership`, `TestSetupRoutes_ProviderProfileIsGated`), full suite `ok` incl. `test/integration`; vet silent; build ok; lint `0 issues`; Swagger shows `GET /provider/me` with no drift; all four repo checks pass |
 
 | `E-04` | `go test -race ./internal/application/wallet/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_wallet_ledger`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `374ec6b` | wallet package/handler/repository/service `ok` under `-race` (`TestLedger_BalanceIsSumOfEntries`, `TestLedger_WriteLogCarriesNoSensitiveFields`, `TestCheckout_InsufficientBalanceWritesNothing`, `TestWallet_OtherAccountNotFound`, `TestWallet_NoSensitiveFields`); full suite `ok` under `-race` incl. `test/integration`; vet silent; build ok; lint `0 issues`; Swagger shows `GET /wallet` with no drift; migration `20261224141145_add_wallet_ledger` applies, rolls back, and reapplies cleanly and status shows 4 applied / 0 pending; all four repo checks pass |
+
+| `E-05` | `go test -race ./internal/application/catalog/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_product_catalog`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh`; booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `447f9ec` | catalog handler and service `ok` under `-race` (`TestProductCreate_RequiresDeclaredFacts`, `TestProductPublish_RequiresApprovedProvider`, `TestProductArchive_HidesFromStorefront`, `TestPrice_ProviderMarginDefault`, `TestPrice_ProductOverrideWins`, `TestMargin_RejectsOutOfBounds`, `TestStorefront_ListsPublishedProducts`, `TestStorefront_UnapprovedProviderIsNotFound`, `TestStorefront_OmitsPrivateFields`, `TestStorefront_SalesSuspendedNotPurchasable`); full suite `ok` under `-race` (37 packages, incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists `POST /provider/products`, `PATCH /provider/products/{id}`, `PATCH /admin/providers/{id}/margin`, `PATCH /admin/products/{id}/margin`, and `GET /storefront/{provider_key}` with no drift; migration `20261224213250_add_product_catalog` (products table with jsonb `specifications`) applies, rolls back, and reapplies cleanly and status shows 5 applied / 0 pending; all four repo checks pass; booted API: `/healthz` `200`, public Storefront `404 NOT_FOUND` and protected catalog routes `401 UNAUTHORIZED` without a token |
 
 ## Task Graph
 
@@ -220,7 +222,7 @@ the block stays where it is; the graph below shows the real order.
       package. The provider handler no longer checks admin itself; its former handler-level test
       moved to the composition seam.
 
-- [ ] `T-003` Build the `catalog` domain and the public Storefront
+- [x] `T-003` Build the `catalog` domain and the public Storefront
   - Jira: [#30](https://github.com/novriyantoAli/wifi-store/issues/30)
   - Depends on: `T-001`
   - Requirements: `REQ-CATALOG-001`, `REQ-CATALOG-002`, `REQ-STORE-001`
@@ -232,7 +234,45 @@ the block stays where it is; the graph below shows the real order.
     publish/archive transitions.
   - Verification: `go test ./internal/application/catalog/...`
     Registers `Product` in `internal/server/migration` and adds its Atlas migration.
-  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test -race ./internal/application/catalog/...`, `go test -race ./...`,
+      `go vet ./...`, `make build`, `make lint`, `make swagger-gen`,
+      `make migrate-diff NAME=add_product_catalog`, `make migrate-apply`, `make migrate-rollback`
+      then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`,
+      `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh`; booted
+      `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false`
+    - Result: catalog handler `ok` and service `ok` under `-race`
+      (`TestProductCreate_RequiresDeclaredFacts`, `TestProductPublish_RequiresApprovedProvider`,
+      `TestProductArchive_HidesFromStorefront`, `TestPrice_ProviderMarginDefault`,
+      `TestPrice_ProductOverrideWins`, `TestMargin_RejectsOutOfBounds`,
+      `TestStorefront_ListsPublishedProducts`, `TestStorefront_UnapprovedProviderIsNotFound`,
+      `TestStorefront_OmitsPrivateFields`, `TestStorefront_SalesSuspendedNotPurchasable`); full suite
+      `ok` under `-race` (37 packages, incl. `test/integration`); vet silent; build ok; lint
+      `0 issues`; Swagger lists the five new operations with no drift; migration
+      `20261224213250_add_product_catalog` applies, rolls back, and reapplies cleanly and status
+      shows 5 applied / 0 pending; all four repo checks pass; booted API: `/healthz` `200`, public
+      `GET /api/v1/storefront/kopi-net` `404 NOT_FOUND` without a token, protected
+      `POST /api/v1/provider/products` and `PATCH /api/v1/admin/providers/1/margin` `401
+      UNAUTHORIZED` (see `E-05`)
+    - PR/commit: `447f9ec`
+    - Deviations: `AC-PROV-002`'s Storefront half is proved here
+      (`TestStorefront_UnapprovedProviderIsNotFound`); its checkout half
+      (`TestCheckout_UnapprovedProviderRejected`) stays with T-006/T-007. `AC-CATALOG-001`'s
+      "nothing is stored" is proved at the service seam, which owns the rule; the transport-level
+      `400` for a missing field is `response.Validate` and is covered by
+      `TestCatalogCreate_InvalidPayload`. `AC-CATALOG-003` proves only the Storefront
+      disappearance; "Orders already accepted are unaffected" is the Order snapshot T-007 owns.
+      `AC-CATALOG-005`/`AC-CATALOG-006` read the price through the Create/Update responses and the
+      Storefront list because the approved contract defines no GET Product operation. `AC-CATALOG-007`
+      uses the confirmed default bounds `marketplace.margin_min`/`margin_max` (`0`–`100000`); both
+      operations reject out of bounds and write nothing. `provider.marketplace` margin writes go
+      through the new narrow `provider.repository.UpdateMargin`, so the Provider service keeps its
+      own invariants. `API-STORE-001`'s `provider_key` format (`6–40`, `[a-z0-9-]`) is not regex
+      validated: any unknown key is the same `404` the contract specifies. No `Cache-Control`
+      header is emitted by the Storefront handler; the read is safe and the 30-second cache advice
+      stays with the portal template (`T-012`). `AC-CATALOG-010`'s margin-route gate stays `E-03`'s;
+      the two new margin routes mount on that same admin group.
 
 - [x] `T-004` Build the `wallet` ledger and the checkout debit
   - Jira: [#28](https://github.com/novriyantoAli/wifi-store/issues/28)
