@@ -152,7 +152,6 @@ func (s *Subscriber) declareQueue(name string, workerID int, config *QueueConfig
 		0,
 		false,
 	)
-
 	if err != nil {
 		return nil, fmt.Errorf("failed to set QoS: %w", err)
 	}
@@ -310,7 +309,6 @@ func (s *Subscriber) processMessage(workerID int, msg *amqp.Delivery) error {
 	deliveryCount := s.getDeliveryCount(msg)
 
 	response, err := s.handler(msg)
-
 	if err != nil {
 		return s.handleProcessingError(workerID, msg, err, deliveryCount, response)
 	}

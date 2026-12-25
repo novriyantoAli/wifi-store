@@ -76,7 +76,7 @@ func NewService(
 		return nil, fmt.Errorf("unsupported migration driver: %s", config.DbConfig.Driver)
 	}
 
-	if err := os.MkdirAll(config.MigrationsDir, 0755); err != nil {
+	if err := os.MkdirAll(config.MigrationsDir, 0o755); err != nil {
 		return nil, fmt.Errorf("failed to create migrations directory: %w", err)
 	}
 
@@ -117,7 +117,6 @@ func (s *Service) RollbackToVersion(ctx context.Context, targetVersion string) e
 	err := s.db.Where("version > ?", targetVersion).
 		Order("version DESC").
 		Find(&migrations).Error
-
 	if err != nil {
 		return fmt.Errorf("failed to get migrations to rollback: %w", err)
 	}
@@ -1102,7 +1101,6 @@ func (s *Service) RollbackLastMigration(ctx context.Context) error {
 	var lastRevision SchemaMigrations
 	err := s.db.Order("version DESC").
 		First(&lastRevision).Error
-
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return fmt.Errorf("no migrations to rollback")

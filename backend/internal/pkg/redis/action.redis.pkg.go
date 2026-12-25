@@ -85,7 +85,6 @@ func (r *Client) Get2(key string, output any) error {
 		result = res
 		return nil
 	}, "GET2")
-
 	if err != nil {
 		return err
 	}

@@ -67,7 +67,7 @@ type Client struct {
 }
 
 type IRedis interface {
-	//base
+	// base
 	IsHealthy() bool
 	GetState() ConnectionState
 	GetLastError() error
@@ -76,7 +76,7 @@ type IRedis interface {
 	OnReconnecting(callback func())
 	WaitForConnection(timeout time.Duration) error
 	Close() error
-	//action
+	// action
 	Set(key string, value any, expiration time.Duration) error
 	SetNX(key string, value string, ttl time.Duration) (bool, error)
 	Get(key string) (string, error)
@@ -86,7 +86,7 @@ type IRedis interface {
 	Del(key string) error
 	Expire(key string, expiration time.Duration) error
 	Ping(ctx context.Context) error
-	//paginator
+	// paginator
 	GetPageOffset(key string, page, pageSize int) (*PaginationResult, error)
 	GetAll(key string) (*PaginationResult, error)
 	AddData(key string, data []map[string]any, ttl *time.Duration) error
@@ -97,12 +97,12 @@ type IRedis interface {
 	RemoveDataByRank(key string, start, stop int64) (int64, error)
 	GetById(key string, id string) (map[string]any, error)
 	GetByScore(key string, minScore, maxScore float64) ([]map[string]any, error)
-	//user
+	// user
 	SAdd(key, member string) (int64, error)
 	SRem(key, member string) (int64, error)
 	SCard(key string) (int64, error)
 	SMembers(key string) ([]string, error)
-	//sorted set (member + score; score doubles as a timestamp index)
+	// sorted set (member + score; score doubles as a timestamp index)
 	ZAdd(key string, score float64, member string) (int64, error)
 	ZRem(key, member string) (int64, error)
 	ZRange(key string, start, stop int64) ([]string, error)

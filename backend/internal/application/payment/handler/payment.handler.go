@@ -2,7 +2,6 @@ package handler
 
 import (
 	"net/http"
-	"strconv"
 
 	"vibe-ddd-golang/internal/application/payment/dto"
 	"vibe-ddd-golang/internal/application/payment/service"
@@ -25,15 +24,6 @@ func NewPaymentHandler(service service.PaymentService, logger *zap.Logger) *Paym
 		service: service,
 		logger:  logger,
 	}
-}
-
-func paramUint(c *gin.Context, key string) (uint, bool) {
-	id, err := strconv.ParseUint(c.Param(key), 10, 32)
-	if err != nil {
-		response.Render(c, response.NewBadRequestException("invalid "+key))
-		return 0, false
-	}
-	return uint(id), true
 }
 
 // CreatePayment godoc
@@ -77,7 +67,7 @@ func (h *PaymentHandler) CreatePayment(c *gin.Context) {
 // @Failure 404 {object} types.ResponseAPI "Payment not found"
 // @Router /payments/{id} [get]
 func (h *PaymentHandler) GetPayment(c *gin.Context) {
-	id, ok := paramUint(c, "id")
+	id, ok := reqbind.PathID(c)
 	if !ok {
 		return
 	}
@@ -133,7 +123,7 @@ func (h *PaymentHandler) GetPayments(c *gin.Context) {
 // @Failure 404 {object} types.ResponseAPI "Payment not found"
 // @Router /payments/{id} [put]
 func (h *PaymentHandler) UpdatePayment(c *gin.Context) {
-	id, ok := paramUint(c, "id")
+	id, ok := reqbind.PathID(c)
 	if !ok {
 		return
 	}
@@ -167,7 +157,7 @@ func (h *PaymentHandler) UpdatePayment(c *gin.Context) {
 // @Failure 404 {object} types.ResponseAPI "Payment not found"
 // @Router /payments/{id} [delete]
 func (h *PaymentHandler) DeletePayment(c *gin.Context) {
-	id, ok := paramUint(c, "id")
+	id, ok := reqbind.PathID(c)
 	if !ok {
 		return
 	}
@@ -190,7 +180,7 @@ func (h *PaymentHandler) DeletePayment(c *gin.Context) {
 // @Failure 401 {object} types.ResponseAPI "Authentication required"
 // @Router /users/{id}/payments [get]
 func (h *PaymentHandler) GetPaymentsByUser(c *gin.Context) {
-	userID, ok := paramUint(c, "id")
+	userID, ok := reqbind.PathID(c)
 	if !ok {
 		return
 	}

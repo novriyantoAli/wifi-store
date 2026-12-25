@@ -2,14 +2,12 @@ package handler
 
 import (
 	"net/http"
-	"strconv"
 
 	"vibe-ddd-golang/internal/application/provider/dto"
 	"vibe-ddd-golang/internal/application/provider/service"
 	"vibe-ddd-golang/internal/common/enum"
 	types "vibe-ddd-golang/internal/common/type"
 	"vibe-ddd-golang/internal/pkg/reqbind"
-	"vibe-ddd-golang/internal/pkg/reqctx"
 	"vibe-ddd-golang/internal/pkg/response"
 
 	"github.com/gin-gonic/gin"
@@ -23,30 +21,6 @@ type ProviderHandler struct {
 
 func NewProviderHandler(service service.ProviderService, logger *zap.Logger) *ProviderHandler {
 	return &ProviderHandler{service: service, logger: logger}
-}
-
-func parseID(c *gin.Context) (uint, bool) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		response.Render(c, response.NewBadRequestException("invalid id"))
-		return 0, false
-	}
-	return uint(id), true
-}
-
-// providerScope returns the Provider that middleware.ProviderScope resolved for
-// this request. Refusing a zero id is defense in depth: if this handler were ever
-// mounted without the gate, it fails closed instead of widening access (ADR 0006).
-func providerScope(c *gin.Context) (reqctx.Principal, bool) {
-	p, ok := response.RequirePrincipal(c)
-	if !ok {
-		return reqctx.Principal{}, false
-	}
-	if p.ProviderID == 0 {
-		response.Render(c, response.NewForbiddenException("provider scope required"))
-		return reqctx.Principal{}, false
-	}
-	return p, true
 }
 
 // Apply godoc
@@ -143,7 +117,7 @@ func (h *ProviderHandler) Decide(c *gin.Context) {
 	if !ok {
 		return
 	}
-	id, ok := parseID(c)
+	id, ok := reqbind.PathID(c)
 	if !ok {
 		return
 	}
@@ -192,7 +166,7 @@ func (h *ProviderHandler) SetSwitches(c *gin.Context) {
 	if !ok {
 		return
 	}
-	id, ok := parseID(c)
+	id, ok := reqbind.PathID(c)
 	if !ok {
 		return
 	}
@@ -232,7 +206,7 @@ func (h *ProviderHandler) SetSwitches(c *gin.Context) {
 // @Failure 404 {object} types.ResponseAPI "Provider not found"
 // @Router /provider/me [get]
 func (h *ProviderHandler) OwnProfile(c *gin.Context) {
-	p, ok := providerScope(c)
+	p, ok := response.RequireProviderScope(c)
 	if !ok {
 		return
 	}

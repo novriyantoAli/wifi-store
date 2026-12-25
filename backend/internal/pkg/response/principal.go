@@ -17,3 +17,19 @@ func RequirePrincipal(c *gin.Context) (reqctx.Principal, bool) {
 	}
 	return p, true
 }
+
+// RequireProviderScope returns the Provider that middleware.ProviderScope resolved
+// for this request, or renders 403. Refusing a zero id is defense in depth: if a
+// handler were ever mounted without the gate, it fails closed instead of widening
+// access to "any Provider" (ADR 0006).
+func RequireProviderScope(c *gin.Context) (reqctx.Principal, bool) {
+	p, ok := RequirePrincipal(c)
+	if !ok {
+		return reqctx.Principal{}, false
+	}
+	if p.ProviderID == 0 {
+		Render(c, NewForbiddenException("provider scope required"))
+		return reqctx.Principal{}, false
+	}
+	return p, true
+}

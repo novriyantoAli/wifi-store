@@ -75,12 +75,15 @@ func NewConflictException(msg string) *AppError     { return newErr(enum.CodeCon
 func NewPhoneAlreadyRegisteredException(msg string) *AppError {
 	return newErr(enum.CodePhoneAlreadyRegistered, msg)
 }
+
 func NewEmailAlreadyRegisteredException(msg string) *AppError {
 	return newErr(enum.CodeEmailAlreadyRegistered, msg)
 }
+
 func NewInvalidPhoneNumberException(msg string) *AppError {
 	return newErr(enum.CodeInvalidPhoneNumber, msg)
 }
+
 func NewIdempotencyConflictException(msg string) *AppError {
 	return newErr(enum.CodeIdempotencyConflict, msg)
 }
@@ -88,6 +91,7 @@ func NewRateLimitedException(msg string) *AppError { return newErr(enum.CodeRate
 func NewUnprocessableException(msg string) *AppError {
 	return newErr(enum.CodeUnprocessableEntity, msg)
 }
+
 func NewProviderUnavailableException(msg string) *AppError {
 	return newErr(enum.CodeProviderUnavailable, msg)
 }
@@ -120,6 +124,7 @@ func NewProvisioningRejectedException(msg string) *AppError {
 func NewSettlementBlockedException(msg string) *AppError {
 	return newErr(enum.CodeSettlementBlocked, msg)
 }
+
 func NewUnavailableException(msg string) *AppError    { return newErr(enum.CodeServiceUnavailable, msg) }
 func NewTimeoutException(msg string) *AppError        { return newErr(enum.CodeTimeout, msg) }
 func NewInternalServerException(msg string) *AppError { return newErr(enum.CodeInternalError, msg) }

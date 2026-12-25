@@ -2,14 +2,12 @@ package handler
 
 import (
 	"net/http"
-	"strconv"
 
 	"vibe-ddd-golang/internal/application/catalog/dto"
 	"vibe-ddd-golang/internal/application/catalog/service"
 	"vibe-ddd-golang/internal/common/enum"
 	types "vibe-ddd-golang/internal/common/type"
 	"vibe-ddd-golang/internal/pkg/reqbind"
-	"vibe-ddd-golang/internal/pkg/reqctx"
 	"vibe-ddd-golang/internal/pkg/response"
 
 	"github.com/gin-gonic/gin"
@@ -23,30 +21,6 @@ type CatalogHandler struct {
 
 func NewCatalogHandler(service service.CatalogService, logger *zap.Logger) *CatalogHandler {
 	return &CatalogHandler{service: service, logger: logger}
-}
-
-func parseID(c *gin.Context) (uint, bool) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		response.Render(c, response.NewBadRequestException("invalid id"))
-		return 0, false
-	}
-	return uint(id), true
-}
-
-// providerScope returns the Provider that middleware.ProviderScope resolved for
-// this request. Refusing a zero id is defense in depth: if this handler were ever
-// mounted without the gate, it fails closed instead of widening access (ADR 0006).
-func providerScope(c *gin.Context) (reqctx.Principal, bool) {
-	p, ok := response.RequirePrincipal(c)
-	if !ok {
-		return reqctx.Principal{}, false
-	}
-	if p.ProviderID == 0 {
-		response.Render(c, response.NewForbiddenException("provider scope required"))
-		return reqctx.Principal{}, false
-	}
-	return p, true
 }
 
 // Create godoc
@@ -63,7 +37,7 @@ func providerScope(c *gin.Context) (reqctx.Principal, bool) {
 // @Failure 403 {object} types.ResponseAPI "provider Role with a live membership required"
 // @Router /provider/products [post]
 func (h *CatalogHandler) Create(c *gin.Context) {
-	p, ok := providerScope(c)
+	p, ok := response.RequireProviderScope(c)
 	if !ok {
 		return
 	}
@@ -108,11 +82,11 @@ func (h *CatalogHandler) Create(c *gin.Context) {
 // @Failure 409 {object} types.ResponseAPI "The requested transition is not in the state matrix"
 // @Router /provider/products/{id} [patch]
 func (h *CatalogHandler) Update(c *gin.Context) {
-	p, ok := providerScope(c)
+	p, ok := response.RequireProviderScope(c)
 	if !ok {
 		return
 	}
-	id, ok := parseID(c)
+	id, ok := reqbind.PathID(c)
 	if !ok {
 		return
 	}
@@ -156,7 +130,7 @@ func (h *CatalogHandler) Update(c *gin.Context) {
 // @Failure 404 {object} types.ResponseAPI "Provider not found"
 // @Router /admin/providers/{id}/margin [patch]
 func (h *CatalogHandler) SetProviderMargin(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := reqbind.PathID(c)
 	if !ok {
 		return
 	}
@@ -200,7 +174,7 @@ func (h *CatalogHandler) SetProviderMargin(c *gin.Context) {
 // @Failure 404 {object} types.ResponseAPI "Product not found"
 // @Router /admin/products/{id}/margin [patch]
 func (h *CatalogHandler) SetProductMargin(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := reqbind.PathID(c)
 	if !ok {
 		return
 	}

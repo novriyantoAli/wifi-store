@@ -255,7 +255,8 @@ the block stays where it is; the graph below shows the real order.
       `TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts`,
       `TestCatalogRepository_UpdateStatusOnlyKeepsFacts`); the cross-domain and route guards
       `TestProductUpdate_KeepsAdminMarginOverride`, `TestProductStatus_OnlyListedTransitions`,
-      `TestProviderDecision_KeepsMargin`, and `TestMargin_ProviderRoleForbidden`;
+      `TestProviderDecision_KeepsMargin`, and `TestMargin_ProviderRoleForbidden`; the fx binding the
+      catalog module exists for is pinned by `TestModule_BuildsGraph`;
       full suite `ok` under `-race` (incl. `test/integration`); vet silent; build ok; lint
       `0 issues`; Swagger lists the five new operations with no drift; migration
       `20261224213250_add_product_catalog` applies, rolls back, and reapplies cleanly and status
@@ -300,7 +301,11 @@ the block stays where it is; the graph below shows the real order.
       decision columns, so an approve/reject cannot revert a margin set in between
       (`TestProviderDecision_KeepsMargin`), and the Product write selects only the columns a request
       carried, so a rename cannot write back the status another request just changed
-      (`TestCatalogRepository_UpdateStatusOnlyKeepsFacts`). `AC-CATALOG-010`'s test
+      (`TestCatalogRepository_UpdateStatusOnlyKeepsFacts`). Two handler helpers every domain had
+      copied — `parseID` and `providerScope` — now live at the shared seams
+      (`reqbind.PathID`, `response.RequireProviderScope`), so the catalog handler keeps no private
+      copy; its tests drive `testutil.MockCatalogService` instead of a package-local stub, and a
+      transition outside the matrix is `409` seen above. `AC-CATALOG-010`'s test
       (`TestMargin_ProviderRoleForbidden`) now exists on both margin routes instead of being cited
       before it did, and `API-CATALOG-004`'s `margin` is published as `x-nullable` so a generated client
       can express "clear the override". The `price` rule is still unexported: T-007 must

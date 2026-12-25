@@ -51,12 +51,15 @@ func Slog() *slog.Logger {
 func InfoCtx(ctx context.Context, msg string, attrs ...slog.Attr) {
 	Slog().LogAttrs(ctx, slog.LevelInfo, msg, attrs...)
 }
+
 func WarnCtx(ctx context.Context, msg string, attrs ...slog.Attr) {
 	Slog().LogAttrs(ctx, slog.LevelWarn, msg, attrs...)
 }
+
 func ErrorCtx(ctx context.Context, msg string, attrs ...slog.Attr) {
 	Slog().LogAttrs(ctx, slog.LevelError, msg, attrs...)
 }
+
 func DebugCtx(ctx context.Context, msg string, attrs ...slog.Attr) {
 	Slog().LogAttrs(ctx, slog.LevelDebug, msg, attrs...)
 }
@@ -69,15 +72,18 @@ type contextHandler struct{ inner slog.Handler }
 func (h *contextHandler) Enabled(ctx context.Context, lvl slog.Level) bool {
 	return h.inner.Enabled(ctx, lvl)
 }
+
 func (h *contextHandler) Handle(ctx context.Context, r slog.Record) error {
 	if id := reqctx.RequestIDFromContext(ctx); id != "" {
 		r.AddAttrs(slog.String("request_id", id))
 	}
 	return h.inner.Handle(ctx, r)
 }
+
 func (h *contextHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	return &contextHandler{inner: h.inner.WithAttrs(attrs)}
 }
+
 func (h *contextHandler) WithGroup(name string) slog.Handler {
 	return &contextHandler{inner: h.inner.WithGroup(name)}
 }
