@@ -228,6 +228,9 @@ func (h *CatalogHandler) Storefront(c *gin.Context) {
 		return
 	}
 
+	// API-STORE-001 says the read is safe and cacheable for 30 seconds; the header is
+	// what makes that true for a client, not only a recommendation for the portal.
+	c.Header("Cache-Control", "public, max-age=30")
 	response.Send(c, &types.Response{
 		HTTPStatus: http.StatusOK,
 		Code:       enum.CodeOK,

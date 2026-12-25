@@ -99,6 +99,17 @@ func (r *SetProductMarginRequest) Value() (MarginValue, error) {
 	return MarginValue{Amount: margin}, nil
 }
 
+// PriceSnapshot is what an Order stores about the price it was charged: the same
+// base price, effective margin, and final price the Storefront showed
+// (REQ-CATALOG-002). It is not a public body — order.service persists it (T-007).
+type PriceSnapshot struct {
+	ProductID  uint
+	BasePrice  int64
+	Margin     int64
+	FinalPrice int64
+	Currency   string
+}
+
 // StorefrontResponse is API-STORE-001. It is an explicit allow-list projection:
 // no base price, margin, bank detail, adapter configuration, or provisioning
 // token can leak by adding a field to the Product aggregate (AC-STORE-003).

@@ -143,7 +143,14 @@ _Avoid_: Shop, stand, toko, catalog
 **Product**:
 A purchasable internet plan offered by a **Provider**, carrying specifications such as active
 period and speed.
-_Avoid_: Package, paket, plan, voucher, SKU
+_Avoid_: Package, paket, plan, voucher, SKU, catalog (the Go package is named `catalog`, but the
+thing itself is a Product or a Storefront)
+
+**Margin**:
+The dealer's mark-up added to a **Product**'s base price to make the **Final Price**. It is an
+**Admin**-owned Provider default that a single **Product** may override, and an **Order**
+snapshots the value that applied when it was accepted.
+_Avoid_: Fee, commission, tax, dealer cut
 
 **Order**:
 A **Customer**'s purchase of one **Product**, paid from the **Wallet**.

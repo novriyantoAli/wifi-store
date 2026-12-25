@@ -559,3 +559,13 @@ func (m *MockCatalogService) SetProductMargin(
 	}
 	return args.Get(0).(*catalogDto.ProductResponse), args.Error(1)
 }
+
+func (m *MockCatalogService) Price(
+	ctx context.Context, productID uint,
+) (*catalogDto.PriceSnapshot, error) {
+	args := m.Called(ctx, productID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*catalogDto.PriceSnapshot), args.Error(1)
+}
