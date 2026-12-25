@@ -132,6 +132,27 @@ func assertCode(t *testing.T, err error, code enum.ResultCode) {
 	assert.Equal(t, code, ae.Code)
 }
 
+// The service owns its rules even when it is called without a handler, so the
+// guards that only HTTP normally reaches are proved here too.
+func TestProductService_NilRequestsAreInvalidPayload(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+	product := h.create(t, provider.ID)
+
+	created, err := h.svc.Create(ctx, provider.ID, nil)
+	assert.Nil(t, created)
+	assertCode(t, err, enum.CodeInvalidPayload)
+
+	updated, err := h.svc.Update(ctx, provider.ID, product.ID, nil)
+	assert.Nil(t, updated)
+	assertCode(t, err, enum.CodeInvalidPayload)
+
+	margined, err := h.svc.SetProviderMargin(ctx, provider.ID, nil)
+	assert.Nil(t, margined)
+	assertCode(t, err, enum.CodeInvalidPayload)
+}
+
 // AC-CATALOG-001: a Product is not an open field. A missing name, empty
 // specifications, a missing router profile, or a positive bound breach is
 // INVALID_PAYLOAD and stores nothing.

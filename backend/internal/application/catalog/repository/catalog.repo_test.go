@@ -249,3 +249,22 @@ func TestCatalogRepository_StatusWriteRefusesAStaleState(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, entity.ProductStatusArchived, got.Status, "the archived state must stand")
 }
+
+// An empty patch is a read: it must not touch the row, including updated_at.
+func TestCatalogRepository_EmptyPatchWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	product := newProduct(1)
+	require.NoError(t, repo.Create(ctx, product))
+
+	before, err := repo.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+
+	require.NoError(t, repo.Update(ctx, before, repository.ProductPatch{}))
+
+	after, err := repo.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, before.UpdatedAt, after.UpdatedAt, "an empty patch must not bump the row")
+	assert.Equal(t, before.Name, after.Name)
+}
