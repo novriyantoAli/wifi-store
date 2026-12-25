@@ -253,7 +253,10 @@ the block stays where it is; the graph below shows the real order.
       `TestCatalogRepository_ListPublishedByProvider`,
       `TestCatalogRepository_UpdateKeepsAdminMargin`,
       `TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts`,
-      `TestCatalogRepository_UpdateStatusOnlyKeepsFacts`); the cross-domain and route guards
+      `TestCatalogRepository_UpdateStatusOnlyKeepsFacts`,
+      `TestCatalogRepository_EveryColumnHasAWriter`, `TestProductUpdate_EmptyPatchIsANoOp`,
+      `TestPrice_SnapshotMatchesTheStorefront`, `TestStorefront_RejectsMalformedKey`); the
+      cross-domain and route guards
       `TestProductUpdate_KeepsAdminMarginOverride`, `TestProductStatus_OnlyListedTransitions`,
       `TestProviderDecision_KeepsMargin`, and `TestMargin_ProviderRoleForbidden`; the fx binding the
       catalog module exists for is pinned by `TestModule_BuildsGraph`;
@@ -275,13 +278,15 @@ the block stays where it is; the graph below shows the real order.
       `AC-CATALOG-005`/`AC-CATALOG-006` read the price through the Create/Update responses and the
       Storefront list because the approved contract defines no GET Product operation. `AC-CATALOG-007`
       uses the confirmed default bounds `marketplace.margin_min`/`margin_max` (`0`–`100000`); both
-      operations reject out of bounds and write nothing. `provider.marketplace` margin writes go
-      through the new narrow `provider.repository.UpdateMargin`, so the Provider service keeps its
-      own invariants. `API-STORE-001`'s `provider_key` format (`6–40`, `[a-z0-9-]`) is not regex
-      validated: any unknown key is the same `404` the contract specifies. No `Cache-Control`
-      header is emitted by the Storefront handler; the read is safe and the 30-second cache advice
-      stays with the portal template (`T-012`), which is itself a deviation from `API-STORE-001`'s
-      "safe, cacheable for 30 seconds" — recorded here until a transport-level header lands.
+      operations reject out of bounds and write nothing. Provider margin writes go through the narrow
+      `provider.repository.UpdateMargin`, so the Provider service keeps its own invariants; ADR 0006
+      records why the Admin margin operations live in `catalog` even though the column is the
+      Provider's. `API-STORE-001`'s `provider_key` format (`6–40`, `[a-z0-9-]`) is enforced before the
+      lookup, and a key outside it gets the same `404` as an unknown one
+      (`TestStorefront_RejectsMalformedKey`). The Storefront handler emits
+      `Cache-Control: public, max-age=30`, so the operation's "safe, cacheable for 30 seconds"
+      attribute holds at the transport, not only as advice to the portal
+      (`TestStorefront_PubliclyReachable`).
       `AC-CATALOG-010`'s margin-route gate was `E-03`'s while no test addressed the margin routes;
       this ticket adds `TestMargin_ProviderRoleForbidden` on both of them, so the row now owns its
       evidence. The review of this ticket fixed two defects rather than deferring them:
@@ -308,9 +313,11 @@ the block stays where it is; the graph below shows the real order.
       transition outside the matrix is `409` seen above. `AC-CATALOG-010`'s test
       (`TestMargin_ProviderRoleForbidden`) now exists on both margin routes instead of being cited
       before it did, and `API-CATALOG-004`'s `margin` is published as `x-nullable` so a generated client
-      can express "clear the override". The `price` rule is still unexported: T-007 must
-      widen this interface to snapshot it (`AC-CATALOG-009`), and its absence is why no Order path
-      recomputes a price here.
+      can express "clear the override". The price rule is one named value (`priceOf`) plus
+      `CatalogService.Price`, which reports the three numbers an Order stores, so T-007 snapshots a
+      computed price instead of duplicating the rule (`AC-CATALOG-009`); what it deliberately leaves
+      to T-007 is whether a Customer may buy at all — archived, unapproved, and suspended are
+      checkout's refusals.
 
 - [x] `T-004` Build the `wallet` ledger and the checkout debit
   - Jira: [#28](https://github.com/novriyantoAli/wifi-store/issues/28)

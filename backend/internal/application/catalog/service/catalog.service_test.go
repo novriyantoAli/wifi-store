@@ -449,6 +449,55 @@ func TestProviderDecision_KeepsMargin(t *testing.T) {
 	assert.Equal(t, int64(2500), stored.Margin, "an approval must not revert the Admin margin")
 }
 
+// REQ-CATALOG-002 / AC-CATALOG-009: the price an Order snapshots is the price the
+// Storefront showed, computed by the one rule both call.
+func TestPrice_SnapshotMatchesTheStorefront(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 1500)
+	product := h.create(t, provider.ID)
+	h.publish(t, provider.ID, product.ID)
+
+	override := int64(2000)
+	_, err := h.svc.SetProductMargin(ctx, product.ID, &override)
+	require.NoError(t, err)
+
+	snapshot, err := h.svc.Price(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, product.ID, snapshot.ProductID)
+	assert.Equal(t, int64(5000), snapshot.BasePrice)
+	assert.Equal(t, int64(2000), snapshot.Margin)
+	assert.Equal(t, int64(7000), snapshot.FinalPrice)
+	assert.Equal(t, entity.CurrencyIDR, snapshot.Currency)
+
+	storefront, err := h.svc.Storefront(ctx, "kopi-net")
+	require.NoError(t, err)
+	require.Len(t, storefront.Products, 1)
+	assert.Equal(t, storefront.Products[0].FinalPrice, snapshot.FinalPrice,
+		"the snapshot and the displayed price cannot drift")
+
+	// A later Provider margin change reaches Products without an override only.
+	require.NoError(t, h.providers.UpdateMargin(ctx, provider.ID, 1750))
+	unchanged, err := h.svc.Price(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, int64(7000), unchanged.FinalPrice, "an override still wins")
+
+	_, err = h.svc.Price(ctx, 999)
+	assertCode(t, err, enum.CodeNotFound)
+}
+
+// API-STORE-001 fixes the key format; anything outside it cannot name a Provider.
+func TestStorefront_RejectsMalformedKey(t *testing.T) {
+	h := newHarness(t)
+	h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 0)
+
+	for _, key := range []string{"Kopi-Net", "kopi", strings.Repeat("k", 41), "kopi_net"} {
+		storefront, err := h.svc.Storefront(context.Background(), key)
+		assert.Nil(t, storefront, key)
+		assertCode(t, err, enum.CodeNotFound)
+	}
+}
+
 // AC-STORE-001: the Storefront is public and lists each published Product's name,
 // specifications, and final_price; drafts stay invisible.
 func TestStorefront_ListsPublishedProducts(t *testing.T) {

@@ -15,7 +15,9 @@ import (
 // service, which is also what decides which fields an update may touch.
 type CatalogRepository interface {
 	Create(ctx context.Context, product *entity.Product) error
-	// Update writes only the column sets the request carried. margin_override is
+	// Update writes only the column sets the request carried, keyed by id:
+	// provider_id is set at creation and no write path names it, while the
+	// Provider-side callers reach the row through GetByProviderAndID first. margin_override is
 	// Admin-owned (API-CATALOG-002, API-CATALOG-004), so it is never part of this
 	// write and a Provider edit can never undo an Admin margin.
 	Update(ctx context.Context, product *entity.Product, patch ProductPatch) error

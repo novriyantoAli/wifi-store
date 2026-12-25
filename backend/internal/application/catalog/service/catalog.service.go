@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"vibe-ddd-golang/internal/application/catalog/dto"
@@ -53,6 +54,11 @@ type CatalogService interface {
 	// SetProductMargin is API-CATALOG-004: a per-Product override, or nil to
 	// restore the Provider default.
 	SetProductMargin(ctx context.Context, productID uint, margin *int64) (*dto.ProductResponse, error)
+	// Price is the snapshot an Order stores: the same three numbers the Storefront
+	// showed, so a later price change cannot rewrite an accepted Order
+	// (REQ-CATALOG-002). Whether a Customer may buy is checkout's rule, not this
+	// one (T-007).
+	Price(ctx context.Context, productID uint) (*dto.PriceSnapshot, error)
 }
 
 type catalogService struct {
@@ -68,6 +74,9 @@ func NewCatalogService(
 ) CatalogService {
 	return &catalogService{repo: repo, providers: providers, config: cfg, logger: logger}
 }
+
+// providerKeyPattern is API-STORE-001's path format for a Storefront key.
+var providerKeyPattern = regexp.MustCompile(`^[a-z0-9-]{6,40}$`)
 
 // Product fact bounds; they mirror the request tags and the API contract so the
 // service owns the rule even when it is called without a handler.
@@ -88,9 +97,15 @@ func (s *catalogService) Create(
 		return nil, response.NewBadRequestException("product is required")
 	}
 
-	name := strings.TrimSpace(req.Name)
-	profileRef := strings.TrimSpace(req.ProfileRef)
-	if err := validateFacts(name, req.Specifications, profileRef, req.BasePrice); err != nil {
+	product := &entity.Product{
+		ProviderID:     providerID,
+		Name:           strings.TrimSpace(req.Name),
+		Specifications: specificationEntities(req.Specifications),
+		ProfileRef:     strings.TrimSpace(req.ProfileRef),
+		BasePrice:      req.BasePrice,
+		Status:         entity.ProductStatusDraft,
+	}
+	if err := validateFacts(product); err != nil {
 		return nil, err
 	}
 
@@ -99,14 +114,6 @@ func (s *catalogService) Create(
 		return nil, err
 	}
 
-	product := &entity.Product{
-		ProviderID:     providerID,
-		Name:           name,
-		Specifications: specificationEntities(req.Specifications),
-		ProfileRef:     profileRef,
-		BasePrice:      req.BasePrice,
-		Status:         entity.ProductStatusDraft,
-	}
 	if err := s.repo.Create(ctx, product); err != nil {
 		return nil, response.NewInternalServerException("failed to create product").WithCause(err)
 	}
@@ -150,9 +157,7 @@ func (s *catalogService) Update(
 		next.BasePrice = *req.BasePrice
 		patch.Facts = true
 	}
-	if err := validateFacts(
-		next.Name, specificationDTOs(next.Specifications), next.ProfileRef, next.BasePrice,
-	); err != nil {
+	if err := validateFacts(&next); err != nil {
 		return nil, err
 	}
 
@@ -183,7 +188,15 @@ func (s *catalogService) Update(
 func (s *catalogService) Storefront(
 	ctx context.Context, providerKey string,
 ) (*dto.StorefrontResponse, error) {
-	provider, err := s.providers.GetByKey(ctx, strings.TrimSpace(providerKey))
+	key := strings.TrimSpace(providerKey)
+	// API-STORE-001 fixes the path format at 6–40 characters of lower-case
+	// letters, digits, and hyphens. A key outside it cannot belong to any Provider,
+	// so it gets the same NOT_FOUND as an unknown one.
+	if !providerKeyPattern.MatchString(key) {
+		return nil, response.NewNotFoundException("storefront not found")
+	}
+
+	provider, err := s.providers.GetByKey(ctx, key)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, response.NewNotFoundException("storefront not found")
@@ -238,12 +251,9 @@ func (s *catalogService) SetProviderMargin(
 func (s *catalogService) SetProductMargin(
 	ctx context.Context, productID uint, margin *int64,
 ) (*dto.ProductResponse, error) {
-	product, err := s.repo.GetByID(ctx, productID)
+	product, err := s.productByID(ctx, productID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, response.NewNotFoundException("product not found")
-		}
-		return nil, response.NewInternalServerException("failed to read product").WithCause(err)
+		return nil, err
 	}
 	if margin != nil {
 		if err := s.validateMargin(*margin); err != nil {
@@ -264,6 +274,41 @@ func (s *catalogService) SetProductMargin(
 
 	s.logger.Info("Product margin set", zap.Uint("product_id", productID))
 	return productResponse(product, provider.Margin), nil
+}
+
+// Price reports the numbers an Order snapshots, without deciding whether the
+// Product may be bought; checkout owns that rule (T-007).
+func (s *catalogService) Price(ctx context.Context, productID uint) (*dto.PriceSnapshot, error) {
+	product, err := s.productByID(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	provider, err := s.provider(ctx, product.ProviderID)
+	if err != nil {
+		return nil, err
+	}
+
+	resolved := priceOf(product, provider.Margin)
+	return &dto.PriceSnapshot{
+		ProductID:  product.ID,
+		BasePrice:  product.BasePrice,
+		Margin:     resolved.Margin,
+		FinalPrice: resolved.FinalPrice,
+		Currency:   entity.CurrencyIDR,
+	}, nil
+}
+
+func (s *catalogService) productByID(
+	ctx context.Context, productID uint,
+) (*entity.Product, error) {
+	product, err := s.repo.GetByID(ctx, productID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, response.NewNotFoundException("product not found")
+		}
+		return nil, response.NewInternalServerException("failed to read product").WithCause(err)
+	}
+	return product, nil
 }
 
 func (s *catalogService) provider(
@@ -350,61 +395,68 @@ func (s *catalogService) validateMargin(margin int64) error {
 // validateFacts owns the "not an open field" rule (AC-CATALOG-001): a Product
 // cannot exist without a name, at least one declared specification, a router
 // profile, and a positive bounded base price.
-func validateFacts(name string, specs []dto.Specification, profileRef string, basePrice int64) error {
-	if len(name) < minNameLength || len(name) > maxNameLength {
+func validateFacts(product *entity.Product) error {
+	if len(product.Name) < minNameLength || len(product.Name) > maxNameLength {
 		return response.NewBadRequestException("name must be 3 to 120 characters")
 	}
-	if len(specs) < 1 || len(specs) > maxSpecifications {
+	if len(product.Specifications) < 1 || len(product.Specifications) > maxSpecifications {
 		return response.NewBadRequestException("at least one specification is required")
 	}
-	for _, spec := range specs {
+	for _, spec := range product.Specifications {
 		label := strings.TrimSpace(spec.Label)
 		value := strings.TrimSpace(spec.Value)
 		if label == "" || len(label) > maxSpecLabel || value == "" || len(value) > maxSpecValue {
 			return response.NewBadRequestException("each specification needs a short label and value")
 		}
 	}
-	if len(profileRef) < 1 || len(profileRef) > maxProfileRef {
+	if len(product.ProfileRef) < 1 || len(product.ProfileRef) > maxProfileRef {
 		return response.NewBadRequestException("profile_ref must be 1 to 64 characters")
 	}
-	if basePrice <= 0 || basePrice > maxBasePrice {
+	if product.BasePrice <= 0 || product.BasePrice > maxBasePrice {
 		return response.NewBadRequestException("base_price must be positive and at most 10000000")
 	}
 	return nil
 }
 
-// price is the one visible price rule: base price plus the override when set,
+// price is the resolved price of one Product: the effective dealer margin and the
+// amount the Wallet is charged. Naming the pair keeps every call site honest about
+// which number it needs.
+type price struct {
+	Margin     int64
+	FinalPrice int64
+}
+
+// priceOf is the one visible price rule: base price plus the override when set,
 // otherwise the Provider default (AC-CATALOG-005, AC-CATALOG-006).
-func price(base int64, override *int64, providerMargin int64) (int64, int64) {
+func priceOf(product *entity.Product, providerMargin int64) price {
 	margin := providerMargin
-	if override != nil {
-		margin = *override
+	if product.MarginOverride != nil {
+		margin = *product.MarginOverride
 	}
-	return margin, base + margin
+	return price{Margin: margin, FinalPrice: product.BasePrice + margin}
 }
 
 func productResponse(product *entity.Product, providerMargin int64) *dto.ProductResponse {
-	margin, finalPrice := price(product.BasePrice, product.MarginOverride, providerMargin)
+	resolved := priceOf(product, providerMargin)
 	return &dto.ProductResponse{
 		ID:             product.ID,
 		Name:           product.Name,
 		Specifications: specificationDTOs(product.Specifications),
 		ProfileRef:     product.ProfileRef,
 		BasePrice:      product.BasePrice,
-		Margin:         margin,
-		FinalPrice:     finalPrice,
+		Margin:         resolved.Margin,
+		FinalPrice:     resolved.FinalPrice,
 		Currency:       entity.CurrencyIDR,
 		Status:         product.Status.String(),
 	}
 }
 
 func summary(product *entity.Product, providerMargin int64, purchasable bool) dto.ProductSummary {
-	_, finalPrice := price(product.BasePrice, product.MarginOverride, providerMargin)
 	return dto.ProductSummary{
 		ID:             product.ID,
 		Name:           product.Name,
 		Specifications: specificationDTOs(product.Specifications),
-		FinalPrice:     finalPrice,
+		FinalPrice:     priceOf(product, providerMargin).FinalPrice,
 		Currency:       entity.CurrencyIDR,
 		Purchasable:    purchasable,
 	}

@@ -85,6 +85,8 @@ func TestStorefront_PubliclyReachable(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, "OK", string(decode(t, w).Code))
+	assert.Equal(t, "public, max-age=30", w.Header().Get("Cache-Control"),
+		"API-STORE-001 makes the read cacheable for 30 seconds")
 	svc.AssertExpectations(t)
 }
 
