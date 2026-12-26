@@ -353,9 +353,10 @@ func (s *orderService) cancelOrder(
 		if err := s.repo.CancelIfPaid(txCtx, order.ID, accountID, order.Status, at); err != nil {
 			return err
 		}
+		// The amount is the Wallet's: it reverses the Order's checkout entry, so a
+		// cancellation cannot refund a number that was never debited.
 		if _, err := s.wallet.Refund(txCtx, &walletService.RefundInput{
 			AccountID:   accountID,
-			Amount:      order.FinalPrice,
 			ReferenceID: order.ID,
 			Memo:        reason,
 		}); err != nil {

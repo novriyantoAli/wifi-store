@@ -163,7 +163,8 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
 1. Read the Order scoped to the calling Account; an Order already in `cancelled` is a `200` that refunded
    nothing, and any status past `paid` is `409` (AC-ORDER-014).
 2. **Inside one transaction**: move `paid` to `cancelled` with the read status as the precondition,
-   write the positive refund entry, and append the timeline row.
+   write the positive refund entry for the amount the Order's checkout entry debited (the Wallet
+   owns the amount, not the caller), and append the timeline row.
 3. A conditional move that matched nothing is answered from the row: another cancel reached the
    target first, so its refund and timeline row are the answer and this call reports
    `refunded: false`.

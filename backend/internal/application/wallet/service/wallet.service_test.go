@@ -193,7 +193,7 @@ func TestWalletRefund_AppendsRefundEntry(t *testing.T) {
 	require.NoError(t, err)
 
 	res, err := svc.Refund(ctx, &service.RefundInput{
-		AccountID: 5, Amount: 20000, ReferenceID: 77, Memo: "customer changed their mind",
+		AccountID: 5, ReferenceID: 77, Memo: "customer changed their mind",
 	})
 	require.NoError(t, err)
 	assert.Equal(t, int64(20000), res.RefundedAmount)
@@ -214,6 +214,26 @@ func TestWalletRefund_AppendsRefundEntry(t *testing.T) {
 	assert.Empty(t, providerEntries, "a customer cancellation writes no Provider Balance entry")
 }
 
+// A refund with no checkout entry to reverse writes nothing and changes no balance:
+// the Wallet owns the amount, so a caller cannot invent one.
+func TestWalletRefund_WithoutCheckoutEntryWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newService(t)
+	credit(t, repo, 5, 50000)
+
+	_, err := svc.Refund(ctx, &service.RefundInput{
+		AccountID: 5, ReferenceID: 999, Memo: "no such order",
+	})
+	assertCode(t, err, enum.CodeInternalError)
+
+	balance, err := repo.Balance(ctx, owner(entity.OwnerTypeAccount, 5))
+	require.NoError(t, err)
+	assert.Equal(t, int64(50000), balance)
+	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
+	require.NoError(t, err)
+	assert.Len(t, entries, 1, "a refund with nothing to reverse appends nothing")
+}
+
 // The reason is kept on the ledger so a later read can explain the movement,
 // while the customer-facing Wallet entry projection still omits it (AC-WALLET-014).
 func TestWalletRefund_RecordsMemo(t *testing.T) {
@@ -221,13 +241,15 @@ func TestWalletRefund_RecordsMemo(t *testing.T) {
 	svc, repo := newService(t)
 	credit(t, repo, 5, 50000)
 
-	_, err := svc.Refund(ctx, &service.RefundInput{
-		AccountID: 5, Amount: 6500, ReferenceID: 88, Memo: "canceled before dispatch",
+	_, err := svc.Debit(ctx, &service.DebitInput{AccountID: 5, Amount: 6500, ReferenceID: 88})
+	require.NoError(t, err)
+	_, err = svc.Refund(ctx, &service.RefundInput{
+		AccountID: 5, ReferenceID: 88, Memo: "canceled before dispatch",
 	})
 	require.NoError(t, err)
 
 	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
 	require.NoError(t, err)
-	require.Len(t, entries, 2)
-	assert.Equal(t, "canceled before dispatch", entries[1].Memo)
+	require.Len(t, entries, 3)
+	assert.Equal(t, "canceled before dispatch", entries[2].Memo)
 }

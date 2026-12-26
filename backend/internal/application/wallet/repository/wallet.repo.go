@@ -18,6 +18,13 @@ type LedgerRepository interface {
 	Create(ctx context.Context, entry *entity.LedgerEntry) error
 	Balance(ctx context.Context, owner entity.LedgerOwner) (int64, error)
 	ListEntries(ctx context.Context, owner entity.LedgerOwner) ([]entity.LedgerEntry, error)
+	// EntryByReference returns the owner's entry of one kind that points at a source
+	// aggregate. Refund reads the checkout entry through it, so the amount it
+	// reverses is the ledger's fact rather than the caller's claim.
+	EntryByReference(
+		ctx context.Context, owner entity.LedgerOwner, referenceType entity.ReferenceType,
+		kind entity.LedgerKind, referenceID uint,
+	) (*entity.LedgerEntry, error)
 	// LockOwner locks every entry the owner already has. A caller that will
 	// change the owner's balance calls it inside its transaction before reading
 	// the balance and appending, so two writers serialize on the same rows.
@@ -69,6 +76,21 @@ func (r *ledgerRepository) ListEntries(
 		return nil, err
 	}
 	return entries, nil
+}
+
+func (r *ledgerRepository) EntryByReference(
+	ctx context.Context, owner entity.LedgerOwner, referenceType entity.ReferenceType,
+	kind entity.LedgerKind, referenceID uint,
+) (*entity.LedgerEntry, error) {
+	var entry entity.LedgerEntry
+	err := r.db.WithContext(ctx).
+		Where("owner_type = ? AND owner_id = ? AND reference_type = ? AND kind = ? AND reference_id = ?",
+			owner.Type, owner.ID, referenceType, kind, referenceID).
+		First(&entry).Error
+	if err != nil {
+		return nil, err
+	}
+	return &entry, nil
 }
 
 func (r *ledgerRepository) LockOwner(ctx context.Context, owner entity.LedgerOwner) error {
