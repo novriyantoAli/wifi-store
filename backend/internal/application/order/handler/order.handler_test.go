@@ -1,7 +1,6 @@
 package handler_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -24,34 +23,6 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
-
-// The handler tests drive a local test double, so a change to the service
-// interface breaks here rather than only at the booted API.
-var _ service.OrderService = (*mockOrderService)(nil)
-
-type mockOrderService struct {
-	mock.Mock
-}
-
-func (m *mockOrderService) Checkout(
-	ctx context.Context, accountID uint, idempotencyKey string, req *dto.CheckoutRequest,
-) (*service.CheckoutResult, error) {
-	args := m.Called(ctx, accountID, idempotencyKey, req)
-	if args.Get(0) == nil {
-		return nil, args.Error(1)
-	}
-	return args.Get(0).(*service.CheckoutResult), args.Error(1)
-}
-
-func (m *mockOrderService) Cancel(
-	ctx context.Context, accountID, orderID uint, req *dto.CancelRequest,
-) (*dto.CancelResponse, error) {
-	args := m.Called(ctx, accountID, orderID, req)
-	if args.Get(0) == nil {
-		return nil, args.Error(1)
-	}
-	return args.Get(0).(*dto.CancelResponse), args.Error(1)
-}
 
 const validCheckoutBody = `{"product_id":12,"captive_session_id":"cs_01J8Z8Q3"}`
 
@@ -109,7 +80,7 @@ func paidOrder() *dto.OrderResponse {
 }
 
 func TestCheckout_ReturnsCreated(t *testing.T) {
-	svc := new(mockOrderService)
+	svc := new(testutil.MockOrderService)
 	svc.On("Checkout", mock.Anything, uint(5), "checkout-key-1", mock.MatchedBy(
 		func(req *dto.CheckoutRequest) bool {
 			return req.ProductID == 12 && req.CaptiveSessionID == "cs_01J8Z8Q3"
@@ -131,7 +102,7 @@ func TestCheckout_ReturnsCreated(t *testing.T) {
 }
 
 func TestCheckout_ReplayReturnsOK(t *testing.T) {
-	svc := new(mockOrderService)
+	svc := new(testutil.MockOrderService)
 	svc.On("Checkout", mock.Anything, uint(5), "checkout-key-1", mock.Anything).
 		Return(&service.CheckoutResult{Order: paidOrder(), Replayed: true}, nil)
 
@@ -146,7 +117,7 @@ func TestCheckout_ReplayReturnsOK(t *testing.T) {
 // AC-ORDER-002: no principal means no service call, so nothing can be debited
 // before authentication is answered.
 func TestCheckout_RequiresAccessToken(t *testing.T) {
-	svc := new(mockOrderService)
+	svc := new(testutil.MockOrderService)
 	w := do(setup(svc, nil), "/api/v1/orders", validCheckoutBody,
 		map[string]string{"Idempotency-Key": "checkout-key-1"})
 
@@ -159,7 +130,7 @@ func TestCheckout_RequiresAccessToken(t *testing.T) {
 // and reports what the service answers. The expectation names the header's value, so
 // a handler that stopped forwarding it would call with "" and fail here.
 func TestCheckout_ForwardsIdempotencyKeyToTheService(t *testing.T) {
-	svc := new(mockOrderService)
+	svc := new(testutil.MockOrderService)
 	svc.On("Checkout", mock.Anything, uint(5), "checkout-key-1", mock.Anything).
 		Return(&service.CheckoutResult{Order: paidOrder()}, nil)
 
@@ -175,7 +146,7 @@ func TestCheckout_ForwardsIdempotencyKeyToTheService(t *testing.T) {
 // A missing header reaches the service as an empty key, and its 400 is what the
 // portal sees: the bound lives with the rule that can refuse an unkeyed Order.
 func TestCheckout_MissingIdempotencyKeyIsBadRequest(t *testing.T) {
-	svc := new(mockOrderService)
+	svc := new(testutil.MockOrderService)
 	svc.On("Checkout", mock.Anything, uint(5), "", mock.Anything).
 		Return(nil, response.NewBadRequestException("Idempotency-Key must be 8 to 128 characters"))
 
@@ -188,7 +159,7 @@ func TestCheckout_MissingIdempotencyKeyIsBadRequest(t *testing.T) {
 }
 
 func TestCancel_ReturnsRefundedOrder(t *testing.T) {
-	svc := new(mockOrderService)
+	svc := new(testutil.MockOrderService)
 	canceled := paidOrder()
 	canceled.Status = entity.OrderStatusCanceled.String()
 	svc.On("Cancel", mock.Anything, uint(5), uint(42), mock.MatchedBy(
@@ -210,7 +181,7 @@ func TestCancel_ReturnsRefundedOrder(t *testing.T) {
 }
 
 func TestCancel_ForeignAccountIsNotFound(t *testing.T) {
-	svc := new(mockOrderService)
+	svc := new(testutil.MockOrderService)
 	svc.On("Cancel", mock.Anything, uint(6), uint(42), mock.Anything).
 		Return(nil, response.NewNotFoundException("order not found"))
 
@@ -224,7 +195,7 @@ func TestCancel_ForeignAccountIsNotFound(t *testing.T) {
 
 // The cancel body is optional: no body reaches the service as an empty reason.
 func TestCancel_EmptyBodyIsAccepted(t *testing.T) {
-	svc := new(mockOrderService)
+	svc := new(testutil.MockOrderService)
 	canceled := paidOrder()
 	canceled.Status = entity.OrderStatusCanceled.String()
 	svc.On("Cancel", mock.Anything, uint(5), uint(42), &dto.CancelRequest{}).

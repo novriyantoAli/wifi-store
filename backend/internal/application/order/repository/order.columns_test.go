@@ -3,8 +3,9 @@ package repository_test
 import (
 	"testing"
 
+	database "vibe-ddd-golang/internal/pkg/db"
+
 	"vibe-ddd-golang/internal/application/order/entity"
-	"vibe-ddd-golang/internal/pkg/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -67,7 +68,7 @@ func TestOrderRepository_EveryEventColumnHasAWriter(t *testing.T) {
 
 func declaredColumns(t *testing.T, model any) []string {
 	t.Helper()
-	columns, err := testutil.DeclaredColumns(model)
+	columns, err := database.DeclaredColumns(model)
 	require.NoError(t, err)
 	return columns
 }

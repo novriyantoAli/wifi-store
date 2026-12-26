@@ -3,8 +3,9 @@ package repository
 import (
 	"testing"
 
+	database "vibe-ddd-golang/internal/pkg/db"
+
 	"vibe-ddd-golang/internal/application/catalog/entity"
-	"vibe-ddd-golang/internal/pkg/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -47,7 +48,7 @@ func TestCatalogRepository_EveryColumnHasAWriter(t *testing.T) {
 
 func productColumns(t *testing.T) []string {
 	t.Helper()
-	columns, err := testutil.DeclaredColumns(&entity.Product{})
+	columns, err := database.DeclaredColumns(&entity.Product{})
 	require.NoError(t, err)
 	return columns
 }

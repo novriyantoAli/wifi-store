@@ -6,6 +6,8 @@ import (
 	authDto "vibe-ddd-golang/internal/application/auth/dto"
 	authEntity "vibe-ddd-golang/internal/application/auth/entity"
 	catalogDto "vibe-ddd-golang/internal/application/catalog/dto"
+	orderDto "vibe-ddd-golang/internal/application/order/dto"
+	orderService "vibe-ddd-golang/internal/application/order/service"
 	"vibe-ddd-golang/internal/application/payment/dto"
 	"vibe-ddd-golang/internal/application/payment/entity"
 	providerDto "vibe-ddd-golang/internal/application/provider/dto"
@@ -656,4 +658,34 @@ func (m *MockWalletService) Refund(
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*walletService.RefundResult), args.Error(1)
+}
+
+// MockOrderService is the order service double every handler test uses. It lives
+// here rather than beside the handler so the harness holds one mock vocabulary: a
+// repository's internal column guard imports this package, and a domain-local double
+// would have to be copied into each test that needs it.
+type MockOrderService struct {
+	mock.Mock
+}
+
+var _ orderService.OrderService = (*MockOrderService)(nil)
+
+func (m *MockOrderService) Checkout(
+	ctx context.Context, accountID uint, idempotencyKey string, req *orderDto.CheckoutRequest,
+) (*orderService.CheckoutResult, error) {
+	args := m.Called(ctx, accountID, idempotencyKey, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*orderService.CheckoutResult), args.Error(1)
+}
+
+func (m *MockOrderService) Cancel(
+	ctx context.Context, accountID, orderID uint, req *orderDto.CancelRequest,
+) (*orderDto.CancelResponse, error) {
+	args := m.Called(ctx, accountID, orderID, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*orderDto.CancelResponse), args.Error(1)
 }

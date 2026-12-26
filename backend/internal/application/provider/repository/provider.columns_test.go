@@ -4,8 +4,9 @@ import (
 	"slices"
 	"testing"
 
+	database "vibe-ddd-golang/internal/pkg/db"
+
 	"vibe-ddd-golang/internal/application/provider/entity"
-	"vibe-ddd-golang/internal/pkg/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -53,7 +54,7 @@ func TestProviderRepository_EveryColumnHasAWriter(t *testing.T) {
 
 func providerColumns(t *testing.T) []string {
 	t.Helper()
-	columns, err := testutil.DeclaredColumns(&entity.Provider{})
+	columns, err := database.DeclaredColumns(&entity.Provider{})
 	require.NoError(t, err)
 	return columns
 }
