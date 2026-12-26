@@ -4,7 +4,7 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Requirements revision**: 2
-- **Contract revision**: 7
+- **Contract revision**: 8
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Design revision**: 2
@@ -186,6 +186,12 @@ Tables (all with `created_at`/`updated_at`; soft delete only where history is re
 | `credentials` | `order_id` unique; `username` unique; `password_ciphertext`; `provider_id`; `bound_mac`; `acknowledged_at`; `attempts`; `last_error` |
 | `withdrawals` | `provider_id`; `amount`; `status`; `requested_by`; `decided_by`; `decided_at`; `idempotency_key` unique per Provider |
 | `withdrawal_claims` | `withdrawal_id`; `ledger_entry_id` unique (an entry is claimed by at most one withdrawal) |
+
+**Order display names are read, not snapshotted.** The Order stores its three prices and the ids of
+the Product and Provider; the names a body renders are read from the aggregates when it is rendered.
+Renaming a Product or Provider therefore changes what a past Order displays, which the contract states
+as part of the `Order` schema. Copying the names onto the Order is additive — two columns and a
+backfill — so this is a two-way door, and a client that needs the historical name keeps its own record.
 
 Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, available, claimed}`.
 `available` is the sum of unclaimed `earning` entries with `available_at <= now` and their
