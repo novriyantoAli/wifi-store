@@ -18,7 +18,9 @@ reference for authenticated flows.
 Run inside `backend/`; `make help` lists the targets. Three carry a precondition it cannot state:
 
 - `make verify` is the gate a change must pass — formatting, vet, lint at CI's scope, the race suite,
-  and every drift check.
+  and every drift check. It is the gate, not the inner loop: while iterating, `make check` plus the
+  touched package's `go test` is enough, and `make verify` runs once, after the last code change. A
+  docs-only edit needs only `make check`.
 - `make test-integration-pg` needs `TEST_POSTGRES_DSN` pointing at a disposable, already-migrated
   database.
 - `make check-migrations` needs a database too (`MIGRATION_DEV_DSN` overrides the configured one).
@@ -84,6 +86,7 @@ internal/pkg/logger        | zap setup                                          
 internal/pkg/validation    | validator setup + map validators                   | Setup, Validate
 internal/pkg/migration     | Atlas engine driving cmd/migration                 | service.migration.go
 internal/pkg/grpcstatus    | AppError → gRPC status mapping                     | grpcstatus.go
+internal/pkg/portals       | captive-browser classification (wifi-2)            | Runtime, Classify, HandoffAllowed
 internal/pkg/helper/*      | small utils                                        | apperror, convert, crypto, env, ginctx, hmac, httpclient, idgen, phone (E.164), pointer, response (BuildResponse), time
 internal/pkg/testutil      | test harness                                       | router.go, database.go, mocks.go, fixtures.go, schema.go (DeclaredColumns)
 internal/application/auth  | phone auth — registration/OTP, login, sessions     | entity, dto, repository, service, handler (+tests), module.go
@@ -92,7 +95,7 @@ internal/application/payment | 2nd example; cross-domain dep on user            
 internal/application/provider | marketplace Provider aggregate: applications, decisions, switches (wifi-2) | entity, dto, repository, service, handler, scope.go, module.go
 internal/application/catalog | marketplace Products, one visible price, public Storefront (wifi-2) | entity, dto, repository, service, handler, module.go
 internal/application/wallet | marketplace ledger, derived Wallet, checkout debit (wifi-2) | entity, repository, service, handler, module.go
-internal/application/store | marketplace captive sessions (wifi-2)              | module.go
+internal/application/store | marketplace captive sessions (wifi-2)              | entity, dto, repository, service (RequireLive), handler, module.go
 internal/application/order | marketplace checkout, timeline, refunds (wifi-2)   | module.go
 internal/application/provisioning | marketplace credentials + adapters (wifi-2)  | module.go
 internal/application/settlement | marketplace earnings + withdrawals (wifi-2)   | module.go

@@ -12,6 +12,7 @@ import (
 	catalogHandler "vibe-ddd-golang/internal/application/catalog/handler"
 	paymentHandler "vibe-ddd-golang/internal/application/payment/handler"
 	providerHandler "vibe-ddd-golang/internal/application/provider/handler"
+	storeHandler "vibe-ddd-golang/internal/application/store/handler"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	userHandler "vibe-ddd-golang/internal/application/user/handler"
 	walletHandler "vibe-ddd-golang/internal/application/wallet/handler"
@@ -54,6 +55,7 @@ func setupServer(t *testing.T) (*gin.Engine, *jwt.Manager) {
 		&paymentHandler.PaymentHandler{},
 		&providerHandler.ProviderHandler{},
 		&catalogHandler.CatalogHandler{},
+		&storeHandler.StoreHandler{},
 		&walletHandler.WalletHandler{},
 		roleOnlyResolver{},
 		tokens,

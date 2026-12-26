@@ -57,6 +57,18 @@ definitions:
     - account_number
     - bank_name
     type: object
+  dto.ClientAddress:
+    properties:
+      ip:
+        maxLength: 45
+        type: string
+      mac:
+        maxLength: 17
+        type: string
+    required:
+    - ip
+    - mac
+    type: object
   dto.CreatePaymentRequest:
     properties:
       amount:
@@ -131,6 +143,26 @@ definitions:
     properties:
       refresh_token:
         type: string
+    type: object
+  dto.OpenSessionRequest:
+    properties:
+      client:
+        $ref: '#/definitions/dto.ClientAddress'
+      provider_key:
+        description: |-
+          A short or malformed key answers the same NOT_FOUND as an unknown one:
+          API-STORE-002's failure table has no 400 for the key.
+        type: string
+    required:
+    - client
+    - provider_key
+    type: object
+  dto.RebindRequest:
+    properties:
+      client:
+        $ref: '#/definitions/dto.ClientAddress'
+    required:
+    - client
     type: object
   dto.RefreshRequest:
     properties:
@@ -792,6 +824,114 @@ paths:
       summary: Verify the registration code
       tags:
       - auth
+  /captive-sessions:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Public. Classifies the User-Agent into portal_runtime, stores the client address, and mints the opaque session id.
+        The response never echoes the address or the User-Agent.
+      parameters:
+      - description: Provider key and the address the router reported
+        in: body
+        name: session
+        required: true
+        schema:
+          $ref: '#/definitions/dto.OpenSessionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: session_id, portal_runtime, handoff_allowed, expires_at
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Invalid payload, including a client address that is not a MAC
+            or an IP
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "404":
+          description: Unknown Provider key
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      summary: Open a captive session
+      tags:
+      - store
+  /captive-sessions/{id}:
+    get:
+      description: |-
+        Public, by opaque session id. Reports the runtime, whether the page may hand off to the app,
+        and the Order once checkout attached one.
+      parameters:
+      - description: Opaque session id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Session with order null while no Order exists
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "404":
+          description: Unknown session
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "410":
+          description: Session past expires_at
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      summary: Read a captive session
+      tags:
+      - store
+  /captive-sessions/{id}/rebind:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Public, by opaque session id. Spends one re-bind from the budget and reports what is left.
+        Repeating the stored address spends nothing.
+      parameters:
+      - description: Opaque session id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: New address the router reported
+        in: body
+        name: client
+        required: true
+        schema:
+          $ref: '#/definitions/dto.RebindRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: session_id and rebinds_remaining
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Invalid payload, including a client address that is not a MAC
+            or an IP
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "404":
+          description: Unknown session
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "409":
+          description: Re-bind budget exhausted
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "410":
+          description: Session past expires_at
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      summary: Re-bind a captive session to a new client address
+      tags:
+      - store
   /healthz:
     get:
       produces:

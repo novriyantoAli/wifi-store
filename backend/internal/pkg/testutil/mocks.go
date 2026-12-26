@@ -10,6 +10,8 @@ import (
 	"vibe-ddd-golang/internal/application/payment/entity"
 	providerDto "vibe-ddd-golang/internal/application/provider/dto"
 	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
+	storeDto "vibe-ddd-golang/internal/application/store/dto"
+	storeEntity "vibe-ddd-golang/internal/application/store/entity"
 	userDto "vibe-ddd-golang/internal/application/user/dto"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
 
@@ -570,4 +572,49 @@ func (m *MockCatalogService) Price(
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*catalogDto.PriceSnapshot), args.Error(1)
+}
+
+// MockStoreService is a mock implementation of StoreService.
+type MockStoreService struct {
+	mock.Mock
+}
+
+func (m *MockStoreService) OpenSession(
+	ctx context.Context, req *storeDto.OpenSessionRequest, userAgent string,
+) (*storeDto.SessionCreatedResponse, error) {
+	args := m.Called(ctx, req, userAgent)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*storeDto.SessionCreatedResponse), args.Error(1)
+}
+
+func (m *MockStoreService) SessionStatus(
+	ctx context.Context, sessionID string,
+) (*storeDto.SessionStatusResponse, error) {
+	args := m.Called(ctx, sessionID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*storeDto.SessionStatusResponse), args.Error(1)
+}
+
+func (m *MockStoreService) Rebind(
+	ctx context.Context, sessionID string, req *storeDto.RebindRequest,
+) (*storeDto.RebindResponse, error) {
+	args := m.Called(ctx, sessionID, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*storeDto.RebindResponse), args.Error(1)
+}
+
+func (m *MockStoreService) RequireLiveForCheckout(
+	ctx context.Context, sessionID string, providerID uint,
+) (*storeEntity.CaptiveSession, error) {
+	args := m.Called(ctx, sessionID, providerID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*storeEntity.CaptiveSession), args.Error(1)
 }

@@ -17,6 +17,7 @@ func New(prefix string) string {
 
 // Public id prefixes (one per resource type).
 const (
-	PrefixUser    = "usr"
-	PrefixPayment = "pay"
+	PrefixUser           = "usr"
+	PrefixPayment        = "pay"
+	PrefixCaptiveSession = "cs"
 )

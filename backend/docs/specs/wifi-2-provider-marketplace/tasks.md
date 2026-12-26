@@ -25,7 +25,8 @@
 ## Coverage
 
 Every acceptance criterion appears once. The foundation task recorded its verification in `E-01`,
-`T-001` in `E-02`, `T-002` in `E-03`, `T-004` in `E-04`, and `T-003` in `E-05`–`E-06`; every other
+`T-001` in `E-02`, `T-002` in `E-03`, `T-004` in `E-04`, `T-003` in `E-05`–`E-06`, and `T-006` in
+`E-08` (its review rounds in `E-08`'s two commits); every other
 acceptance criterion still awaits its owner's evidence.
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
@@ -56,14 +57,14 @@ acceptance criterion still awaits its owner's evidence.
 | `AC-STORE-002` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound | `E-05` |
 | `AC-STORE-003` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_OmitsPrivateFields | `E-05` |
 | `AC-STORE-004` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_SalesSuspendedNotPurchasable | `E-05` |
-| `AC-STORE-005` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_Create | — |
-| `AC-STORE-006` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestPortalRuntime_ClassifiedFromUserAgent | — |
-| `AC-STORE-007` | API-STORE-002, API-ORDER-001 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_ExpiredRejectsCheckout | — |
-| `AC-STORE-008` | API-STORE-004 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestRebind_BudgetExhausted | — |
-| `AC-STORE-009` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_DoesNotEchoClientValues | — |
+| `AC-STORE-005` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_Create | `E-08` |
+| `AC-STORE-006` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestPortalRuntime_ClassifiedFromUserAgent | `E-08` |
+| `AC-STORE-007` | API-STORE-002, API-ORDER-001 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_ExpiredRejectsCheckout, TestCaptiveSession_CheckoutRejectsAnotherProvidersSession. The "nothing is debited" half needs `order.Checkout` and is `T-007`'s | `E-08` |
+| `AC-STORE-008` | API-STORE-004 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestRebind_BudgetExhausted | `E-08` |
+| `AC-STORE-009` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_DoesNotEchoClientValues | `E-08` |
 | `AC-STORE-010` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_FromPortalTokenWithoutApp | — |
 | `AC-STORE-011` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_AfterPortalRegistration | — |
-| `AC-STORE-012` | API-ORDER-001, API-STORE-003 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCheckout_IgnoresCookies | — |
+| `AC-STORE-012` | API-ORDER-001, API-STORE-003 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | Portal half: TestCheckout_IgnoresCookies. The `API-ORDER-001` half needs `order.Checkout` (`T-007`); `T-012` repeats the whole criterion end to end | `E-08` |
 | `AC-WALLET-001` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestLedger_BalanceIsSumOfEntries | `E-04` |
 | `AC-WALLET-002` | API-ORDER-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestCheckout_InsufficientBalanceWritesNothing | `E-04` |
 | `AC-WALLET-003` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_OtherAccountNotFound, TestWallet_GetUsesPrincipalAccount | `E-04` |
@@ -128,6 +129,7 @@ owns more than one row (`T-003` has `E-05` and `E-06`).
 | `E-05` | `go test -race ./internal/application/catalog/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_product_catalog`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh`; booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `10e98fb` | catalog handler, repository, and service `ok` under `-race` (`TestProductCreate_RequiresDeclaredFacts`, `TestProductPublish_RequiresApprovedProvider`, `TestProductArchive_HidesFromStorefront`, `TestPrice_ProviderMarginDefault`, `TestPrice_ProductOverrideWins`, `TestMargin_RejectsOutOfBounds`, `TestStorefront_ListsPublishedProducts`, `TestStorefront_UnapprovedProviderIsNotFound`, `TestStorefront_OmitsPrivateFields`, `TestStorefront_SalesSuspendedNotPurchasable`, and after the review fixes `TestCatalogRepository_CreateAndGet`, `TestCatalogRepository_GetByProviderAndIDScopesRead`, `TestCatalogRepository_ListPublishedByProvider`, `TestCatalogRepository_UpdateKeepsAdminMargin`, `TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts`, `TestProductUpdate_KeepsAdminMarginOverride`, `TestProductStatus_OnlyListedTransitions`, `TestCatalogRepository_UpdateStatusOnlyKeepsFacts`, `TestProviderDecision_KeepsMargin`); the Storefront margin route refuses a `provider` Role (`TestMargin_ProviderRoleForbidden` in `internal/server/api`); full suite `ok` under `-race` (incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists `POST /provider/products`, `PATCH /provider/products/{id}`, `PATCH /admin/providers/{id}/margin`, `PATCH /admin/products/{id}/margin`, and `GET /storefront/{provider_key}` with no drift; migration `20261224213250_add_product_catalog` (products table with jsonb `specifications`) applies, rolls back, and reapplies cleanly and status shows 5 applied / 0 pending; `make check` passes; booted API: `/healthz` `200`, public Storefront `404 NOT_FOUND` and protected catalog routes `401 UNAUTHORIZED` without a token |
 | `E-06` | `go build ./...`, `go vet ./...`, `gofmt -l internal/`, `go test ./...`, `go test -race ./...`, `make build`, `golangci-lint run`, `make swagger-gen`, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `2ba355b` | build ok; vet silent; gofmt reports nothing; full suite `ok` with and without `-race`; Swagger regenerated so `PATCH /provider/products/{id}` documents `403` (Admin margin) and `409` (lost update) with no drift; new proofs: `TestCatalogUpdate_ProviderMarginIsForbidden` and `TestCatalogUpdate_ProviderMarginForbiddenEndToEnd` (`403`, nothing stored, a fact still applies), `TestProductUpdate_LostStatusRaceIsConflict` (`409`), `TestCatalogRepository_DeletingTheProductReportsGone` and `TestProviderRepository_DeletingTheProviderReportsGone` (`404`), `TestCatalogRepository_RepeatingTheStatusIsANoOp`, `TestCatalogRepository_RepeatingTheMarginIsANoOp`, and `TestProviderRepository_RewritingTheSameSwitchesIsANoOp` (a repeated write is a no-op), `TestPrice_ProviderMarginChangeRepricesTheStorefront` (API-CATALOG-003 reprices only the Products without an override); lint `0 issues`; `make check` passes. Not run here: the migration and booted-API probes `E-05` records, which this round does not change |
 | `E-07` | `go build ./...`, `go vet ./...`, `gofmt -l internal/`, `go test ./...`, `go test -race ./...`, `make build`, `golangci-lint run`, `make swagger-gen`, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `6eadfe3` | build ok; vet silent; gofmt reports nothing; full suite `ok` with and without `-race`; lint `0 issues`; Swagger regenerated (the `403` description and `409` are unchanged in shape); new proofs: `TestCatalogRepository_FactsWithALostStatusRaceReportTheRace` (a rename carried with a lost publish is `409` and the rename is not stored), `TestProductUpdate_DeletedProductIsNotFound` (`404`), `TestCatalogCreate_ProviderMarginIsForbidden` (`403` on the create route); `make check` passes. Not run here: the migration and booted-API probes `E-05` records |
+| `E-08` | `go build ./...`, `go vet ./...`, `gofmt -l internal/`, `go test ./internal/application/store/... ./internal/pkg/portals/...`, `go test -race -count=1 ./...`, `make verify`, `make swagger-gen`, `make migrate-apply`, `bash scripts/migration-drift-check.sh`, `bash scripts/spec-tasks-check.sh` | `3b043d1` | store and portals `ok`; full suite `ok` under `-race` incl. `test/integration`; vet silent; gofmt clean; lint `0 issues`; `make check` passes; Swagger regenerated so `provider_key` documents the NOT_FOUND rule with no drift; `make migrate-apply` reports last applied `20261226041806` and no pending migrations; migration-drift-check reports the committed migrations match the registered entities. Proofs: `TestCaptiveSession_Create`, `TestPortalRuntime_ClassifiedFromUserAgent`, `TestCaptiveSession_ExpiredRejectsCheckout`, `TestCaptiveSession_CheckoutRejectsAnotherProvidersSession`, `TestRebind_BudgetExhausted`, `TestCaptiveSession_DoesNotEchoClientValues`, `TestCheckout_IgnoresCookies`, `TestCaptiveSession_NoResponseIsStored`, `TestCaptiveSessionCreate_ShortKeyIsNotFound`, `TestCaptiveSessionRepository_RebindIncrementsOnce`, `TestRebindMiss_AnswersFromTheRow`. The AC-STORE-007 and AC-STORE-012 halves that need `order.Checkout` are `T-007`'s; PostgreSQL atomicity for the re-bind is not in `T-013`'s list. Both are recorded in `T-006`'s `Deviations` |
 
 ## Task Graph
 
@@ -421,7 +423,7 @@ the block stays where it is; the graph below shows the real order.
     Registers `TopUp` in `internal/server/migration` and adds its Atlas migration.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 
-- [ ] `T-006` Add Captive Sessions and portal runtime classification
+- [x] `T-006` Add Captive Sessions and portal runtime classification
   - Jira: [#31](https://github.com/novriyantoAli/wifi-store/issues/31)
   - Depends on: `T-002`
   - Requirements: `REQ-STORE-002`, `REQ-STORE-003`
@@ -431,7 +433,64 @@ the block stays where it is; the graph below shows the real order.
     `browser`; MAC/IP stored and never echoed; re-bind budget updated atomically; expiry.
   - Verification: `go test ./internal/application/store/... ./internal/pkg/portals/...`
     Registers `CaptiveSession` in `internal/server/migration` and adds its Atlas migration.
-  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go build ./...`, `go vet ./...`, `gofmt -l internal/`,
+      `go test ./internal/application/store/... ./internal/pkg/portals/...`, `go test -race ./...`,
+      `golangci-lint run`, `make swagger-gen`, `make migrate-apply`,
+      `bash scripts/migration-drift-check.sh`, `bash scripts/spec-tasks-check.sh`,
+      `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`,
+      `bash scripts/swagger-drift-check.sh`; the last full `make verify`
+    - Result: build ok; vet silent; gofmt reports nothing; store and portals packages `ok`
+      (service `TestCaptiveSession_Create`, `TestCaptiveSession_UnknownProviderNotFound`,
+      `TestCaptiveSession_ExpiredRejectsCheckout`,
+      `TestCaptiveSession_CheckoutRejectsAnotherProvidersSession`,
+      `TestCaptiveSession_DoesNotEchoClientValues`, `TestRebind_BudgetExhausted`,
+      `TestRebind_SameClientKeepsBudget`, `TestSessionStatus_NoOrderIsNull`; repository
+      `TestCaptiveSessionRepository_RebindIncrementsOnce`,
+      `TestCaptiveSessionRepository_RebindStopsAtBudget`,
+      `TestCaptiveSessionRepository_RebindExpiredSession`,
+      `TestCaptiveSessionRepository_GetByIDUnknownIsNotFound`, `TestRebindMiss_AnswersFromTheRow`,
+      `TestCaptiveSessionRepository_EveryColumnHasAWriter`; handler
+      `TestCaptiveSessionCreate_ReturnsCreated`, `TestCaptiveSessionCreate_ShortKeyIsNotFound`,
+      `TestCaptiveSession_NoResponseIsStored`, `TestCheckout_IgnoresCookies`; portals
+      `TestPortalRuntime_ClassifiedFromUserAgent`, `TestPortalRuntime_HandoffAllowedOnlyForBrowser`,
+      `TestPortalRuntime_IsValidCoversEveryConstant`); full suite `ok` under `-race` (incl.
+      `test/integration`); lint `0 issues`; Swagger lists the three public routes with no drift and
+      documents the key rule instead of a `minLength`/`maxLength` the contract's failure table does
+      not have; migration `20261226041806_add_captive_sessions` is applied (last applied
+      `20261226041806`, no pending), reversible, and `migration-drift-check` reports the committed
+      migrations match the registered entities; `make check` passes. Not run here: the booted-API
+      probe and the PostgreSQL concurrency path — see `Deviations`
+    - Deviations:
+      - The session id is `idgen.New`'s nanoid (`cs_` + 21 characters), not the `ulid` `design.md`
+        names; `captive_sessions.id` is `varchar(32)`, which fits either. Opaque either way, so the
+        requirement (`REQ-STORE-002`) holds; the design's parenthesis is what differs.
+      - API-STORE-003 answers `"order": null` on every session this ticket can produce. The three
+        order-bearing success rows (`api-contract.md`) and the `SessionOrder` projection need the
+        `orders` table, so `T-007`/`T-008` fill them; no `order` port was invented here.
+      - `store.RequireLiveForCheckout` is a fourth service method beyond the three the design's
+        operation table lists. It is design checkout step 3 (`design.md`) and nothing else: 410 past
+        `expires_at`, `404 NOT_FOUND` when the session was opened for another Provider (the code the
+        contract gives a Product that belongs to another Provider), nothing written. The refusal
+        code is the contract's silence, decided here and recorded so `T-007` does not pick another.
+      - AC-STORE-007's "nothing is debited" half and AC-STORE-012's `API-ORDER-001` half cannot be
+        proved in this package: no `order.Checkout` and no ledger writer exist until `T-007`.
+        `TestCaptiveSession_ExpiredRejectsCheckout` proves the refusal writes nothing (the stored row,
+        `updated_at` included) and says so; `TestCheckout_IgnoresCookies` proves cookie-invariance at
+        the transport. `T-012` repeats AC-STORE-012 end to end.
+      - API-STORE-004's credential re-bind (`AC-ORDER-016`) is not implemented: `credentials` and
+        `provisioning` arrive in `T-008`. `Rebind` rewrites `client_mac`/`client_ip` and increments
+        `rebinds` in one statement; `T-008` adds the credential write to that statement.
+      - Re-bind atomicity is proved sequentially on SQLite. The single-`UPDATE` shape makes it safe
+        by construction, and `AC-STORE-008` is not in `T-013`'s PostgreSQL list, so nothing exercises
+        the read-then-write race on PostgreSQL. Recorded rather than claimed.
+      - `portals.Runtime.IsValid` has no caller: `OpenSession` classifies from the header and never
+        accepts a runtime, so the closed vocabulary is enforced by there being no write path that
+        takes one. `T-014` owns validating the classification against real device headers.
+      - `TestCaptiveSession_NoResponseIsStored` covers `Cache-Control: no-store`, which ADR 0003's
+        "nothing is stored on the device" needs; the cookie-invariance row of AC-STORE-012 names
+        `TestCheckout_IgnoresCookies` because the ticket's verification column names it.
 
 - [ ] `T-007` Build `order` checkout, snapshotting, idempotency, and cancellation
   - Jira: [#33](https://github.com/novriyantoAli/wifi-store/issues/33)
