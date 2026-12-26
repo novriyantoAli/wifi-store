@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	authHandler "vibe-ddd-golang/internal/application/auth/handler"
 	catalogHandler "vibe-ddd-golang/internal/application/catalog/handler"
+	orderDto "vibe-ddd-golang/internal/application/order/dto"
 	orderHandler "vibe-ddd-golang/internal/application/order/handler"
+	orderService "vibe-ddd-golang/internal/application/order/service"
 	paymentHandler "vibe-ddd-golang/internal/application/payment/handler"
 	providerHandler "vibe-ddd-golang/internal/application/provider/handler"
 	storeHandler "vibe-ddd-golang/internal/application/store/handler"
@@ -26,6 +29,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -85,6 +89,48 @@ func envelopeCode(t *testing.T, w *httptest.ResponseRecorder) string {
 	var env types.ResponseAPI
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
 	return string(env.Code)
+}
+
+// AC-ORDER-002: the composition root mounts both order writes on the authenticated
+// group. The handlers self-check the principal too, so an anonymous 401 cannot tell
+// the groups apart; a caller WITH a token can: on `public` no principal is installed
+// and the handler refuses, on `protected` the service is reached and answers.
+func TestOrderRoutes_AreOnTheAuthenticatedGroup(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	log := testutil.NewSilentLogger()
+	tokens := jwt.NewManager("test-secret-with-enough-length", "wifi-store-test", time.Minute)
+	orders := new(testutil.MockOrderService)
+	orders.On("Checkout", mock.Anything, uint(9), "checkout-key-1", mock.Anything).
+		Return(&orderService.CheckoutResult{Order: &orderDto.OrderResponse{
+			ID: 42, Status: "paid",
+		}}, nil).Once()
+
+	server := api.NewServer(
+		&authHandler.AuthHandler{},
+		&userHandler.UserHandler{},
+		&paymentHandler.PaymentHandler{},
+		&providerHandler.ProviderHandler{},
+		&catalogHandler.CatalogHandler{},
+		&storeHandler.StoreHandler{},
+		&walletHandler.WalletHandler{},
+		orderHandler.NewOrderHandler(orders, log),
+		roleOnlyResolver{},
+		tokens,
+		log,
+	)
+	router := gin.New()
+	server.SetupRoutes(router)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/orders",
+		strings.NewReader(`{"product_id":12,"captive_session_id":"cs_01J8Z8Q3"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "checkout-key-1")
+	req.Header.Set("Authorization", "Bearer "+tokenFor(t, tokens, 9, userEntity.UserRoleCustomer))
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	orders.AssertNumberOfCalls(t, "Checkout", 1)
 }
 
 // AC-PROV-013: a Provider User can never decide a Provider, not even its own —
