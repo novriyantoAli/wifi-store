@@ -1,11 +1,25 @@
-// Package order is part of the provider marketplace (wifi-2).
-//
-// Module is registered in internal/server/api/providers.go before the domain
-// lands so composition lives in one place; the domain ticket adds its
-// repository, service, and handler providers to this file.
+// Package order owns the checkout and cancellation writes (wifi-2): one paid
+// Order per captured captive session, its price snapshot, and its append-only
+// timeline. Checkout and cancellation join the Wallet move in one transaction.
 package order
 
-import "go.uber.org/fx"
+import (
+	"vibe-ddd-golang/internal/application/order/handler"
+	"vibe-ddd-golang/internal/application/order/repository"
+	"vibe-ddd-golang/internal/application/order/service"
+
+	"go.uber.org/fx"
+)
 
 // Module provides the order domain's dependencies.
-var Module = fx.Options()
+var Module = fx.Options(
+	fx.Provide(
+		repository.NewOrderRepository,
+		service.NewWalletGateway,
+		service.NewCatalogGateway,
+		service.NewProviderGateway,
+		service.NewSessionGateway,
+		service.NewOrderService,
+		handler.NewOrderHandler,
+	),
+)

@@ -10,6 +10,7 @@ import (
 
 	authHandler "vibe-ddd-golang/internal/application/auth/handler"
 	catalogHandler "vibe-ddd-golang/internal/application/catalog/handler"
+	orderHandler "vibe-ddd-golang/internal/application/order/handler"
 	paymentHandler "vibe-ddd-golang/internal/application/payment/handler"
 	providerHandler "vibe-ddd-golang/internal/application/provider/handler"
 	storeHandler "vibe-ddd-golang/internal/application/store/handler"
@@ -57,6 +58,7 @@ func setupServer(t *testing.T) (*gin.Engine, *jwt.Manager) {
 		&catalogHandler.CatalogHandler{},
 		&storeHandler.StoreHandler{},
 		&walletHandler.WalletHandler{},
+		&orderHandler.OrderHandler{},
 		roleOnlyResolver{},
 		tokens,
 		testutil.NewSilentLogger(),

@@ -501,10 +501,15 @@ func TestPrice_SnapshotMatchesTheStorefront(t *testing.T) {
 	snapshot, err := h.svc.Price(ctx, product.ID)
 	require.NoError(t, err)
 	assert.Equal(t, product.ID, snapshot.ProductID)
+	assert.Equal(t, provider.ID, snapshot.ProviderID)
 	assert.Equal(t, int64(5000), snapshot.BasePrice)
 	assert.Equal(t, int64(2000), snapshot.Margin)
 	assert.Equal(t, int64(7000), snapshot.FinalPrice)
 	assert.Equal(t, entity.CurrencyIDR, snapshot.Currency)
+	assert.Equal(t, "Harian 10 Mbps", snapshot.ProductName)
+	assert.Equal(t, entity.ProductStatusPublished.String(), snapshot.ProductStatus)
+	assert.Equal(t, "kopi-net", snapshot.ProviderKey)
+	assert.Equal(t, "Kopi Net", snapshot.ProviderName)
 
 	storefront, err := h.svc.Storefront(ctx, "kopi-net")
 	require.NoError(t, err)
@@ -520,6 +525,26 @@ func TestPrice_SnapshotMatchesTheStorefront(t *testing.T) {
 
 	_, err = h.svc.Price(ctx, 999)
 	assertCode(t, err, enum.CodeNotFound)
+}
+
+// Price reports facts only: an archived Product still returns its snapshot so an
+// already-accepted Order keeps rendering. Refusing the purchase is checkout's
+// rule (AC-CATALOG-003 / AC-CATALOG-004), not this read's.
+func TestPrice_ReportsArchivedStatusWithoutRefusing(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	provider := h.seedProvider(t, "kopi-net", "Kopi Net", providerEntity.ProviderStatusApproved, 1500)
+	product := h.create(t, provider.ID)
+	h.publish(t, provider.ID, product.ID)
+
+	status := entity.ProductStatusArchived.String()
+	_, err := h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &status})
+	require.NoError(t, err)
+
+	snapshot, err := h.svc.Price(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, entity.ProductStatusArchived.String(), snapshot.ProductStatus)
+	assert.Equal(t, int64(6500), snapshot.FinalPrice)
 }
 
 // API-STORE-001 fixes the key format; anything outside it cannot name a Provider.

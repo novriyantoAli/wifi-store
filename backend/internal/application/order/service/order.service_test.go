@@ -1,0 +1,608 @@
+package service_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	catalogDto "vibe-ddd-golang/internal/application/catalog/dto"
+	catalogEntity "vibe-ddd-golang/internal/application/catalog/entity"
+	"vibe-ddd-golang/internal/application/order/dto"
+	"vibe-ddd-golang/internal/application/order/entity"
+	"vibe-ddd-golang/internal/application/order/repository"
+	"vibe-ddd-golang/internal/application/order/service"
+	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
+	storeEntity "vibe-ddd-golang/internal/application/store/entity"
+	walletEntity "vibe-ddd-golang/internal/application/wallet/entity"
+	walletRepository "vibe-ddd-golang/internal/application/wallet/repository"
+	walletService "vibe-ddd-golang/internal/application/wallet/service"
+	"vibe-ddd-golang/internal/common/enum"
+	"vibe-ddd-golang/internal/common/params"
+	database "vibe-ddd-golang/internal/pkg/db"
+	"vibe-ddd-golang/internal/pkg/response"
+	"vibe-ddd-golang/internal/pkg/testutil"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	testAccount      = uint(5)
+	testOtherAccount = uint(6)
+	testProviderID   = uint(7)
+	testProductID    = uint(12)
+	testSessionID    = "cs_01J8Z8Q3"
+)
+
+type fakeCatalog struct {
+	snapshot *catalogDto.PriceSnapshot
+	err      error
+	calls    int
+}
+
+func (f *fakeCatalog) Price(_ context.Context, _ uint) (*catalogDto.PriceSnapshot, error) {
+	f.calls++
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.snapshot, nil
+}
+
+type fakeProviders struct {
+	provider *providerEntity.Provider
+	err      error
+	calls    int
+}
+
+func (f *fakeProviders) Sellable(
+	_ context.Context, _ uint,
+) (*providerEntity.Provider, error) {
+	f.calls++
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.provider, nil
+}
+
+type fakeSessions struct {
+	session *storeEntity.CaptiveSession
+	err     error
+	calls   int
+}
+
+func (f *fakeSessions) RequireLiveForCheckout(
+	_ context.Context, _ string, _ uint,
+) (*storeEntity.CaptiveSession, error) {
+	f.calls++
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.session, nil
+}
+
+type harness struct {
+	svc       service.OrderService
+	orders    repository.OrderRepository
+	ledger    walletRepository.LedgerRepository
+	wallet    walletService.WalletService
+	catalog   *fakeCatalog
+	providers *fakeProviders
+	sessions  *fakeSessions
+	db        *database.Database
+	creditRef uint
+}
+
+func newHarness(t *testing.T) *harness {
+	t.Helper()
+	db, err := testutil.SetupTestDatabase()
+	require.NoError(t, err)
+	require.NoError(t, testutil.PinSQLitePool(db.DB))
+
+	logger := testutil.NewSilentLogger()
+	orders := repository.NewOrderRepository(params.Params{MainDB: db}, logger)
+	ledger := walletRepository.NewLedgerRepository(params.Params{MainDB: db}, logger)
+	wallets := walletService.NewWalletService(ledger, db, logger)
+
+	catalog := &fakeCatalog{snapshot: defaultSnapshot()}
+	providers := &fakeProviders{provider: defaultProvider()}
+	sessions := &fakeSessions{session: defaultSession()}
+	svc := service.NewOrderService(
+		orders,
+		service.NewWalletGateway(wallets),
+		catalog,
+		providers,
+		sessions,
+		db,
+		logger,
+	)
+
+	return &harness{
+		svc:       svc,
+		orders:    orders,
+		ledger:    ledger,
+		wallet:    wallets,
+		catalog:   catalog,
+		providers: providers,
+		sessions:  sessions,
+		db:        db,
+	}
+}
+
+func defaultSnapshot() *catalogDto.PriceSnapshot {
+	return &catalogDto.PriceSnapshot{
+		ProductID:     testProductID,
+		ProviderID:    testProviderID,
+		BasePrice:     5000,
+		Margin:        1500,
+		FinalPrice:    6500,
+		Currency:      catalogEntity.CurrencyIDR,
+		ProductName:   "Harian 10 Mbps",
+		ProductStatus: catalogEntity.ProductStatusPublished.String(),
+		ProviderKey:   "kopi-net",
+		ProviderName:  "Kopi Net",
+	}
+}
+
+func defaultProvider() *providerEntity.Provider {
+	return &providerEntity.Provider{
+		ID:     testProviderID,
+		Key:    "kopi-net",
+		Name:   "Kopi Net",
+		Status: providerEntity.ProviderStatusApproved,
+	}
+}
+
+func defaultSession() *storeEntity.CaptiveSession {
+	return &storeEntity.CaptiveSession{
+		ID:         testSessionID,
+		ProviderID: testProviderID,
+		ExpiresAt:  time.Now().Add(time.Hour),
+	}
+}
+
+func (h *harness) credit(t *testing.T, accountID uint, amount int64) {
+	t.Helper()
+	h.creditRef++
+	require.NoError(t, h.ledger.Create(context.Background(), &walletEntity.LedgerEntry{
+		OwnerType:     walletEntity.OwnerTypeAccount,
+		OwnerID:       accountID,
+		Kind:          walletEntity.KindTopUp,
+		Amount:        amount,
+		Currency:      walletEntity.CurrencyIDR,
+		ReferenceType: walletEntity.ReferenceTypeTopUp,
+		ReferenceID:   h.creditRef,
+	}))
+}
+
+func (h *harness) checkoutRequest() *dto.CheckoutRequest {
+	return &dto.CheckoutRequest{ProductID: testProductID, CaptiveSessionID: testSessionID}
+}
+
+func (h *harness) count(t *testing.T, model any) int64 {
+	t.Helper()
+	var count int64
+	require.NoError(t, h.db.DB.Model(model).Count(&count).Error)
+	return count
+}
+
+func (h *harness) entries(t *testing.T, accountID uint) []walletEntity.LedgerEntry {
+	t.Helper()
+	entries, err := h.ledger.ListEntries(context.Background(), walletEntity.LedgerOwner{
+		Type: walletEntity.OwnerTypeAccount, ID: accountID,
+	})
+	require.NoError(t, err)
+	return entries
+}
+
+func (h *harness) checkout(t *testing.T, accountID uint, key string) *dto.OrderResponse {
+	t.Helper()
+	res, err := h.svc.Checkout(context.Background(), accountID, key, h.checkoutRequest())
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	require.NotNil(t, res.Order)
+	return res.Order
+}
+
+func assertCode(t *testing.T, err error, code enum.ResultCode) {
+	t.Helper()
+	require.Error(t, err)
+	appErr, ok := response.As(err)
+	require.True(t, ok)
+	assert.Equal(t, code, appErr.Code)
+}
+
+// AC-ORDER-001: a sufficient balance and a purchasable Product store one paid
+// Order, append its first timeline row, and write exactly one debit.
+func TestCheckout_CreatesPaidOrderAndSingleDebit(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+
+	res, err := h.svc.Checkout(ctx, testAccount, "checkout-key-1", h.checkoutRequest())
+	require.NoError(t, err)
+	require.False(t, res.Replayed)
+	require.NotNil(t, res.Order)
+
+	assert.Equal(t, "paid", res.Order.Status)
+	assert.Equal(t, int64(6500), res.Order.FinalPrice)
+	assert.Equal(t, "Harian 10 Mbps", res.Order.Product.Name)
+	assert.Equal(t, "kopi-net", res.Order.Provider.Key)
+	assert.Equal(t, "Kopi Net", res.Order.Provider.Name)
+	require.Len(t, res.Order.Timeline, 1)
+	assert.Equal(t, "paid", res.Order.Timeline[0].Status)
+
+	assert.Equal(t, int64(1), h.count(t, &entity.Order{}))
+	assert.Equal(t, int64(1), h.count(t, &entity.OrderEvent{}))
+
+	entries := h.entries(t, testAccount)
+	require.Len(t, entries, 2)
+	checkouts := 0
+	for _, entry := range entries {
+		if entry.Kind == walletEntity.KindCheckout {
+			checkouts++
+			assert.Equal(t, int64(-6500), entry.Amount)
+			assert.Equal(t, res.Order.ID, entry.ReferenceID)
+		}
+	}
+	assert.Equal(t, 1, checkouts)
+}
+
+func TestCheckout_RejectsInvalidIdempotencyKey(t *testing.T) {
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+
+	for _, key := range []string{"", "short", strings.Repeat("k", 129)} {
+		res, err := h.svc.Checkout(
+			context.Background(), testAccount, key, h.checkoutRequest())
+		assert.Nil(t, res, key)
+		assertCode(t, err, enum.CodeInvalidPayload)
+	}
+	assert.Equal(t, int64(0), h.count(t, &entity.Order{}))
+	assert.Len(t, h.entries(t, testAccount), 1, "validation writes no ledger entry")
+}
+
+// AC-ORDER-003: the same key and intent returns the stored Order and leaves the
+// Wallet debited once.
+func TestCheckout_IdempotentReplay(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+
+	first, err := h.svc.Checkout(ctx, testAccount, "checkout-key-1", h.checkoutRequest())
+	require.NoError(t, err)
+
+	second, err := h.svc.Checkout(ctx, testAccount, "checkout-key-1", h.checkoutRequest())
+	require.NoError(t, err)
+	require.NotNil(t, second)
+	assert.True(t, second.Replayed)
+	assert.Equal(t, first.Order.ID, second.Order.ID)
+	assert.Equal(t, int64(1), h.count(t, &entity.Order{}))
+	assert.Equal(t, int64(1), h.count(t, &entity.OrderEvent{}))
+
+	checkouts := 0
+	for _, entry := range h.entries(t, testAccount) {
+		if entry.Kind == walletEntity.KindCheckout {
+			checkouts++
+		}
+	}
+	assert.Equal(t, 1, checkouts)
+}
+
+// AC-ORDER-004: the same key with a different Product or session is
+// IDEMPOTENCY_CONFLICT and writes no second debit.
+func TestCheckout_IdempotencyConflict(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+	_, err := h.svc.Checkout(ctx, testAccount, "checkout-key-1", h.checkoutRequest())
+	require.NoError(t, err)
+
+	cases := []*dto.CheckoutRequest{
+		{ProductID: testProductID + 1, CaptiveSessionID: testSessionID},
+		{ProductID: testProductID, CaptiveSessionID: "cs_01J8Z8Q4"},
+	}
+	for _, req := range cases {
+		res, err := h.svc.Checkout(ctx, testAccount, "checkout-key-1", req)
+		assert.Nil(t, res)
+		assertCode(t, err, enum.CodeIdempotencyConflict)
+	}
+
+	assert.Equal(t, int64(1), h.count(t, &entity.Order{}))
+	checkouts := 0
+	for _, entry := range h.entries(t, testAccount) {
+		if entry.Kind == walletEntity.KindCheckout {
+			checkouts++
+		}
+	}
+	assert.Equal(t, 1, checkouts)
+}
+
+// AC-CATALOG-004: an unknown Product is NOT_FOUND before anything is written.
+func TestCheckout_UnknownProductNotFound(t *testing.T) {
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+	h.catalog.err = response.NewNotFoundException("product not found")
+
+	res, err := h.svc.Checkout(context.Background(), testAccount, "checkout-key-1", h.checkoutRequest())
+	assert.Nil(t, res)
+	assertCode(t, err, enum.CodeNotFound)
+	assert.Equal(t, int64(0), h.count(t, &entity.Order{}))
+	assert.Len(t, h.entries(t, testAccount), 1)
+}
+
+func TestCheckout_ArchivedProductIsUnavailable(t *testing.T) {
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+	h.catalog.snapshot.ProductStatus = catalogEntity.ProductStatusArchived.String()
+
+	res, err := h.svc.Checkout(context.Background(), testAccount, "checkout-key-1", h.checkoutRequest())
+	assert.Nil(t, res)
+	assertCode(t, err, enum.CodeProductUnavailable)
+	assert.Equal(t, int64(0), h.count(t, &entity.Order{}))
+	assert.Zero(t, h.providers.calls, "an archived Product is refused before the Provider gate")
+	assert.Zero(t, h.sessions.calls)
+}
+
+// AC-PROV-002's checkout half: an unapproved or suspended Provider is
+// PRODUCT_UNAVAILABLE, and nothing is written.
+func TestCheckout_UnapprovedProviderRejected(t *testing.T) {
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+	h.providers.err = response.NewProductUnavailableException("provider is not available")
+
+	res, err := h.svc.Checkout(context.Background(), testAccount, "checkout-key-1", h.checkoutRequest())
+	assert.Nil(t, res)
+	assertCode(t, err, enum.CodeProductUnavailable)
+	assert.Equal(t, int64(0), h.count(t, &entity.Order{}))
+	assert.Zero(t, h.sessions.calls)
+	assert.Len(t, h.entries(t, testAccount), 1)
+}
+
+// AC-CATALOG-009: the debit equals the final_price the Storefront displayed at
+// checkout time.
+func TestCheckout_ChargesDisplayedFinalPrice(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+	h.catalog.snapshot.FinalPrice = 7000
+
+	order := h.checkout(t, testAccount, "checkout-key-1")
+	assert.Equal(t, int64(7000), order.FinalPrice)
+
+	entries := h.entries(t, testAccount)
+	require.Len(t, entries, 2)
+	assert.Equal(t, walletEntity.KindCheckout, entries[1].Kind)
+	assert.Equal(t, int64(-7000), entries[1].Amount)
+
+	balance, err := h.ledger.Balance(ctx, walletEntity.LedgerOwner{
+		Type: walletEntity.OwnerTypeAccount, ID: testAccount,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int64(43000), balance)
+}
+
+// AC-CATALOG-008: a later price change never rewrites the stored snapshot, and a
+// replay renders the original numbers.
+func TestOrder_SnapshotUnaffectedByPriceChange(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.credit(t, testAccount, 100000)
+	created := h.checkout(t, testAccount, "checkout-key-1")
+
+	h.catalog.snapshot.BasePrice = 9000
+	h.catalog.snapshot.Margin = 2000
+	h.catalog.snapshot.FinalPrice = 11000
+
+	stored, err := h.orders.GetByAccountAndID(ctx, testAccount, created.ID)
+	require.NoError(t, err)
+	assert.Equal(t, int64(5000), stored.BasePrice)
+	assert.Equal(t, int64(1500), stored.Margin)
+	assert.Equal(t, int64(6500), stored.FinalPrice)
+
+	replayed, err := h.svc.Checkout(ctx, testAccount, "checkout-key-1", h.checkoutRequest())
+	require.NoError(t, err)
+	assert.True(t, replayed.Replayed)
+	assert.Equal(t, int64(5000), replayed.Order.BasePrice)
+	assert.Equal(t, int64(1500), replayed.Order.Margin)
+	assert.Equal(t, int64(6500), replayed.Order.FinalPrice)
+}
+
+// AC-CATALOG-004's replay half: an Order accepted before its Product was
+// archived is still returned for the same key, with the original snapshot and no
+// second debit.
+func TestCheckout_ReplayAfterProductArchived(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+
+	first, err := h.svc.Checkout(ctx, testAccount, "checkout-key-1", h.checkoutRequest())
+	require.NoError(t, err)
+	require.False(t, first.Replayed)
+
+	h.catalog.snapshot.ProductStatus = catalogEntity.ProductStatusArchived.String()
+
+	replayed, err := h.svc.Checkout(ctx, testAccount, "checkout-key-1", h.checkoutRequest())
+	require.NoError(t, err)
+	require.NotNil(t, replayed)
+	assert.True(t, replayed.Replayed)
+	assert.Equal(t, first.Order.ID, replayed.Order.ID)
+	assert.Equal(t, int64(5000), replayed.Order.BasePrice)
+	assert.Equal(t, int64(1500), replayed.Order.Margin)
+	assert.Equal(t, int64(6500), replayed.Order.FinalPrice)
+
+	assert.Equal(t, int64(1), h.count(t, &entity.Order{}))
+	assert.Equal(t, int64(1), h.count(t, &entity.OrderEvent{}))
+
+	checkouts := 0
+	for _, entry := range h.entries(t, testAccount) {
+		if entry.Kind == walletEntity.KindCheckout {
+			checkouts++
+		}
+	}
+	assert.Equal(t, 1, checkouts, "a replay writes no second debit")
+}
+
+// AC-STORE-007's checkout half: an expired session is 410 and no Order or debit
+// survives.
+func TestCheckout_ExpiredSessionLeavesNoOrder(t *testing.T) {
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+	h.sessions.err = response.NewCaptiveSessionExpiredException("captive session expired")
+
+	res, err := h.svc.Checkout(context.Background(), testAccount, "checkout-key-1", h.checkoutRequest())
+	assert.Nil(t, res)
+	assertCode(t, err, enum.CodeCaptiveSessionExpired)
+	assert.Equal(t, int64(0), h.count(t, &entity.Order{}))
+	assert.Len(t, h.entries(t, testAccount), 1)
+}
+
+// AC-WALLET-002: a shortfall rolls the Order insert and the debit back together,
+// so no Order exists and the balance is unchanged.
+func TestCheckout_InsufficientBalanceLeavesNoOrder(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.credit(t, testAccount, 1000)
+
+	res, err := h.svc.Checkout(ctx, testAccount, "checkout-key-1", h.checkoutRequest())
+	assert.Nil(t, res)
+	assertCode(t, err, enum.CodeInsufficientBalance)
+	assert.Equal(t, int64(0), h.count(t, &entity.Order{}))
+	assert.Equal(t, int64(0), h.count(t, &entity.OrderEvent{}))
+
+	balance, err := h.ledger.Balance(ctx, walletEntity.LedgerOwner{
+		Type: walletEntity.OwnerTypeAccount, ID: testAccount,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int64(1000), balance)
+	assert.Len(t, h.entries(t, testAccount), 1)
+}
+
+// AC-STORE-010: checkout succeeds from the portal using only the Account and
+// session the request carries. No cookie, device, or application state is an
+// input; the auth and registration halves are proved in wifi-1-phone-auth.
+func TestCheckout_FromPortalTokenWithoutApp(t *testing.T) {
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+
+	order := h.checkout(t, testAccount, "portal-checkout-key")
+	assert.Equal(t, testSessionID, order.CaptiveSessionID)
+	assert.Equal(t, "paid", order.Status)
+}
+
+// AC-STORE-011: an Account created moments earlier can complete checkout with no
+// other client. The service sees the same Account id the auth API issued; the
+// registration and OTP flow are proved in wifi-1-phone-auth.
+func TestCheckout_AfterPortalRegistration(t *testing.T) {
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+
+	order := h.checkout(t, testAccount, "new-account-checkout")
+	assert.Equal(t, "paid", order.Status)
+	assert.Equal(t, int64(6500), order.FinalPrice)
+}
+
+// AC-ORDER-013: a paid, undispatched Order is cancelled in full, with one
+// reversal and no Provider Balance entry.
+func TestCancel_BeforeDispatchRefunds(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+	order := h.checkout(t, testAccount, "cancel-key-1")
+
+	res, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{Reason: "changed my mind"})
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.True(t, res.Refunded)
+	assert.Equal(t, "cancelled", res.Status)
+	require.Len(t, res.Timeline, 2)
+	assert.Equal(t, "cancelled", res.Timeline[1].Status)
+	assert.Equal(t, "changed my mind", res.Timeline[1].Note)
+
+	balance, err := h.ledger.Balance(ctx, walletEntity.LedgerOwner{
+		Type: walletEntity.OwnerTypeAccount, ID: testAccount,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int64(50000), balance, "the refund restores the balance")
+
+	reversals := 0
+	for _, entry := range h.entries(t, testAccount) {
+		if entry.Kind == walletEntity.KindReversal {
+			reversals++
+			assert.Equal(t, int64(6500), entry.Amount)
+		}
+	}
+	assert.Equal(t, 1, reversals)
+
+	providerEntries, err := h.ledger.ListEntries(ctx, walletEntity.LedgerOwner{
+		Type: walletEntity.OwnerTypeProvider, ID: testProviderID,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, providerEntries, "a customer cancellation writes no Provider Balance entry")
+}
+
+// AC-ORDER-014: once the Order moved past paid, cancellation is CONFLICT and
+// nothing changes.
+func TestCancel_AfterDispatchConflicts(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+	order := h.checkout(t, testAccount, "cancel-key-1")
+	require.NoError(t, h.db.DB.Model(&entity.Order{}).
+		Where("id = ?", order.ID).Update("status", entity.OrderStatusProvisioning).Error)
+
+	res, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{})
+	assert.Nil(t, res)
+	assertCode(t, err, enum.CodeConflict)
+
+	stored, err := h.orders.GetByAccountAndID(ctx, testAccount, order.ID)
+	require.NoError(t, err)
+	assert.Equal(t, entity.OrderStatusProvisioning, stored.Status)
+
+	for _, entry := range h.entries(t, testAccount) {
+		assert.NotEqual(t, walletEntity.KindReversal, entry.Kind, "a refused cancel writes no refund")
+	}
+}
+
+func TestCancel_IsIdempotent(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+	order := h.checkout(t, testAccount, "cancel-key-1")
+
+	first, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{Reason: "once"})
+	require.NoError(t, err)
+	second, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{Reason: "again"})
+	require.NoError(t, err)
+	assert.True(t, first.Refunded)
+	assert.True(t, second.Refunded)
+	assert.Equal(t, "cancelled", second.Status)
+	require.Len(t, second.Timeline, 2, "the repeat appends no second timeline row")
+
+	reversals := 0
+	for _, entry := range h.entries(t, testAccount) {
+		if entry.Kind == walletEntity.KindReversal {
+			reversals++
+		}
+	}
+	assert.Equal(t, 1, reversals, "the ledger key makes a second refund impossible")
+	assert.Equal(t, int64(2), h.count(t, &entity.OrderEvent{}), "paid and cancelled, once each")
+}
+
+func TestCancel_ForeignAccountIsNotFound(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+	order := h.checkout(t, testAccount, "cancel-key-1")
+
+	res, err := h.svc.Cancel(ctx, testOtherAccount, order.ID, &dto.CancelRequest{})
+	assert.Nil(t, res)
+	assertCode(t, err, enum.CodeNotFound)
+
+	stored, err := h.orders.GetByAccountAndID(ctx, testAccount, order.ID)
+	require.NoError(t, err)
+	assert.Equal(t, entity.OrderStatusPaid, stored.Status)
+	for _, entry := range h.entries(t, testAccount) {
+		assert.NotEqual(t, walletEntity.KindReversal, entry.Kind)
+	}
+}

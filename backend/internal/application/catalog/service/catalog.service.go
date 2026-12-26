@@ -276,6 +276,10 @@ func (s *catalogService) Price(ctx context.Context, productID uint) (*dto.PriceS
 	}
 
 	snapshot := priceOf(product, provider.Margin)
+	snapshot.ProductName = product.Name
+	snapshot.ProductStatus = product.Status.String()
+	snapshot.ProviderKey = provider.Key
+	snapshot.ProviderName = provider.Name
 	return &snapshot, nil
 }
 

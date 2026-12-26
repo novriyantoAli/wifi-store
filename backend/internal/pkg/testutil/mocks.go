@@ -14,6 +14,8 @@ import (
 	storeEntity "vibe-ddd-golang/internal/application/store/entity"
 	userDto "vibe-ddd-golang/internal/application/user/dto"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
+	walletDto "vibe-ddd-golang/internal/application/wallet/dto"
+	walletService "vibe-ddd-golang/internal/application/wallet/service"
 
 	"github.com/stretchr/testify/mock"
 )
@@ -617,4 +619,41 @@ func (m *MockStoreService) RequireLiveForCheckout(
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*storeEntity.CaptiveSession), args.Error(1)
+}
+
+// MockWalletService is a mock implementation of WalletService.
+type MockWalletService struct {
+	mock.Mock
+}
+
+var _ walletService.WalletService = (*MockWalletService)(nil)
+
+func (m *MockWalletService) Get(
+	ctx context.Context, requesterID, accountID uint,
+) (*walletDto.WalletResponse, error) {
+	args := m.Called(ctx, requesterID, accountID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*walletDto.WalletResponse), args.Error(1)
+}
+
+func (m *MockWalletService) Debit(
+	ctx context.Context, req *walletService.DebitInput,
+) (*walletService.DebitResult, error) {
+	args := m.Called(ctx, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*walletService.DebitResult), args.Error(1)
+}
+
+func (m *MockWalletService) Refund(
+	ctx context.Context, req *walletService.RefundInput,
+) (*walletService.RefundResult, error) {
+	args := m.Called(ctx, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*walletService.RefundResult), args.Error(1)
 }

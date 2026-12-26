@@ -77,7 +77,8 @@ type SetProductMarginRequest struct {
 // PriceSnapshot is what an Order stores about the price it was charged: the same
 // base price, effective margin, and final price the Storefront showed
 // (REQ-CATALOG-002), plus the Product and its Provider so checkout does not have to
-// re-read the Product to learn who sells it. It is not a public body —
+// re-read either. The identity fields also carry the Product status, letting
+// checkout decide availability without a second read. It is not a public body —
 // order.service persists it (T-007) — so it carries no validation tags.
 type PriceSnapshot struct {
 	ProductID  uint   `json:"product_id"`
@@ -86,6 +87,12 @@ type PriceSnapshot struct {
 	Margin     int64  `json:"margin"`
 	FinalPrice int64  `json:"final_price"`
 	Currency   string `json:"currency"`
+	// Identity and state for checkout's response and availability rule. They are
+	// facts the read already has; they do not change the stored snapshot.
+	ProductName   string `json:"product_name"`
+	ProductStatus string `json:"product_status"`
+	ProviderKey   string `json:"provider_key"`
+	ProviderName  string `json:"provider_name"`
 }
 
 // StorefrontResponse is API-STORE-001. It is an explicit allow-list projection:

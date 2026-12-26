@@ -180,3 +180,54 @@ func TestWalletDebit_RejectsInvalidRequest(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(50000), balance)
 }
+
+// AC-ORDER-013 at the wallet seam: cancellation appends one positive reversal for
+// the Order and leaves the balance back where the checkout found it. No Provider
+// Balance entry is written by a customer cancellation.
+func TestWalletRefund_AppendsReversalEntry(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newService(t)
+	credit(t, repo, 5, 50000)
+
+	_, err := svc.Debit(ctx, &service.DebitInput{AccountID: 5, Amount: 20000, ReferenceID: 77})
+	require.NoError(t, err)
+
+	res, err := svc.Refund(ctx, &service.RefundInput{
+		AccountID: 5, Amount: 20000, ReferenceID: 77, Memo: "customer changed their mind",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int64(20000), res.RefundedAmount)
+	assert.Equal(t, int64(50000), res.Balance)
+	assert.Equal(t, "reversal", res.Entry.Kind)
+	assert.Equal(t, int64(20000), res.Entry.Amount)
+	assert.Equal(t, "order", res.Entry.ReferenceType)
+	assert.Equal(t, uint(77), res.Entry.ReferenceID)
+
+	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
+	require.NoError(t, err)
+	require.Len(t, entries, 3)
+	assert.Equal(t, entity.KindReversal, entries[2].Kind)
+	assert.Equal(t, int64(20000), entries[2].Amount)
+
+	providerEntries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeProvider, 7))
+	require.NoError(t, err)
+	assert.Empty(t, providerEntries, "a customer cancellation writes no Provider Balance entry")
+}
+
+// The reason is kept on the ledger so a later read can explain the movement,
+// while the customer-facing Wallet entry projection still omits it (AC-WALLET-014).
+func TestWalletRefund_RecordsMemo(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newService(t)
+	credit(t, repo, 5, 50000)
+
+	_, err := svc.Refund(ctx, &service.RefundInput{
+		AccountID: 5, Amount: 6500, ReferenceID: 88, Memo: "cancelled before dispatch",
+	})
+	require.NoError(t, err)
+
+	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+	assert.Equal(t, "cancelled before dispatch", entries[1].Memo)
+}
