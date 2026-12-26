@@ -1,17 +1,25 @@
 package handler_test
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"vibe-ddd-golang/internal/application/catalog/dto"
+	"vibe-ddd-golang/internal/application/catalog/entity"
 	"vibe-ddd-golang/internal/application/catalog/handler"
+	catalogRepository "vibe-ddd-golang/internal/application/catalog/repository"
 	"vibe-ddd-golang/internal/application/catalog/service"
+	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
+	providerRepository "vibe-ddd-golang/internal/application/provider/repository"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
+	"vibe-ddd-golang/internal/common/params"
 	types "vibe-ddd-golang/internal/common/type"
+	"vibe-ddd-golang/internal/config"
 	"vibe-ddd-golang/internal/pkg/reqctx"
 	"vibe-ddd-golang/internal/pkg/response"
 	"vibe-ddd-golang/internal/pkg/testutil"
@@ -212,4 +220,100 @@ func TestCatalogUpdate_InvalidID(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	assert.Equal(t, "INVALID_PAYLOAD", string(decode(t, w).Code))
 	svc.AssertNumberOfCalls(t, "Update", 0)
+}
+
+// AC-CATALOG-010 on the route a Provider can actually reach: a body carrying the
+// Admin-owned `margin` is refused with FORBIDDEN at the seam that reads the body, so
+// the request never reaches the service and the client cannot read the refusal as a
+// silent success.
+func TestCatalogUpdate_ProviderMarginIsForbidden(t *testing.T) {
+	svc := new(testutil.MockCatalogService)
+
+	w := do(setup(svc, withPrincipal(7, 42)), http.MethodPatch,
+		"/api/v1/provider/products/9", `{"margin": 5000}`)
+
+	assert.Equal(t, http.StatusForbidden, w.Code)
+	assert.Equal(t, "FORBIDDEN", string(decode(t, w).Code))
+	svc.AssertNumberOfCalls(t, "Update", 0)
+}
+
+// A body that names a fact still works, so the refusal above is about `margin` and
+// not about the whole operation.
+func TestCatalogUpdate_FactsStillPassWithoutMargin(t *testing.T) {
+	svc := new(testutil.MockCatalogService)
+	svc.On("Update", mock.Anything, uint(42), uint(9), mock.Anything).
+		Return(&dto.ProductResponse{ID: 9, Name: "Harian 20 Mbps"}, nil)
+
+	w := do(setup(svc, withPrincipal(7, 42)), http.MethodPatch,
+		"/api/v1/provider/products/9", `{"name": "Harian 20 Mbps"}`)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	svc.AssertExpectations(t)
+}
+
+// AC-CATALOG-010 end to end with the real service behind the composed route: the
+// refusal is the handler's, so it holds before any read, writes nothing, and leaves
+// a body that names a fact working.
+func TestCatalogUpdate_ProviderMarginForbiddenEndToEnd(t *testing.T) {
+	db, err := testutil.SetupTestDatabase()
+	require.NoError(t, err)
+	require.NoError(t, testutil.PinSQLitePool(db.DB))
+
+	ctx := context.Background()
+	logger := testutil.NewSilentLogger()
+	products := catalogRepository.NewCatalogRepository(params.Params{MainDB: db}, logger)
+	providers := providerRepository.NewProviderRepository(params.Params{MainDB: db}, logger)
+
+	cfg := &config.Config{}
+	cfg.Marketplace.MarginMin = 0
+	cfg.Marketplace.MarginMax = 100000
+
+	provider := testutil.CreateProviderFixture("kopi-net", "Kopi Net", 1)
+	provider.Status = providerEntity.ProviderStatusApproved
+	require.NoError(t, providers.Create(ctx, provider))
+
+	product := &entity.Product{
+		ProviderID:     provider.ID,
+		Name:           "Harian 10 Mbps",
+		Specifications: entity.Specifications{{Label: "Masa aktif", Value: "1 hari"}},
+		ProfileRef:     "harian-10m",
+		BasePrice:      5000,
+		Status:         entity.ProductStatusDraft,
+	}
+	require.NoError(t, products.Create(ctx, product))
+
+	svc := service.NewCatalogService(
+		products, service.NewProviderGateway(providers), cfg, logger)
+	router := setup(svc, withPrincipal(7, provider.ID))
+	path := fmt.Sprintf("/api/v1/provider/products/%d", product.ID)
+
+	w := do(router, http.MethodPatch, path, `{"margin": 5000}`)
+	require.Equal(t, http.StatusForbidden, w.Code)
+	assert.Equal(t, "FORBIDDEN", string(decode(t, w).Code))
+
+	stored, err := products.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Nil(t, stored.MarginOverride, "a refused Provider write must store nothing")
+
+	w = do(router, http.MethodPatch, path, `{"name": "Harian 20 Mbps"}`)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	renamed, err := products.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Harian 20 Mbps", renamed.Name, "the same route still accepts a declared fact")
+}
+
+// AC-CATALOG-010 on the other Product write: the Admin-owned `margin` is refused on
+// create too, so one field has one answer instead of a 403 on PATCH and a silent drop
+// on POST.
+func TestCatalogCreate_ProviderMarginIsForbidden(t *testing.T) {
+	svc := new(testutil.MockCatalogService)
+
+	w := do(setup(svc, withPrincipal(7, 42)), http.MethodPost, "/api/v1/provider/products",
+		`{"name": "Harian 10 Mbps", "specifications": [{"label": "Masa aktif", "value": "1 hari"}],
+		  "profile_ref": "harian-10m", "base_price": 5000, "margin": 5000}`)
+
+	assert.Equal(t, http.StatusForbidden, w.Code)
+	assert.Equal(t, "FORBIDDEN", string(decode(t, w).Code))
+	svc.AssertNumberOfCalls(t, "Create", 0)
 }

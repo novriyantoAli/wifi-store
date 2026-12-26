@@ -1154,7 +1154,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Partial update of the declared facts plus the published/archived transition. A margin field is Admin-owned and ignored here.",
+                "description": "Partial update of the facts and the publish/archive transition; the Admin margin is refused.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1191,7 +1191,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid payload",
+                        "description": "Invalid payload, including a transition the state matrix does not allow",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
@@ -1203,13 +1203,19 @@ const docTemplate = `{
                         }
                     },
                     "403": {
-                        "description": "Publishing needs an approved Provider",
+                        "description": "Not an approved Provider, or the body carries the Admin-owned margin (refused before the read)",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
                     },
                     "404": {
                         "description": "Product not found for this Provider",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "409": {
+                        "description": "The Product moved on since it was read; retry",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }

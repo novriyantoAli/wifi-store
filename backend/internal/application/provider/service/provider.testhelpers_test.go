@@ -40,18 +40,5 @@ func activeAccount() *userEntity.User {
 }
 
 func pendingProvider(ownerID uint) *providerEntity.Provider {
-	return &providerEntity.Provider{
-		Key:               "kopi-net",
-		Name:              "Kopi Net",
-		LegalName:         "Kopi Net Digital",
-		Status:            providerEntity.ProviderStatusPending,
-		OwnerUserID:       ownerID,
-		BankName:          "BCA",
-		BankAccountNumber: "1234567890",
-		BankAccountHolder: "Kopi Net Digital",
-		ContactPhone:      "081234567890",
-		AdapterKind:       providerEntity.AdapterKindPull,
-		CreatedAt:         time.Now().UTC(),
-		UpdatedAt:         time.Now().UTC(),
-	}
+	return testutil.CreateProviderFixture("kopi-net", "Kopi Net", ownerID)
 }

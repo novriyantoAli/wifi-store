@@ -17,9 +17,17 @@ import (
 
 func newRepo(t *testing.T) repository.CatalogRepository {
 	t.Helper()
+	repo, _ := newRepoWithDB(t)
+	return repo
+}
+
+// newRepoWithDB also hands back the handle, so a test can delete a row the
+// repository then has to report.
+func newRepoWithDB(t *testing.T) (repository.CatalogRepository, *gorm.DB) {
+	t.Helper()
 	db, err := testutil.SetupTestDatabase()
 	require.NoError(t, err)
-	return repository.NewCatalogRepository(params.Params{MainDB: db}, testutil.NewSilentLogger())
+	return repository.NewCatalogRepository(params.Params{MainDB: db}, testutil.NewSilentLogger()), db.DB
 }
 
 func newProduct(providerID uint) *entity.Product {
@@ -267,4 +275,96 @@ func TestCatalogRepository_EmptyPatchWritesNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, before.UpdatedAt, after.UpdatedAt, "an empty patch must not bump the row")
 	assert.Equal(t, before.Name, after.Name)
+}
+
+// A write whose row was deleted is NOT_FOUND, not a lost race or a silent success
+// (ADR 0008). The zero-row count alone cannot say which, so the write asks the row.
+func TestCatalogRepository_DeletingTheProductReportsGone(t *testing.T) {
+	ctx := context.Background()
+	repo, db := newRepoWithDB(t)
+
+	product := newProduct(1)
+	require.NoError(t, repo.Create(ctx, product))
+	require.NoError(t, db.Delete(&entity.Product{}, product.ID).Error)
+
+	renamed := *product
+	renamed.Name = "Harian 20 Mbps"
+	err := repo.Update(ctx, &renamed, repository.ProductPatch{Name: true})
+	assert.ErrorIs(t, err, repository.ErrProductGone)
+
+	margin := int64(2000)
+	err = repo.UpdateMarginOverride(ctx, product.ID, &margin)
+	assert.ErrorIs(t, err, repository.ErrProductGone)
+}
+
+// API-CATALOG-002 is repeatable: publishing an already-published Product is a no-op,
+// not a lost race. On drivers that count changed rows the write returns zero and the
+// repository has to recognise the repeat, which is why it re-reads the status.
+func TestCatalogRepository_RepeatingTheStatusIsANoOp(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	product := newProduct(1)
+	require.NoError(t, repo.Create(ctx, product))
+
+	published := *product
+	published.Status = entity.ProductStatusPublished
+	require.NoError(t, repo.Update(ctx, &published, repository.ProductPatch{
+		Status: true, StatusFrom: entity.ProductStatusDraft,
+	}))
+
+	repeat := published
+	require.NoError(t, repo.Update(ctx, &repeat, repository.ProductPatch{
+		Status: true, StatusFrom: entity.ProductStatusPublished,
+	}), "repeating the stored state must not be a conflict")
+
+	got, err := repo.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, entity.ProductStatusPublished, got.Status)
+}
+
+// Re-setting the margin already stored is a no-op rather than a missing row.
+func TestCatalogRepository_RepeatingTheMarginIsANoOp(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	product := newProduct(1)
+	require.NoError(t, repo.Create(ctx, product))
+
+	margin := int64(2000)
+	require.NoError(t, repo.UpdateMarginOverride(ctx, product.ID, &margin))
+	require.NoError(t, repo.UpdateMarginOverride(ctx, product.ID, &margin))
+}
+
+// A patch that carries facts *and* a status change is one statement: if the status
+// precondition fails, the facts were not written either, so the miss must be
+// reported instead of answered as a no-op. Reporting it as a no-op would return 200
+// for a rename that never landed.
+func TestCatalogRepository_FactsWithALostStatusRaceReportTheRace(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+
+	product := newProduct(1)
+	require.NoError(t, repo.Create(ctx, product))
+
+	published := *product
+	published.Status = entity.ProductStatusPublished
+	require.NoError(t, repo.Update(ctx, &published, repository.ProductPatch{
+		Status: true, StatusFrom: entity.ProductStatusDraft,
+	}))
+
+	// This request read the Product while it was still a draft and asks for a rename
+	// together with the publish the other request already performed.
+	stale := *product
+	stale.Name = "Harian 20 Mbps"
+	stale.Status = entity.ProductStatusPublished
+	err := repo.Update(ctx, &stale, repository.ProductPatch{
+		Name: true, Status: true, StatusFrom: entity.ProductStatusDraft,
+	})
+	assert.ErrorIs(t, err, repository.ErrStatusChanged,
+		"a dropped fact write must not be answered as a no-op")
+
+	stored, err := repo.GetByID(ctx, product.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Harian 10 Mbps", stored.Name, "the rename never landed")
 }

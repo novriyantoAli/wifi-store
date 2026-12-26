@@ -88,7 +88,7 @@ internal/pkg/middleware    | global chain, order matters                        
 internal/pkg/jwt           | HS256 access tokens                                | Manager.Issue, Manager.Parse, Claims, ErrInvalidToken
 internal/pkg/sms           | transactional SMS delivery port                    | Sender, LogSender
 internal/pkg/secretbox     | AES-256-GCM for reversible credentials (ADR 0005) | Box, New, Seal, Open
-internal/pkg/db            | gorm wrapper + transactions + pagination/jsonraw/cache | Database (embeds *gorm.DB), WithContext (joins ambient tx), Transaction/Transactor, paginate
+internal/pkg/db            | gorm wrapper + transactions + pagination/jsonraw/cache | Database (embeds *gorm.DB), WithContext (joins ambient tx), Transaction/Transactor, paginate, RowExists
 internal/pkg/redis         | optional Redis client + pagination                 | connect, action, paginate
 internal/pkg/rabbitmq      | optional AMQP events pub/sub                       | Publisher, Subscriber, Event, Message
 internal/pkg/logger        | zap setup                                          | InitializeLogger
@@ -96,7 +96,7 @@ internal/pkg/validation    | validator setup + map validators                   
 internal/pkg/migration     | Atlas engine driving cmd/migration                 | service.migration.go
 internal/pkg/grpcstatus    | AppError → gRPC status mapping                     | grpcstatus.go
 internal/pkg/helper/*      | small utils                                        | apperror, convert, crypto, env, ginctx, hmac, httpclient, idgen, phone (E.164), pointer, response (BuildResponse), time
-internal/pkg/testutil      | test harness                                       | router.go, database.go, mocks.go, fixtures.go
+internal/pkg/testutil      | test harness                                       | router.go, database.go, mocks.go, fixtures.go, schema.go (DeclaredColumns)
 internal/application/auth  | phone auth — registration/OTP, login, sessions     | entity, dto, repository, service, handler (+tests), module.go
 internal/application/user  | REFERENCE domain — mirror this                     | entity, dto, repository, service, handler (+gRPC), module.go, *_test.go
 internal/application/payment | 2nd example; cross-domain dep on user            | same shape

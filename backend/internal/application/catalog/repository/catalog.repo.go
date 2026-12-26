@@ -69,6 +69,15 @@ type ProductPatch struct {
 	StatusFrom entity.ProductStatus
 }
 
+// ChangesFacts reports whether the patch replaces any declared fact. The service
+// asks this instead of re-deriving the same four booleans, so the two places that
+// used to decide "does this patch change a fact?" are now one. columns() is still a
+// separate list, because it is the SET clause rather than the predicate: a new fact
+// has to be added to both.
+func (p ProductPatch) ChangesFacts() bool {
+	return p.Name || p.Specifications || p.ProfileRef || p.BasePrice
+}
+
 // columns is the SET list for this patch, in a stable order.
 func (p ProductPatch) columns() []string {
 	columns := make([]string, 0, 5)
@@ -124,13 +133,56 @@ func (r *catalogRepository) Update(
 	if result.Error != nil {
 		return result.Error
 	}
-	if result.RowsAffected == 0 {
-		if patch.Status {
-			return ErrStatusChanged
-		}
+	if result.RowsAffected > 0 {
+		return nil
+	}
+	return r.explainMiss(ctx, product, patch)
+}
+
+// explainMiss answers the three ways a write can match no row: the Product is
+// gone, the write changed nothing because the row already holds the requested
+// state, or the status moved on since the request read it. A zero row count alone
+// cannot tell them apart, because drivers disagree about what it counts.
+func (r *catalogRepository) explainMiss(
+	ctx context.Context, product *entity.Product, patch ProductPatch,
+) error {
+	var stored entity.Product
+	err := r.db.WithContext(ctx).
+		Select("id", "status").
+		First(&stored, product.ID).Error
+	if database.IsNotFound(err) {
 		return ErrProductGone
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+	return missOutcome(patch, stored.Status, product.Status)
+}
+
+// missOutcome decides what a zero-row write means when the row is still there. It is
+// split out of the read so the case this whole seam exists for — a driver that counts
+// changed rows, where a write of the values already stored reports zero — has a test
+// that does not need a MySQL server. PostgreSQL and SQLite count matched rows, so on
+// this harness the write only misses when the row is gone.
+func missOutcome(
+	patch ProductPatch, stored, requested entity.ProductStatus,
+) error {
+	if patch.Status && patch.ChangesFacts() {
+		// The statement carried fact columns as well as the status, so a zero match
+		// means the facts were not written either: whatever the stored status is,
+		// answering a no-op here would report 200 for a change that never landed.
+		return ErrStatusChanged
+	}
+	if !patch.Status {
+		// A facts-only patch that matched nothing wrote values already stored.
+		return nil
+	}
+	if stored == requested {
+		// A status-only patch whose row already holds the requested state is
+		// API-CATALOG-002's repeatable no-op, not a lost race.
+		return nil
+	}
+	return ErrStatusChanged
 }
 
 func (r *catalogRepository) UpdateMarginOverride(
@@ -143,7 +195,16 @@ func (r *catalogRepository) UpdateMarginOverride(
 	if result.Error != nil {
 		return result.Error
 	}
-	if result.RowsAffected == 0 {
+	if result.RowsAffected > 0 {
+		return nil
+	}
+	// Re-setting the margin already stored reports zero rows on some drivers, so
+	// only a missing row is ErrProductGone (ADR 0008).
+	exists, err := database.RowExists(ctx, r.db, &entity.Product{}, id)
+	if err != nil {
+		return err
+	}
+	if !exists {
 		return ErrProductGone
 	}
 	return nil

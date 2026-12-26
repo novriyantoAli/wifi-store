@@ -4,7 +4,8 @@
 - **Date**: 2026-12-25
 - **Deciders**: Engineering (implementation review of `T-003`)
 - **Related ADRs**: [0006](0006-model-providers-as-an-aggregate-with-membership.md),
-  [0004](0004-credit-provider-earnings-at-provisioning.md)
+  [0004](0004-credit-provider-earnings-at-provisioning.md),
+  [0008](0008-report-a-write-that-matched-nothing.md)
 
 ## Context
 

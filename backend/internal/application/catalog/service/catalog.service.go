@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -14,10 +13,10 @@ import (
 	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
 	providerRepository "vibe-ddd-golang/internal/application/provider/repository"
 	"vibe-ddd-golang/internal/config"
+	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/response"
 
 	"go.uber.org/zap"
-	"gorm.io/gorm"
 )
 
 // ProviderGateway is the narrow slice of the provider aggregate the catalog needs:
@@ -76,9 +75,6 @@ func NewCatalogService(
 	return &catalogService{repo: repo, providers: providers, config: cfg, logger: logger}
 }
 
-// providerKeyPattern is API-STORE-001's path format for a Storefront key.
-var providerKeyPattern = regexp.MustCompile(`^[a-z0-9-]{6,40}$`)
-
 // Product fact bounds; they mirror the request tags and the API contract so the
 // service owns the rule even when it is called without a handler.
 const (
@@ -130,7 +126,6 @@ func (s *catalogService) Update(
 	if req == nil {
 		return nil, response.NewBadRequestException("product update is required")
 	}
-
 	product, err := s.productForProvider(ctx, providerID, productID)
 	if err != nil {
 		return nil, err
@@ -155,7 +150,7 @@ func (s *catalogService) Update(
 	// Bounds are checked when the request changes a fact. A patch that only moves
 	// the state must not be refused for a stored value, or a Product could never be
 	// archived because a bound tightened after it was created.
-	if changesFacts(patch) {
+	if patch.ChangesFacts() {
 		if err := validateFacts(&next); err != nil {
 			return nil, err
 		}
@@ -163,19 +158,12 @@ func (s *catalogService) Update(
 
 	// An empty PATCH asks for the current state back; the repository would write
 	// nothing, so neither does the log (API-CATALOG-002 is repeatable).
-	if !changesFacts(patch) && !patch.Status {
+	if !patch.ChangesFacts() && !patch.Status {
 		return productResponse(&next, provider.Margin), nil
 	}
 
 	if err := s.repo.Update(ctx, &next, patch); err != nil {
-		switch {
-		case errors.Is(err, repository.ErrStatusChanged):
-			return nil, response.NewBadRequestException(
-				"product moved on since it was read; retry")
-		case errors.Is(err, repository.ErrProductGone):
-			return nil, response.NewNotFoundException("product not found")
-		}
-		return nil, response.NewInternalServerException("failed to update product").WithCause(err)
+		return nil, mapWriteError(err, "failed to update product", "product not found")
 	}
 
 	s.logger.Info("Product updated",
@@ -190,13 +178,13 @@ func (s *catalogService) Storefront(
 	// API-STORE-001 fixes the path format at 6–40 characters of lower-case
 	// letters, digits, and hyphens. A key outside it cannot belong to any Provider,
 	// so it gets the same NOT_FOUND as an unknown one.
-	if !providerKeyPattern.MatchString(key) {
+	if !providerEntity.IsValidKey(key) {
 		return nil, response.NewNotFoundException("storefront not found")
 	}
 
 	provider, err := s.providers.GetByKey(ctx, key)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if database.IsNotFound(err) {
 			return nil, response.NewNotFoundException("storefront not found")
 		}
 		return nil, response.NewInternalServerException("failed to read provider").WithCause(err)
@@ -238,7 +226,7 @@ func (s *catalogService) SetProviderMargin(
 	}
 
 	if err := s.providers.UpdateMargin(ctx, providerID, *req.Margin); err != nil {
-		return nil, response.NewInternalServerException("failed to set provider margin").WithCause(err)
+		return nil, mapWriteError(err, "failed to set provider margin", "provider not found")
 	}
 
 	s.logger.Info("Provider margin set",
@@ -266,10 +254,7 @@ func (s *catalogService) SetProductMargin(
 	}
 
 	if err := s.repo.UpdateMarginOverride(ctx, product.ID, margin); err != nil {
-		if errors.Is(err, repository.ErrProductGone) {
-			return nil, response.NewNotFoundException("product not found")
-		}
-		return nil, response.NewInternalServerException("failed to set product margin").WithCause(err)
+		return nil, mapWriteError(err, "failed to set product margin", "product not found")
 	}
 	product.MarginOverride = margin
 
@@ -278,7 +263,8 @@ func (s *catalogService) SetProductMargin(
 }
 
 // Price reports the numbers an Order snapshots, without deciding whether the
-// Product may be bought; checkout owns that rule (T-007).
+// Product may be bought; checkout owns that rule (T-007). order.Checkout is its
+// caller once T-007 lands, so it is exported for that seam rather than for a route.
 func (s *catalogService) Price(ctx context.Context, productID uint) (*dto.PriceSnapshot, error) {
 	product, err := s.productByID(ctx, productID)
 	if err != nil {
@@ -293,27 +279,36 @@ func (s *catalogService) Price(ctx context.Context, productID uint) (*dto.PriceS
 	return &snapshot, nil
 }
 
+// productByID and productForProvider are the two Product reads the aggregate has.
+// They exist so a caller names what it is reading, and both answer through
+// mapReadError, so a new caller cannot refuse a missing Product differently.
 func (s *catalogService) productByID(
 	ctx context.Context, productID uint,
 ) (*entity.Product, error) {
-	return s.product(ctx, func() (*entity.Product, error) {
-		return s.repo.GetByID(ctx, productID)
-	})
-}
-
-// product maps the one read error every Product lookup can produce, so a new caller
-// cannot answer NOT_FOUND differently.
-func (s *catalogService) product(
-	ctx context.Context, read func() (*entity.Product, error),
-) (*entity.Product, error) {
-	product, err := read()
+	product, err := s.repo.GetByID(ctx, productID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, response.NewNotFoundException("product not found")
-		}
-		return nil, response.NewInternalServerException("failed to read product").WithCause(err)
+		return nil, mapReadError(err)
 	}
 	return product, nil
+}
+
+func (s *catalogService) productForProvider(
+	ctx context.Context, providerID, productID uint,
+) (*entity.Product, error) {
+	product, err := s.repo.GetByProviderAndID(ctx, providerID, productID)
+	if err != nil {
+		return nil, mapReadError(err)
+	}
+	return product, nil
+}
+
+// mapReadError turns the one read error a lookup can produce into the envelope code
+// the contract defines: a missing row is NOT_FOUND, anything else is internal.
+func mapReadError(err error) error {
+	if database.IsNotFound(err) {
+		return response.NewNotFoundException("product not found")
+	}
+	return response.NewInternalServerException("failed to read product").WithCause(err)
 }
 
 // carryFacts copies the facts a PATCH carries onto next and reports exactly those
@@ -339,30 +334,17 @@ func carryFacts(next *entity.Product, req *dto.UpdateProductRequest) repository.
 	return patch
 }
 
-// changesFacts reports whether the request replaces any declared fact.
-func changesFacts(patch repository.ProductPatch) bool {
-	return patch.Name || patch.Specifications || patch.ProfileRef || patch.BasePrice
-}
-
 func (s *catalogService) provider(
 	ctx context.Context, providerID uint,
 ) (*providerEntity.Provider, error) {
 	provider, err := s.providers.GetByID(ctx, providerID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if database.IsNotFound(err) {
 			return nil, response.NewNotFoundException("provider not found")
 		}
 		return nil, response.NewInternalServerException("failed to read provider").WithCause(err)
 	}
 	return provider, nil
-}
-
-func (s *catalogService) productForProvider(
-	ctx context.Context, providerID, productID uint,
-) (*entity.Product, error) {
-	return s.product(ctx, func() (*entity.Product, error) {
-		return s.repo.GetByProviderAndID(ctx, providerID, productID)
-	})
 }
 
 // isApproved reports whether a Provider may publish Products and be found at a
@@ -452,6 +434,22 @@ func validateFacts(product *entity.Product) error {
 		return response.NewBadRequestException("base_price must be positive and at most 10000000")
 	}
 	return nil
+}
+
+// mapWriteError turns a repository write error into the one envelope code the
+// contracts define (ADR 0008): a lost precondition is CONFLICT, a row that is gone
+// is NOT_FOUND, and anything else is an internal failure the caller names. One
+// mapper, so two operations on the same aggregate cannot answer the same race
+// differently.
+func mapWriteError(err error, failure, notFound string) error {
+	switch {
+	case errors.Is(err, repository.ErrStatusChanged):
+		return response.NewConflictException("product moved on since it was read; retry")
+	case errors.Is(err, repository.ErrProductGone), errors.Is(err, providerRepository.ErrProviderGone):
+		return response.NewNotFoundException(notFound)
+	default:
+		return response.NewInternalServerException(failure).WithCause(err)
+	}
 }
 
 // priceOf is the one visible price rule: base price plus the override when set,

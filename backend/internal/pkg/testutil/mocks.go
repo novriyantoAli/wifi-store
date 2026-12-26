@@ -360,8 +360,10 @@ func (m *MockProviderRepository) Create(ctx context.Context, provider *providerE
 	return m.Called(ctx, provider).Error(0)
 }
 
-func (m *MockProviderRepository) Update(ctx context.Context, provider *providerEntity.Provider) error {
-	return m.Called(ctx, provider).Error(0)
+func (m *MockProviderRepository) Decide(
+	ctx context.Context, provider *providerEntity.Provider, from providerEntity.ProviderStatus,
+) error {
+	return m.Called(ctx, provider, from).Error(0)
 }
 
 func (m *MockProviderRepository) UpdateSwitches(

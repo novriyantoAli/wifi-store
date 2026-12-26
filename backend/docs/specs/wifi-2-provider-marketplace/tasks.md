@@ -4,9 +4,9 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Design**: [design.md](design.md)
-- **Requirements revision**: 1
-- **Contract revision**: 1
-- **Design revision**: 1
+- **Requirements revision**: 2
+- **Contract revision**: 2
+- **Design revision**: 2
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Design status**: Approved
@@ -25,12 +25,12 @@
 ## Coverage
 
 Every acceptance criterion appears once. The foundation task recorded its verification in `E-01`,
-`T-001` in `E-02`, `T-002` in `E-03`, `T-004` in `E-04`, and `T-003` in `E-05`; every other
+`T-001` in `E-02`, `T-002` in `E-03`, `T-004` in `E-04`, and `T-003` in `E-05`–`E-06`; every other
 acceptance criterion still awaits its owner's evidence.
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
 | `AC-PROV-001` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | E-02 |
-| `AC-PROV-002` | API-STORE-001, API-ORDER-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound | `E-05` |
+| `AC-PROV-002` | API-STORE-001, API-ORDER-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | Storefront half: TestStorefront_UnapprovedProviderIsNotFound. Checkout half (TestCheckout_UnapprovedProviderRejected) is `T-007`'s | `E-05` |
 | `AC-PROV-003` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_GrantsProviderRole | E-02 |
 | `AC-PROV-004` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_BankHolderMismatchRejected | E-02 |
 | `AC-PROV-005` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_RejectRecordsReason | E-02 |
@@ -41,17 +41,17 @@ acceptance criterion still awaits its owner's evidence.
 | `AC-PROV-010` | API-PROV-004 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_Independent | E-02 |
 | `AC-PROV-011` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_CrossProviderForbidden | `E-03` |
 | `AC-PROV-012` | API-PROV-005 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_MissingMembershipForbidden | `E-03` |
-| `AC-PROV-013` | API-PROV-003, API-SETTLE-004 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_ProviderCannotDecide | `E-03` |
+| `AC-PROV-013` | API-PROV-003, API-SETTLE-004, API-CATALOG-001, API-CATALOG-002 | `T-002` | [#29](https://github.com/novriyantoAli/wifi-store/issues/29) | TestProviderScope_ProviderCannotDecide | `E-03` |
 | `AC-CATALOG-001` | API-CATALOG-001, API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductCreate_RequiresDeclaredFacts | `E-05` |
 | `AC-CATALOG-002` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductPublish_RequiresApprovedProvider | `E-05` |
-| `AC-CATALOG-003` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductArchive_HidesFromStorefront, TestProductStatus_OnlyListedTransitions | `E-05` |
+| `AC-CATALOG-003` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | Storefront half: TestProductArchive_HidesFromStorefront, TestProductStatus_OnlyListedTransitions. "Orders already accepted are unaffected" needs the `orders` table and is `T-007`'s | `E-05` |
 | `AC-CATALOG-004` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_UnknownProductNotFound | — |
-| `AC-CATALOG-005` | API-CATALOG-003, API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProviderMarginDefault | `E-05` |
+| `AC-CATALOG-005` | API-CATALOG-003, API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProviderMarginDefault (`E-05`); TestPrice_ProviderMarginChangeRepricesTheStorefront (`E-06`) | `E-05`, `E-06` |
 | `AC-CATALOG-006` | API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProductOverrideWins, TestProductUpdate_KeepsAdminMarginOverride, TestCatalogRepository_UpdateKeepsAdminMargin | `E-05` |
 | `AC-CATALOG-007` | API-CATALOG-003, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_RejectsOutOfBounds | `E-05` |
 | `AC-CATALOG-008` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestOrder_SnapshotUnaffectedByPriceChange | — |
 | `AC-CATALOG-009` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_ChargesDisplayedFinalPrice | — |
-| `AC-CATALOG-010` | API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_ProviderRoleForbidden | `E-05` |
+| `AC-CATALOG-010` | API-CATALOG-002, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_ProviderRoleForbidden (`E-05`); TestCatalogUpdate_ProviderMarginIsForbidden, TestCatalogUpdate_ProviderMarginForbiddenEndToEnd (`E-06`); TestCatalogCreate_ProviderMarginIsForbidden (`E-07`) | `E-05`, `E-06`, `E-07` |
 | `AC-STORE-001` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_ListsPublishedProducts | `E-05` |
 | `AC-STORE-002` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound | `E-05` |
 | `AC-STORE-003` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_OmitsPrivateFields | `E-05` |
@@ -113,7 +113,8 @@ acceptance criterion still awaits its owner's evidence.
 ## Evidence Log
 
 Nothing had been run when this package was written. Each completed task appends one row here with
-the command, the commit, and the observed result.
+the command, the commit, and the observed result; a task that runs more than one round therefore
+owns more than one row (`T-003` has `E-05` and `E-06`).
 
 | ID | Command | Commit | Observed result |
 |---|---|---|---|
@@ -124,7 +125,9 @@ the command, the commit, and the observed result.
 
 | `E-04` | `go test -race ./internal/application/wallet/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_wallet_ledger`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `374ec6b` | wallet package/handler/repository/service `ok` under `-race` (`TestLedger_BalanceIsSumOfEntries`, `TestLedger_WriteLogCarriesNoSensitiveFields`, `TestCheckout_InsufficientBalanceWritesNothing`, `TestWallet_OtherAccountNotFound`, `TestWallet_NoSensitiveFields`); full suite `ok` under `-race` incl. `test/integration`; vet silent; build ok; lint `0 issues`; Swagger shows `GET /wallet` with no drift; migration `20261224141145_add_wallet_ledger` applies, rolls back, and reapplies cleanly and status shows 4 applied / 0 pending; all four repo checks pass |
 
-| `E-05` | `go test -race ./internal/application/catalog/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_product_catalog`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh`; booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `e674447` | catalog handler, repository, and service `ok` under `-race` (`TestProductCreate_RequiresDeclaredFacts`, `TestProductPublish_RequiresApprovedProvider`, `TestProductArchive_HidesFromStorefront`, `TestPrice_ProviderMarginDefault`, `TestPrice_ProductOverrideWins`, `TestMargin_RejectsOutOfBounds`, `TestStorefront_ListsPublishedProducts`, `TestStorefront_UnapprovedProviderIsNotFound`, `TestStorefront_OmitsPrivateFields`, `TestStorefront_SalesSuspendedNotPurchasable`, and after the review fixes `TestCatalogRepository_CreateAndGet`, `TestCatalogRepository_GetByProviderAndIDScopesRead`, `TestCatalogRepository_ListPublishedByProvider`, `TestCatalogRepository_UpdateKeepsAdminMargin`, `TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts`, `TestProductUpdate_KeepsAdminMarginOverride`, `TestProductStatus_OnlyListedTransitions`, `TestCatalogRepository_UpdateStatusOnlyKeepsFacts`, `TestProviderDecision_KeepsMargin`); the Storefront margin route refuses a `provider` Role (`TestMargin_ProviderRoleForbidden` in `internal/server/api`); full suite `ok` under `-race` (incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists `POST /provider/products`, `PATCH /provider/products/{id}`, `PATCH /admin/providers/{id}/margin`, `PATCH /admin/products/{id}/margin`, and `GET /storefront/{provider_key}` with no drift; migration `20261224213250_add_product_catalog` (products table with jsonb `specifications`) applies, rolls back, and reapplies cleanly and status shows 5 applied / 0 pending; all four repo checks pass; booted API: `/healthz` `200`, public Storefront `404 NOT_FOUND` and protected catalog routes `401 UNAUTHORIZED` without a token |
+| `E-05` | `go test -race ./internal/application/catalog/...`, `go test -race ./...`, `go vet ./...`, `make build`, `make lint`, `make swagger-gen`, `make migrate-diff NAME=add_product_catalog`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh`; booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false` | `10e98fb` | catalog handler, repository, and service `ok` under `-race` (`TestProductCreate_RequiresDeclaredFacts`, `TestProductPublish_RequiresApprovedProvider`, `TestProductArchive_HidesFromStorefront`, `TestPrice_ProviderMarginDefault`, `TestPrice_ProductOverrideWins`, `TestMargin_RejectsOutOfBounds`, `TestStorefront_ListsPublishedProducts`, `TestStorefront_UnapprovedProviderIsNotFound`, `TestStorefront_OmitsPrivateFields`, `TestStorefront_SalesSuspendedNotPurchasable`, and after the review fixes `TestCatalogRepository_CreateAndGet`, `TestCatalogRepository_GetByProviderAndIDScopesRead`, `TestCatalogRepository_ListPublishedByProvider`, `TestCatalogRepository_UpdateKeepsAdminMargin`, `TestCatalogRepository_UpdateMarginOverrideKeepsDeclaredFacts`, `TestProductUpdate_KeepsAdminMarginOverride`, `TestProductStatus_OnlyListedTransitions`, `TestCatalogRepository_UpdateStatusOnlyKeepsFacts`, `TestProviderDecision_KeepsMargin`); the Storefront margin route refuses a `provider` Role (`TestMargin_ProviderRoleForbidden` in `internal/server/api`); full suite `ok` under `-race` (incl. `test/integration`); vet silent; build ok; lint `0 issues`; Swagger lists `POST /provider/products`, `PATCH /provider/products/{id}`, `PATCH /admin/providers/{id}/margin`, `PATCH /admin/products/{id}/margin`, and `GET /storefront/{provider_key}` with no drift; migration `20261224213250_add_product_catalog` (products table with jsonb `specifications`) applies, rolls back, and reapplies cleanly and status shows 5 applied / 0 pending; all four repo checks pass; booted API: `/healthz` `200`, public Storefront `404 NOT_FOUND` and protected catalog routes `401 UNAUTHORIZED` without a token |
+| `E-06` | `go build ./...`, `go vet ./...`, `gofmt -l internal/`, `go test ./...`, `go test -race ./...`, `make build`, `golangci-lint run`, `make swagger-gen`, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `2ba355b` | build ok; vet silent; gofmt reports nothing; full suite `ok` with and without `-race`; Swagger regenerated so `PATCH /provider/products/{id}` documents `403` (Admin margin) and `409` (lost update) with no drift; new proofs: `TestCatalogUpdate_ProviderMarginIsForbidden` and `TestCatalogUpdate_ProviderMarginForbiddenEndToEnd` (`403`, nothing stored, a fact still applies), `TestProductUpdate_LostStatusRaceIsConflict` (`409`), `TestCatalogRepository_DeletingTheProductReportsGone` and `TestProviderRepository_DeletingTheProviderReportsGone` (`404`), `TestCatalogRepository_RepeatingTheStatusIsANoOp`, `TestCatalogRepository_RepeatingTheMarginIsANoOp`, and `TestProviderRepository_RewritingTheSameSwitchesIsANoOp` (a repeated write is a no-op), `TestPrice_ProviderMarginChangeRepricesTheStorefront` (API-CATALOG-003 reprices only the Products without an override); lint `0 issues`; all four repo checks pass. Not run here: the migration and booted-API probes `E-05` records, which this round does not change |
+| `E-07` | `go build ./...`, `go vet ./...`, `gofmt -l internal/`, `go test ./...`, `go test -race ./...`, `make build`, `golangci-lint run`, `make swagger-gen`, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `6eadfe3` | build ok; vet silent; gofmt reports nothing; full suite `ok` with and without `-race`; lint `0 issues`; Swagger regenerated (the `403` description and `409` are unchanged in shape); new proofs: `TestCatalogRepository_FactsWithALostStatusRaceReportTheRace` (a rename carried with a lost publish is `409` and the rename is not stored), `TestProductUpdate_DeletedProductIsNotFound` (`404`), `TestCatalogCreate_ProviderMarginIsForbidden` (`403` on the create route); all four repo checks pass. Not run here: the migration and booted-API probes `E-05` records |
 
 ## Task Graph
 
@@ -212,7 +215,7 @@ the block stays where it is; the graph below shows the real order.
       yet; the rule is proved where it originates — two memberships resolve to two Provider ids
       (`TestProviderScope_CrossProviderForbidden`) and a request-supplied `provider_id` is ignored
       (`TestProviderOwnProfile_UsesScopeFromPrincipal`), with the owning tickets re-proving it
-      end-to-end. `AC-CATALOG-010`'s margin route is T-003's (`API-CATALOG-004`): it is proved here
+      end-to-end. `AC-CATALOG-010`'s margin routes are T-003's (`API-CATALOG-004`, and `API-CATALOG-002` from the Product side): it is proved here
       at the admin group (`TestAdminGroup_RejectsStaffRoles`), which T-003 mounts that route on.
       The Customer-Service group is declared with the other groups in the composition root but
       mounts no route until T-005/T-010; its gate is proved by `TestRequireRole_*`. `API-PROV-005`
@@ -267,7 +270,7 @@ the block stays where it is; the graph below shows the real order.
       `GET /api/v1/storefront/kopi-net` `404 NOT_FOUND` without a token, protected
       `POST /api/v1/provider/products` and `PATCH /api/v1/admin/providers/1/margin` `401
       UNAUTHORIZED` (see `E-05`)
-    - PR/commit: `e674447`
+    - PR/commit: `10e98fb`
     - Deviations: `AC-PROV-002`'s Storefront half is proved here
       (`TestStorefront_UnapprovedProviderIsNotFound`); its checkout half
       (`TestCheckout_UnapprovedProviderRejected`) stays with T-006/T-007. `AC-CATALOG-001`'s
@@ -276,7 +279,10 @@ the block stays where it is; the graph below shows the real order.
       `TestCatalogCreate_InvalidPayload`. `AC-CATALOG-003` proves only the Storefront
       disappearance; "Orders already accepted are unaffected" is the Order snapshot T-007 owns.
       `AC-CATALOG-005`/`AC-CATALOG-006` read the price through the Create/Update responses and the
-      Storefront list because the approved contract defines no GET Product operation. `AC-CATALOG-007`
+      Storefront list because the approved contract defines no GET Product operation;
+      `AC-CATALOG-005` also drives the operation its row names, setting the Provider default through
+      `SetProviderMargin` and reading the repriced Storefront afterwards
+      (`TestPrice_ProviderMarginChangeRepricesTheStorefront`). `AC-CATALOG-007`
       uses the confirmed default bounds `marketplace.margin_min`/`margin_max` (`0`–`100000`); both
       operations reject out of bounds and write nothing. Provider margin writes go through the narrow
       `provider.repository.UpdateMargin`, so the Provider service keeps its own invariants; ADR 0006
@@ -299,12 +305,37 @@ the block stays where it is; the graph below shows the real order.
       table including the states it must reject (`TestCanTransition_IsTheWholeMatrix`,
       `TestResolveStatus_RefusesTheValuesTheContractDoesNotOffer`), and an empty patch is proved to
       write nothing at the repository (`TestCatalogRepository_EmptyPatchWritesNothing`). Two review
-      points are recorded rather than changed: the `dto` `validate` bounds are counted in
-      now writes only while the Provider is still `pending` (`TestProviderRepository_DecisionRefusesANonPendingProvider`),
-      which turns two racing decisions into the `409` the provider contract already defines.
-      `AC-CATALOG-010`'s margin-route gate was `E-03`'s while no test addressed the margin routes;
-      this ticket adds `TestMargin_ProviderRoleForbidden` on both margin routes, so the row now owns
-      its evidence. The review of this ticket fixed two defects rather than deferring them:
+      points are worth recording. The first: the `dto` `validate` bounds are counted in runes, and
+      `validateFacts` counts the same way, so a 120-character non-ASCII name that the transport
+      accepted is not refused one layer down (`TestProductCreate_CountsCharactersNotBytes`,
+      `TestBounds_MatchTheRequestTags`). The second: both repositories now answer a write that
+      matched nothing the way ADR 0008 decides — gone is `404`, a lost precondition is `409`, and a
+      repeat is a no-op — proved by
+      `TestProviderRepository_DecisionRefusesANonPendingProvider`,
+      `TestCatalogRepository_StatusWriteRefusesAStaleState`,
+      `TestCatalogRepository_DeletingTheProductReportsGone`,
+      `TestCatalogRepository_RepeatingTheStatusIsANoOp`, and
+      `TestProviderRepository_DeletingTheProviderReportsGone`.
+      The second review round adds `TestPrice_ProviderMarginChangeRepricesTheStorefront`,
+      `TestCatalogUpdate_ProviderMarginIsForbidden`, `TestCatalogUpdate_ProviderMarginForbiddenEndToEnd`,
+      `TestProductUpdate_LostStatusRaceIsConflict`, `TestCatalogRepository_DeletingTheProductReportsGone`,
+      `TestCatalogRepository_RepeatingTheStatusIsANoOp`,
+      `TestCatalogRepository_RepeatingTheMarginIsANoOp`,
+      `TestProviderRepository_DeletingTheProviderReportsGone`, and
+      `TestProviderRepository_RewritingTheSameSwitchesIsANoOp`, all recorded in `E-06`
+      (`2ba355b`). `E-05` keeps citing `10e98fb`, which is where the tests it names live. `AC-CATALOG-010`'s margin-route gate was `E-03`'s
+      while no test addressed the margin routes;
+      this ticket adds `TestMargin_ProviderRoleForbidden` on both margin routes. The criterion has
+      two halves and both are now proved: a Provider Role cannot reach either Admin margin operation
+      (`TestMargin_ProviderRoleForbidden`), and a Provider that sends `margin` on its own Product is
+      refused with `403 FORBIDDEN` instead of the field being dropped by the decoder
+      (`TestCatalogUpdate_ProviderMarginIsForbidden` on the update route,
+      `TestCatalogCreate_ProviderMarginIsForbidden` on the create route, and
+      `TestCatalogUpdate_ProviderMarginForbiddenEndToEnd` through the composed route).
+      A later round closed a defect this one introduced: a patch that carries facts together with a
+      status change is one statement, so a lost race dropped both and was answered as a no-op; it is
+      now `409` (`TestCatalogRepository_FactsWithALostStatusRaceReportTheRace`), and the `404` mapping
+      for a deleted Product has its own proof (`TestProductUpdate_DeletedProductIsNotFound`). The review of this ticket fixed two defects rather than deferring them:
       `CatalogRepository.Update` now names the columns a Provider owns, so a Provider edit can no
       longer rewrite `margin_override` from its earlier read and discard an Admin margin
       (`TestCatalogRepository_UpdateKeepsAdminMargin`), and `UpdateMarginOverride` writes that one
@@ -316,15 +347,17 @@ the block stays where it is; the graph below shows the real order.
       (`TestProductStatus_OnlyListedTransitions`). A transition outside the matrix is
       `400 INVALID_PAYLOAD`, the code `API-CATALOG-002`'s failure table already carries: the contract
       lists no separate code for an illegal transition, so none is added. The same
-      lost-update class was closed one file over: `provider.repository.Update` now writes only the
+      lost-update class was closed one file over: `provider.repository.Decide` now writes only the
       decision columns, so an approve/reject cannot revert a margin set in between
       (`TestProviderDecision_KeepsMargin`), and the Product write selects only the columns a request
       carried, so a rename cannot write back the status another request just changed
       (`TestCatalogRepository_UpdateStatusOnlyKeepsFacts`). Two handler helpers every domain had
       copied — `parseID` and `providerScope` — now live at the shared seams
       (`reqbind.PathID`, `response.RequireProviderScope`), so the catalog handler keeps no private
-      copy; its tests drive `testutil.MockCatalogService` instead of a package-local stub, and a
-      transition outside the matrix is `409` seen above. `AC-CATALOG-010`'s test
+      copy; its tests drive `testutil.MockCatalogService` instead of a package-local stub. A lost
+      update is a conflict, not a malformed request: `ErrStatusChanged` answers `409 CONFLICT`, the
+      code the provider decision already uses for the same race
+      (`TestProductUpdate_LostStatusRaceIsConflict`), while a deleted Product stays `404`. `AC-CATALOG-010`'s test
       (`TestMargin_ProviderRoleForbidden`) now exists on both margin routes instead of being cited
       before it did, and `API-CATALOG-004`'s `margin` is published as `x-nullable` so a generated client
       can express "clear the override". The price rule is one named value (`priceOf`) plus

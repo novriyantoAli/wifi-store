@@ -1,17 +1,13 @@
 package service
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 
+	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
+
 	"github.com/stretchr/testify/assert"
 )
-
-// storefrontKey is the path format API-STORE-001 accepts, repeated here because
-// the generator has to stay inside it: a key outside the window turns an approved
-// Provider's Storefront into a permanent NOT_FOUND (AC-STORE-001).
-var storefrontKey = regexp.MustCompile(`^[a-z0-9-]{6,40}$`)
 
 func TestSlugify_StaysInsideTheStorefrontKeyWindow(t *testing.T) {
 	cases := map[string]string{
@@ -20,18 +16,26 @@ func TestSlugify_StaysInsideTheStorefrontKeyWindow(t *testing.T) {
 		"  Kopi   Net  ":             "padded input",
 		"Kopi Net Digital Nusantara": "a long name",
 		"!!":                         "a name with no usable characters",
-		strings.Repeat("Kopi ", 40):  "a name at the API's 150-character ceiling",
+		strings.Repeat("a", 150):     "a name at the API's 150-character ceiling",
 	}
 
 	for name, why := range cases {
 		key := slugify(name)
-		assert.Regexp(t, storefrontKey, key, "%s (%s)", name, why)
+		assert.True(t, providerEntity.IsValidKey(key), "%s (%s)", name, why)
 		assert.Equal(t, key, slugify(name), "a key must be reproducible for the same name")
 	}
 
 	// Different short names still get different keys, so the padding cannot collide
 	// them onto one Storefront.
 	assert.NotEqual(t, slugify("Kopi"), slugify("Teh"))
-	assert.LessOrEqual(t, len(slugify(strings.Repeat("Kopi ", 40))), maxProviderKeyLength-keySuffixRoom,
+	assert.LessOrEqual(t, len(slugify(strings.Repeat("a", 150))),
+		providerEntity.MaxKeyLength-keySuffixRoom,
 		"the ceiling leaves room for uniqueKey's suffix")
+
+	// The writer and the reader share one window, so a key the generator produces
+	// is a key the Storefront accepts (AC-STORE-001).
+	for name := range cases {
+		assert.True(t, providerEntity.IsValidKey(slugify(name)),
+			"the Storefront must accept every key the generator produces: %q", name)
+	}
 }

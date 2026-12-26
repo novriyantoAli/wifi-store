@@ -5,6 +5,7 @@ import (
 
 	"vibe-ddd-golang/internal/application/payment/dto"
 	"vibe-ddd-golang/internal/application/payment/entity"
+	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
 	userDto "vibe-ddd-golang/internal/application/user/dto"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
 )
@@ -70,5 +71,26 @@ func CreatePaymentFilterFixture() *dto.PaymentFilter {
 		UserID:   1,
 		Page:     1,
 		PageSize: 10,
+	}
+}
+
+// CreateProviderFixture builds a pending Provider with the bank, contact, and
+// adapter values the specs treat as private. Every package that seeds a Provider
+// goes through it, so a new required column is added in one place instead of three
+// near-identical literals drifting apart. Timestamps are left zero so GORM stamps
+// them: a fixture that pinned time.Now() would make two seeds compete on ordering
+// and the caller could not choose a time it wants to assert.
+func CreateProviderFixture(key, name string, ownerID uint) *providerEntity.Provider {
+	return &providerEntity.Provider{
+		Key:               key,
+		Name:              name,
+		LegalName:         name + " Digital",
+		Status:            providerEntity.ProviderStatusPending,
+		OwnerUserID:       ownerID,
+		BankName:          "BCA",
+		BankAccountNumber: "1234567890",
+		BankAccountHolder: name + " Digital",
+		ContactPhone:      "081234567890",
+		AdapterKind:       providerEntity.AdapterKindPull,
 	}
 }
