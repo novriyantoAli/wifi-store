@@ -34,8 +34,8 @@ type DebitResult struct {
 
 // RefundInput is the cancellation seam: it returns one Order's final price to
 // its Account's Wallet. Amount is positive and the ledger stores it as a positive
-// reversal, so the ledger's unique (owner, reference, kind) key makes a second
-// refund impossible.
+// KindRefund entry, so the ledger's unique (owner, reference, kind) key makes a
+// second refund impossible.
 type RefundInput struct {
 	AccountID   uint
 	Amount      int64
@@ -61,7 +61,7 @@ type WalletService interface {
 	// negative checkout entry (AC-WALLET-002).
 	Debit(ctx context.Context, req *DebitInput) (*DebitResult, error)
 	// Refund is the cancellation seam T-007 calls inside its own transaction. It
-	// appends one positive reversal for the Order and writes no Provider Balance
+	// appends one positive refund for the Order and writes no Provider Balance
 	// entry (AC-ORDER-013).
 	Refund(ctx context.Context, req *RefundInput) (*RefundResult, error)
 }
@@ -108,14 +108,8 @@ func (s *walletService) Debit(
 	if req == nil {
 		return nil, response.NewBadRequestException("debit request is required")
 	}
-	if req.AccountID == 0 {
-		return nil, response.NewBadRequestException("account id is required")
-	}
-	if req.Amount <= 0 {
-		return nil, response.NewBadRequestException("debit amount must be positive")
-	}
-	if req.ReferenceID == 0 {
-		return nil, response.NewBadRequestException("debit reference is required")
+	if err := validateMovement("debit", req.AccountID, req.Amount, req.ReferenceID); err != nil {
+		return nil, err
 	}
 
 	owner := account(entity.OwnerTypeAccount, req.AccountID)
@@ -129,29 +123,9 @@ func (s *walletService) Debit(
 		ReferenceID:   req.ReferenceID,
 	}
 
-	var balance int64
-	err := s.tx.Transaction(ctx, func(ctx context.Context) error {
-		if err := s.repo.LockOwner(ctx, owner); err != nil {
-			return err
-		}
-		current, err := s.repo.Balance(ctx, owner)
-		if err != nil {
-			return err
-		}
-		if current < req.Amount {
-			return response.NewInsufficientBalanceException("wallet balance is insufficient")
-		}
-		if err := s.repo.Create(ctx, entry); err != nil {
-			return err
-		}
-		balance = current + entry.Amount
-		return nil
-	})
+	balance, err := s.append(ctx, owner, entry, "debit")
 	if err != nil {
-		if appErr, ok := response.As(err); ok {
-			return nil, appErr
-		}
-		return nil, response.NewInternalServerException("failed to debit wallet").WithCause(err)
+		return nil, err
 	}
 
 	return &DebitResult{
@@ -168,21 +142,15 @@ func (s *walletService) Refund(
 	if req == nil {
 		return nil, response.NewBadRequestException("refund request is required")
 	}
-	if req.AccountID == 0 {
-		return nil, response.NewBadRequestException("account id is required")
-	}
-	if req.Amount <= 0 {
-		return nil, response.NewBadRequestException("refund amount must be positive")
-	}
-	if req.ReferenceID == 0 {
-		return nil, response.NewBadRequestException("refund reference is required")
+	if err := validateMovement("refund", req.AccountID, req.Amount, req.ReferenceID); err != nil {
+		return nil, err
 	}
 
 	owner := account(entity.OwnerTypeAccount, req.AccountID)
 	entry := &entity.LedgerEntry{
 		OwnerType:     owner.Type,
 		OwnerID:       owner.ID,
-		Kind:          entity.KindReversal,
+		Kind:          entity.KindRefund,
 		Amount:        req.Amount,
 		Currency:      entity.CurrencyIDR,
 		ReferenceType: entity.ReferenceTypeOrder,
@@ -190,6 +158,42 @@ func (s *walletService) Refund(
 		Memo:          req.Memo,
 	}
 
+	balance, err := s.append(ctx, owner, entry, "refund")
+	if err != nil {
+		return nil, err
+	}
+
+	return &RefundResult{
+		AccountID:      req.AccountID,
+		RefundedAmount: req.Amount,
+		Balance:        balance,
+		Entry:          entryResponse(entry),
+	}, nil
+}
+
+// validateMovement is the shape every wallet movement refuses: no owner, a
+// non-positive amount, or no source. The noun keeps the message naming the
+// operation the caller invoked rather than the shared path behind it.
+func validateMovement(noun string, accountID uint, amount int64, referenceID uint) error {
+	if accountID == 0 {
+		return response.NewBadRequestException("account id is required")
+	}
+	if amount <= 0 {
+		return response.NewBadRequestException(noun + " amount must be positive")
+	}
+	if referenceID == 0 {
+		return response.NewBadRequestException(noun + " reference is required")
+	}
+	return nil
+}
+
+// append is the one money-movement path a debit and a refund share: lock the
+// owner's ledger rows, read the balance, refuse a movement that would overdraw the
+// Wallet, insert the entry, and report the balance - all inside the caller's
+// transaction. Sign is the entry's, so the shortfall test cannot fire for a refund.
+func (s *walletService) append(
+	ctx context.Context, owner entity.LedgerOwner, entry *entity.LedgerEntry, noun string,
+) (int64, error) {
 	var balance int64
 	err := s.tx.Transaction(ctx, func(ctx context.Context) error {
 		if err := s.repo.LockOwner(ctx, owner); err != nil {
@@ -199,6 +203,9 @@ func (s *walletService) Refund(
 		if err != nil {
 			return err
 		}
+		if entry.Amount < 0 && current < -entry.Amount {
+			return response.NewInsufficientBalanceException("wallet balance is insufficient")
+		}
 		if err := s.repo.Create(ctx, entry); err != nil {
 			return err
 		}
@@ -207,17 +214,11 @@ func (s *walletService) Refund(
 	})
 	if err != nil {
 		if appErr, ok := response.As(err); ok {
-			return nil, appErr
+			return 0, appErr
 		}
-		return nil, response.NewInternalServerException("failed to refund wallet").WithCause(err)
+		return 0, response.NewInternalServerException("failed to " + noun + " wallet").WithCause(err)
 	}
-
-	return &RefundResult{
-		AccountID:      req.AccountID,
-		RefundedAmount: req.Amount,
-		Balance:        balance,
-		Entry:          entryResponse(entry),
-	}, nil
+	return balance, nil
 }
 
 func account(ownerType entity.OwnerType, id uint) entity.LedgerOwner {

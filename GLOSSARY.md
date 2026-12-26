@@ -139,6 +139,11 @@ _Avoid_: Account (when the Provider case matters), owner id
 Money added to a **Wallet**.
 _Avoid_: Deposit, refill, isi ulang, top up (as noun)
 
+**Refund**:
+An **Order**'s final price returned to the paying **Wallet** when the Order is cancelled before
+dispatch. A **Ledger Entry** of kind `refund`, signed positive.
+_Avoid_: Reversal (a Provider earning's counterpart), chargeback, cashback
+
 **Transfer**:
 Money moved from one **Wallet** to another.
 _Avoid_: P2P, send money, remittance

@@ -181,10 +181,10 @@ func TestWalletDebit_RejectsInvalidRequest(t *testing.T) {
 	assert.Equal(t, int64(50000), balance)
 }
 
-// AC-ORDER-013 at the wallet seam: cancellation appends one positive reversal for
+// AC-ORDER-013 at the wallet seam: cancellation appends one positive refund for
 // the Order and leaves the balance back where the checkout found it. No Provider
 // Balance entry is written by a customer cancellation.
-func TestWalletRefund_AppendsReversalEntry(t *testing.T) {
+func TestWalletRefund_AppendsRefundEntry(t *testing.T) {
 	ctx := context.Background()
 	svc, repo := newService(t)
 	credit(t, repo, 5, 50000)
@@ -198,7 +198,7 @@ func TestWalletRefund_AppendsReversalEntry(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(20000), res.RefundedAmount)
 	assert.Equal(t, int64(50000), res.Balance)
-	assert.Equal(t, "reversal", res.Entry.Kind)
+	assert.Equal(t, "refund", res.Entry.Kind)
 	assert.Equal(t, int64(20000), res.Entry.Amount)
 	assert.Equal(t, "order", res.Entry.ReferenceType)
 	assert.Equal(t, uint(77), res.Entry.ReferenceID)
@@ -206,7 +206,7 @@ func TestWalletRefund_AppendsReversalEntry(t *testing.T) {
 	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
 	require.NoError(t, err)
 	require.Len(t, entries, 3)
-	assert.Equal(t, entity.KindReversal, entries[2].Kind)
+	assert.Equal(t, entity.KindRefund, entries[2].Kind)
 	assert.Equal(t, int64(20000), entries[2].Amount)
 
 	providerEntries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeProvider, 7))

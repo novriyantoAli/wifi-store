@@ -95,21 +95,25 @@ func TestOrderRepository_CancelIfPaidOutcomes(t *testing.T) {
 	paid := newOrder(5, "paid-key")
 	require.NoError(t, repo.Create(ctx, paid))
 
-	require.NoError(t, repo.CancelIfPaid(ctx, paid.ID, 5, at))
+	require.NoError(t, repo.CancelIfPaid(ctx, paid.ID, 5, entity.OrderStatusPaid, at))
 	stored, err := repo.GetByAccountAndID(ctx, 5, paid.ID)
 	require.NoError(t, err)
 	assert.Equal(t, entity.OrderStatusCancelled, stored.Status)
 	assert.Equal(t, at.Unix(), stored.UpdatedAt.Unix(), "the cancel stamps updated_at")
 
-	assert.ErrorIs(t, repo.CancelIfPaid(ctx, paid.ID, 5, at), repository.ErrOrderCancelled)
-	assert.ErrorIs(t, repo.CancelIfPaid(ctx, paid.ID, 6, at), repository.ErrOrderGone)
+	assert.ErrorIs(t, repo.CancelIfPaid(ctx, paid.ID, 5, entity.OrderStatusPaid, at),
+		repository.ErrOrderCancelled)
+	assert.ErrorIs(t, repo.CancelIfPaid(ctx, paid.ID, 6, entity.OrderStatusPaid, at),
+		repository.ErrOrderGone)
 
 	dispatched := newOrder(5, "dispatched-key")
 	dispatched.Status = entity.OrderStatusProvisioning
 	require.NoError(t, repo.Create(ctx, dispatched))
-	assert.ErrorIs(t, repo.CancelIfPaid(ctx, dispatched.ID, 5, at), repository.ErrOrderDispatched)
+	assert.ErrorIs(t, repo.CancelIfPaid(ctx, dispatched.ID, 5, entity.OrderStatusPaid, at),
+		repository.ErrOrderPreconditionChanged)
 
-	assert.ErrorIs(t, repo.CancelIfPaid(ctx, 999, 5, at), repository.ErrOrderGone)
+	assert.ErrorIs(t, repo.CancelIfPaid(ctx, 999, 5, entity.OrderStatusPaid, at),
+		repository.ErrOrderGone)
 }
 
 func TestOrderRepository_TimelineOrdered(t *testing.T) {

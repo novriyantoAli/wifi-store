@@ -92,7 +92,7 @@ func (h *OrderHandler) Checkout(c *gin.Context) {
 // @Security BearerAuth
 // @Param id path int true "Order ID"
 // @Param cancel body dto.CancelRequest false "Optional cancellation reason"
-// @Success 200 {object} types.ResponseAPI "Cancelled Order with refunded: true"
+// @Success 200 {object} types.ResponseAPI "Cancelled Order; refunded is false when the cancel already happened"
 // @Failure 400 {object} types.ResponseAPI "Invalid reason or path id"
 // @Failure 401 {object} types.ResponseAPI "Authentication required"
 // @Failure 404 {object} types.ResponseAPI "Order not found or owned by another Account"

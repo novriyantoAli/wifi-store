@@ -95,6 +95,16 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
+	return newHarnessWithOrders(t, nil)
+}
+
+// newHarnessWithOrders lets a test wrap the real repository, so a rule the service
+// applies to a miss the harness cannot stage (a lost conditional move) is exercised
+// against the real one for everything else.
+func newHarnessWithOrders(
+	t *testing.T, wrap func(repository.OrderRepository) repository.OrderRepository,
+) *harness {
+	t.Helper()
 	db, err := testutil.SetupTestDatabase()
 	require.NoError(t, err)
 	require.NoError(t, testutil.PinSQLitePool(db.DB))
@@ -107,8 +117,12 @@ func newHarness(t *testing.T) *harness {
 	catalog := &fakeCatalog{snapshot: defaultSnapshot()}
 	providers := &fakeProviders{provider: defaultProvider()}
 	sessions := &fakeSessions{session: defaultSession()}
+	serviceOrders := repository.OrderRepository(orders)
+	if wrap != nil {
+		serviceOrders = wrap(orders)
+	}
 	svc := service.NewOrderService(
-		orders,
+		serviceOrders,
 		service.NewWalletGateway(wallets),
 		catalog,
 		providers,
@@ -478,32 +492,13 @@ func TestCheckout_InsufficientBalanceLeavesNoOrder(t *testing.T) {
 	assert.Len(t, h.entries(t, testAccount), 1)
 }
 
-// AC-STORE-010: checkout succeeds from the portal using only the Account and
-// session the request carries. No cookie, device, or application state is an
-// input; the auth and registration halves are proved in wifi-1-phone-auth.
-func TestCheckout_FromPortalTokenWithoutApp(t *testing.T) {
-	h := newHarness(t)
-	h.credit(t, testAccount, 50000)
+// AC-STORE-010 and AC-STORE-011 are proved end to end in
+// test/integration/order_test.go: the tokens there come from the portal's own
+// registration and OTP verification, so a service-level call cannot stand in for
+// them.
 
-	order := h.checkout(t, testAccount, "portal-checkout-key")
-	assert.Equal(t, testSessionID, order.CaptiveSessionID)
-	assert.Equal(t, "paid", order.Status)
-}
-
-// AC-STORE-011: an Account created moments earlier can complete checkout with no
-// other client. The service sees the same Account id the auth API issued; the
-// registration and OTP flow are proved in wifi-1-phone-auth.
-func TestCheckout_AfterPortalRegistration(t *testing.T) {
-	h := newHarness(t)
-	h.credit(t, testAccount, 50000)
-
-	order := h.checkout(t, testAccount, "new-account-checkout")
-	assert.Equal(t, "paid", order.Status)
-	assert.Equal(t, int64(6500), order.FinalPrice)
-}
-
-// AC-ORDER-013: a paid, undispatched Order is cancelled in full, with one
-// reversal and no Provider Balance entry.
+// AC-ORDER-013: a paid, undispatched Order is cancelled in full, with one refund
+// entry and no Provider Balance entry.
 func TestCancel_BeforeDispatchRefunds(t *testing.T) {
 	ctx := context.Background()
 	h := newHarness(t)
@@ -527,7 +522,7 @@ func TestCancel_BeforeDispatchRefunds(t *testing.T) {
 
 	reversals := 0
 	for _, entry := range h.entries(t, testAccount) {
-		if entry.Kind == walletEntity.KindReversal {
+		if entry.Kind == walletEntity.KindRefund {
 			reversals++
 			assert.Equal(t, int64(6500), entry.Amount)
 		}
@@ -560,10 +555,13 @@ func TestCancel_AfterDispatchConflicts(t *testing.T) {
 	assert.Equal(t, entity.OrderStatusProvisioning, stored.Status)
 
 	for _, entry := range h.entries(t, testAccount) {
-		assert.NotEqual(t, walletEntity.KindReversal, entry.Kind, "a refused cancel writes no refund")
+		assert.NotEqual(t, walletEntity.KindRefund, entry.Kind, "a refused cancel writes no refund")
 	}
 }
 
+// The repeat is a success that refunded nothing: the first cancel already returned
+// the money, so the body says refunded: false and the ledger key would refuse a
+// second refund anyway.
 func TestCancel_IsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	h := newHarness(t)
@@ -575,18 +573,69 @@ func TestCancel_IsIdempotent(t *testing.T) {
 	second, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{Reason: "again"})
 	require.NoError(t, err)
 	assert.True(t, first.Refunded)
-	assert.True(t, second.Refunded)
+	assert.False(t, second.Refunded, "the repeat refunds nothing")
 	assert.Equal(t, "cancelled", second.Status)
 	require.Len(t, second.Timeline, 2, "the repeat appends no second timeline row")
 
-	reversals := 0
+	refunds := 0
 	for _, entry := range h.entries(t, testAccount) {
-		if entry.Kind == walletEntity.KindReversal {
-			reversals++
+		if entry.Kind == walletEntity.KindRefund {
+			refunds++
 		}
 	}
-	assert.Equal(t, 1, reversals, "the ledger key makes a second refund impossible")
+	assert.Equal(t, 1, refunds)
 	assert.Equal(t, int64(2), h.count(t, &entity.OrderEvent{}), "paid and cancelled, once each")
+}
+
+// lostRaceRepo stages the outcome a losing caller sees: once armed, the
+// conditional move reports that another cancel already reached the target state.
+// The winner's own row is committed by the test before the call, because a write
+// inside this transaction would roll back with it.
+type lostRaceRepo struct {
+	repository.OrderRepository
+	armed bool
+}
+
+func (r *lostRaceRepo) CancelIfPaid(
+	ctx context.Context, orderID, accountID uint, from entity.OrderStatus, at time.Time,
+) error {
+	if r.armed {
+		return repository.ErrOrderCancelled
+	}
+	return r.OrderRepository.CancelIfPaid(ctx, orderID, accountID, from, at)
+}
+
+// AC-ORDER-014's race half: a cancel that loses the conditional move answers 200
+// from the stored row with refunded: false, and writes no second refund or
+// timeline row of its own.
+func TestCancel_LostRaceAnswersFromStoredRow(t *testing.T) {
+	ctx := context.Background()
+	race := &lostRaceRepo{}
+	h := newHarnessWithOrders(t, func(inner repository.OrderRepository) repository.OrderRepository {
+		race.OrderRepository = inner
+		return race
+	})
+	h.credit(t, testAccount, 50000)
+	order := h.checkout(t, testAccount, "cancel-key-1")
+
+	// The winner commits first, outside the loser's transaction.
+	at := time.Now().UTC()
+	require.NoError(t, h.orders.CancelIfPaid(ctx, order.ID, testAccount, entity.OrderStatusPaid, at))
+	require.NoError(t, h.orders.AppendEvent(ctx, &entity.OrderEvent{
+		OrderID: order.ID, Status: entity.OrderStatusCancelled, Note: "cancelled before dispatch", At: at,
+	}))
+	race.armed = true
+
+	res, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{})
+	require.NoError(t, err)
+	assert.False(t, res.Refunded, "the winner's refund is the only one")
+	assert.Equal(t, "cancelled", res.Status)
+	require.Len(t, res.Timeline, 2, "the stored timeline is what the body reports")
+
+	for _, entry := range h.entries(t, testAccount) {
+		assert.NotEqual(t, walletEntity.KindRefund, entry.Kind, "the loser writes no refund")
+	}
+	assert.Equal(t, int64(2), h.count(t, &entity.OrderEvent{}), "no second timeline row")
 }
 
 func TestCancel_ForeignAccountIsNotFound(t *testing.T) {
@@ -603,6 +652,6 @@ func TestCancel_ForeignAccountIsNotFound(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, entity.OrderStatusPaid, stored.Status)
 	for _, entry := range h.entries(t, testAccount) {
-		assert.NotEqual(t, walletEntity.KindReversal, entry.Kind)
+		assert.NotEqual(t, walletEntity.KindRefund, entry.Kind)
 	}
 }

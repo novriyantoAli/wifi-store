@@ -22,13 +22,18 @@ var ErrIdempotencyKeyTaken = errors.New("idempotency key already used")
 // cannot be probed across Accounts.
 var ErrOrderGone = errors.New("order is gone")
 
-// ErrOrderCancelled reports that a cancel found the Order already cancelled: a
-// repeat is a success, not a conflict.
+// ErrOrderCancelled reports that the conditional cancel found the Order already in
+// the target state, because another cancel reached it first. It is an error rather
+// than a silent no-op because the caller's transaction carries a refund and a
+// timeline row that must not be written when the move did not land (ADR 0008,
+// `catalog.missOutcome`'s facts-with-status case).
 var ErrOrderCancelled = errors.New("order already cancelled")
 
-// ErrOrderDispatched reports that the Order moved past paid, so cancellation is
-// no longer allowed (AC-ORDER-014).
-var ErrOrderDispatched = errors.New("order already dispatched")
+// ErrOrderPreconditionChanged reports that the state the service read no longer
+// holds, so the conditional cancel matched nothing (AC-ORDER-014). The service
+// re-reads and decides whether the stored state answers the request or contradicts
+// it; the repository holds no transition rule of its own (ADR 0008).
+var ErrOrderPreconditionChanged = errors.New("order status changed")
 
 // OrderRepository owns the Order aggregate and its timeline. It performs data
 // access only: checkout and cancellation rules live in the service, which also
@@ -46,11 +51,13 @@ type OrderRepository interface {
 	// AppendEvent writes one timeline row. It joins the caller's transaction, so
 	// the row commits with the status change it records.
 	AppendEvent(ctx context.Context, event *entity.OrderEvent) error
-	// CancelIfPaid moves the Order from paid to cancelled in one statement,
-	// scoped to the owning Account. A lost race is reported as ErrOrderCancelled,
-	// a foreign or missing row as ErrOrderGone, and anything past paid as
-	// ErrOrderDispatched (ADR 0008).
-	CancelIfPaid(ctx context.Context, orderID, accountID uint, at time.Time) error
+	// CancelIfPaid moves the Order to cancelled in one statement, scoped to the
+	// owning Account and to the status the service read (`from`). A foreign or
+	// missing row is ErrOrderGone; a zero-row write on a row that still exists is
+	// answered from the stored status by cancelMissOutcome (ADR 0008).
+	CancelIfPaid(
+		ctx context.Context, orderID, accountID uint, from entity.OrderStatus, at time.Time,
+	) error
 }
 
 type orderRepository struct {
@@ -124,13 +131,13 @@ func (r *orderRepository) AppendEvent(ctx context.Context, event *entity.OrderEv
 }
 
 func (r *orderRepository) CancelIfPaid(
-	ctx context.Context, orderID, accountID uint, at time.Time,
+	ctx context.Context, orderID, accountID uint, from entity.OrderStatus, at time.Time,
 ) error {
-	r.logger.Info("Canceling order", zap.Uint("order_id", orderID))
+	r.logger.Info("Canceling order",
+		zap.Uint("order_id", orderID), zap.String("from", from.String()))
 	result := r.db.WithContext(ctx).
 		Model(&entity.Order{}).
-		Where("id = ? AND account_id = ? AND status = ?",
-			orderID, accountID, entity.OrderStatusPaid).
+		Where("id = ? AND account_id = ? AND status = ?", orderID, accountID, from).
 		Updates(map[string]any{
 			"status":     entity.OrderStatusCancelled,
 			"updated_at": at,
@@ -144,14 +151,15 @@ func (r *orderRepository) CancelIfPaid(
 	return r.explainCancelMiss(ctx, orderID, accountID)
 }
 
-// explainCancelMiss tells a lost race apart from a foreign or missing Order. A
-// zero row count alone cannot: the row may be gone, may already be cancelled, or
-// may have moved past paid since the caller read it.
+// explainCancelMiss answers a zero-row conditional move from the row, as ADR 0008
+// requires: a zero row count alone cannot say whether the Order is gone or simply
+// moved on, because drivers disagree about what it counts.
 func (r *orderRepository) explainCancelMiss(
 	ctx context.Context, orderID, accountID uint,
 ) error {
 	var stored entity.Order
 	err := r.db.WithContext(ctx).
+		Select("id", "status").
 		Where("id = ? AND account_id = ?", orderID, accountID).
 		First(&stored).Error
 	if database.IsNotFound(err) {
@@ -160,8 +168,19 @@ func (r *orderRepository) explainCancelMiss(
 	if err != nil {
 		return err
 	}
-	if stored.Status == entity.OrderStatusCancelled {
+	return cancelMissOutcome(stored.Status)
+}
+
+// cancelMissOutcome decides what a zero-row conditional move means once the row is
+// known to still exist. Both answers are errors rather than a no-op, for the reason
+// `catalog.missOutcome` gives for a statement that carries facts beside a status:
+// this move's statement carries `updated_at` too, and the caller writes the refund
+// and the timeline row after it, so a nil would let those land on a move that did
+// not happen. The service turns the answer into 200 (a repeat) or 409 (dispatched);
+// the repository decides none of that.
+func cancelMissOutcome(stored entity.OrderStatus) error {
+	if stored == entity.OrderStatusCancelled {
 		return ErrOrderCancelled
 	}
-	return ErrOrderDispatched
+	return ErrOrderPreconditionChanged
 }

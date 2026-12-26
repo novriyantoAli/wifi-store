@@ -963,7 +963,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Cancelled Order with refunded: true",
+                        "description": "Cancelled Order; refunded is false when the cancel already happened",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }

@@ -34,8 +34,13 @@ const (
 	// KindEarning credits a Provider Balance with an Order's base price once
 	// provisioning is accepted (ADR 0004).
 	KindEarning LedgerKind = "earning"
-	// KindReversal reverses an earlier credit and may take a balance negative.
+	// KindReversal reverses an earlier Provider earning and may take a Provider
+	// Balance negative (ADR 0004).
 	KindReversal LedgerKind = "reversal"
+	// KindRefund returns a cancelled Order's final price to the paying Account's
+	// Wallet. It is positive, because the Account paid the Order: no Provider
+	// credit is being taken back, so a refund never makes a balance negative.
+	KindRefund LedgerKind = "refund"
 	// KindAdjustment is an attributed Customer-Service correction.
 	KindAdjustment LedgerKind = "adjustment"
 )
@@ -68,8 +73,9 @@ func (c Currency) String() string { return string(c) }
 
 // LedgerEntry is one append-only movement in the ledger. There is no stored
 // balance anywhere: a balance is SUM(amount) over an owner's entries. Amount is
-// signed - a credit is positive, a debit or reversal negative - so the sum is
-// the balance and a negative Provider Balance is representable (ADR 0004).
+// signed - a credit or a refund is positive, a debit or a Provider's earning
+// reversal negative - so the sum is the balance and a negative Provider Balance is
+// representable (ADR 0004).
 //
 // The unique key makes writing the same money twice impossible: one owner can
 // have at most one entry of a kind for a given reference. A replaying gateway

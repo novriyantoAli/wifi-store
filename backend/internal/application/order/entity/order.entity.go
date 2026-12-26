@@ -63,6 +63,14 @@ type Order struct {
 
 func (Order) TableName() string { return "orders" }
 
+// MatchesIntent reports whether this Order came from the checkout intent a reused
+// key is being applied to: the same Product in the same Captive Session. It is the
+// one place that question is answered, so the replay read and the lost-key race
+// cannot disagree about it (AC-ORDER-004).
+func (o *Order) MatchesIntent(productID uint, captiveSessionID string) bool {
+	return o.ProductID == productID && o.CaptiveSessionID == captiveSessionID
+}
+
 // OrderEvent is one appended timeline row. It is immutable: the service writes
 // the row that records a status change in the same transaction as the change
 // itself, so the history cannot disagree with the Order.

@@ -139,7 +139,7 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
 | Service method | Called by | Cross-domain work |
 |---|---|---|
 | `provider.Apply`, `Decide`, `SetSwitches`, `Me` | provider/admin handlers | none |
-| `catalog.Create`, `Update`, `Storefront`, `SetProviderMargin`, `SetProductMargin`, `Price` | provider/admin/public handlers; `Price` is called by `order.Checkout` once `T-007` lands, and has no caller yet | reads `provider` for approval and margin; `Price` returns the `PriceSnapshot` an Order stores, so the rule is not duplicated |
+| `catalog.Create`, `Update`, `Storefront`, `SetProviderMargin`, `SetProductMargin`, `Price` | provider/admin/public handlers; `Price` is called by `order.Checkout` | reads `provider` for approval and margin; `Price` returns the `PriceSnapshot` an Order stores, so the rule is not duplicated |
 | `store.OpenSession`, `SessionStatus`, `Rebind` | public handlers | reads `provider`, `catalog`, and (for status) the Order + credential view owned by `order` |
 | `wallet.RequestTopUp`, `HandleCallback`, `Get`, `ManualTopUp`, `Adjust` | wallet, CS, and callback handlers | callback verifies the signature in `pkg/tripay`, then one transaction |
 | `order.Checkout`, `Cancel`, `Get`, `List`, `Refund` | order and CS handlers | one transaction over `wallet` debit + `order` + `provisioning.Prepare`; then dispatch outside it |
@@ -157,6 +157,16 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
    with an encrypted password, and commit.
 5. **Outside the transaction**: dispatch through the adapter. A gRPC accept returns `active`; a pull
    Provider returns `provisioning`; an adapter error leaves `provisioning` and schedules a retry.
+
+**Cancellation** (`order.Cancel`), before dispatch only:
+
+1. Read the Order scoped to the calling Account; a cancelled Order is a `200` that refunded
+   nothing, and any status past `paid` is `409` (AC-ORDER-014).
+2. **Inside one transaction**: move `paid` to `cancelled` with the read status as the precondition,
+   write the positive refund entry, and append the timeline row.
+3. A conditional move that matched nothing is answered from the row: another cancel reached the
+   target first, so its refund and timeline row are the answer and this call reports
+   `refunded: false`.
 
 ### Persistence
 
@@ -237,7 +247,8 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 - **Narrow writes** — every write on the Provider and Product aggregates names its columns, so one
   operation cannot carry a value it read earlier back over another's (ADR 0007). The precondition
   travels from the service as a parameter (`ProductPatch.StatusFrom`,
-  `ProviderRepository.Decide(…, from)`), so the repository holds no transition rule of its own.
+  `ProviderRepository.Decide(…, from)`, `OrderRepository.CancelIfPaid(…, from)`), so the repository
+  holds no transition rule of its own.
 - **A write that matched nothing** — the repository asks the row before answering, because MySQL
   counts changed rows while PostgreSQL and SQLite count matched rows: a deleted row is `404`, a
   precondition that no longer holds is `409`, and a write of the values already stored is a no-op
