@@ -502,7 +502,7 @@ func TestCheckout_InsufficientBalanceLeavesNoOrder(t *testing.T) {
 // registration and OTP verification, so a service-level call cannot stand in for
 // them.
 
-// AC-ORDER-013: a paid, undispatched Order is cancelled in full, with one refund
+// AC-ORDER-013: a paid, undispatched Order is canceled in full, with one refund
 // entry and no Provider Balance entry.
 func TestCancel_BeforeDispatchRefunds(t *testing.T) {
 	ctx := context.Background()
@@ -514,9 +514,9 @@ func TestCancel_BeforeDispatchRefunds(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, res)
 	assert.True(t, res.Refunded)
-	assert.Equal(t, "cancelled", res.Status)
+	assert.Equal(t, entity.OrderStatusCanceled.String(), res.Status)
 	require.Len(t, res.Timeline, 2)
-	assert.Equal(t, "cancelled", res.Timeline[1].Status)
+	assert.Equal(t, entity.OrderStatusCanceled.String(), res.Timeline[1].Status)
 	assert.Equal(t, "changed my mind", res.Timeline[1].Note)
 
 	balance, err := h.ledger.Balance(ctx, walletEntity.LedgerOwner{
@@ -579,7 +579,7 @@ func TestCancel_IsIdempotent(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, first.Refunded)
 	assert.False(t, second.Refunded, "the repeat refunds nothing")
-	assert.Equal(t, "cancelled", second.Status)
+	assert.Equal(t, entity.OrderStatusCanceled.String(), second.Status)
 	require.Len(t, second.Timeline, 2, "the repeat appends no second timeline row")
 
 	refunds := 0
@@ -589,7 +589,7 @@ func TestCancel_IsIdempotent(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, refunds)
-	assert.Equal(t, int64(2), h.count(t, &entity.OrderEvent{}), "paid and cancelled, once each")
+	assert.Equal(t, int64(2), h.count(t, &entity.OrderEvent{}), "paid and canceled, once each")
 }
 
 // lostRaceRepo stages the outcome a losing caller sees: once armed, the
@@ -627,14 +627,14 @@ func TestCancel_LostRaceAnswersFromStoredRow(t *testing.T) {
 	at := time.Now().UTC()
 	require.NoError(t, h.orders.CancelIfPaid(ctx, order.ID, testAccount, entity.OrderStatusPaid, at))
 	require.NoError(t, h.orders.AppendEvent(ctx, &entity.OrderEvent{
-		OrderID: order.ID, Status: entity.OrderStatusCancelled, Note: "cancelled before dispatch", At: at,
+		OrderID: order.ID, Status: entity.OrderStatusCanceled, Note: "canceled before dispatch", At: at,
 	}))
 	race.armed = true
 
 	res, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{})
 	require.NoError(t, err)
 	assert.False(t, res.Refunded, "the winner's refund is the only one")
-	assert.Equal(t, "cancelled", res.Status)
+	assert.Equal(t, entity.OrderStatusCanceled.String(), res.Status)
 	require.Len(t, res.Timeline, 2, "the stored timeline is what the body reports")
 
 	for _, entry := range h.entries(t, testAccount) {
@@ -687,7 +687,7 @@ func TestCancel_AnswersFromCommittedFacts(t *testing.T) {
 		&dto.CancelRequest{Reason: "changed my mind"})
 	require.NoError(t, err)
 	assert.True(t, res.Refunded)
-	assert.Equal(t, "cancelled", res.Status)
+	assert.Equal(t, entity.OrderStatusCanceled.String(), res.Status)
 	require.Len(t, res.Timeline, 2, "the committed timeline is in the body")
 	assert.Equal(t, "changed my mind", res.Timeline[1].Note)
 

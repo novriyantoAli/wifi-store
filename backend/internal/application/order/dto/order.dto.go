@@ -54,7 +54,7 @@ type OrderResponse struct {
 	UpdatedAt        time.Time       `json:"updated_at"`
 }
 
-// CancelResponse is API-ORDER-002's success body: the cancelled Order plus the
+// CancelResponse is API-ORDER-002's success body: the canceled Order plus the
 // fact that the full price was returned to the Wallet.
 type CancelResponse struct {
 	OrderResponse

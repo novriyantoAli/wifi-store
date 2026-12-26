@@ -98,7 +98,7 @@ func TestOrderRepository_CancelIfPaidOutcomes(t *testing.T) {
 	require.NoError(t, repo.CancelIfPaid(ctx, paid.ID, 5, entity.OrderStatusPaid, at))
 	stored, err := repo.GetByAccountAndID(ctx, 5, paid.ID)
 	require.NoError(t, err)
-	assert.Equal(t, entity.OrderStatusCancelled, stored.Status)
+	assert.Equal(t, entity.OrderStatusCanceled, stored.Status)
 	assert.Equal(t, at.Unix(), stored.UpdatedAt.Unix(), "the cancel stamps updated_at")
 
 	assert.ErrorIs(t, repo.CancelIfPaid(ctx, paid.ID, 5, entity.OrderStatusPaid, at),

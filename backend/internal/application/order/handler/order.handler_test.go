@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"vibe-ddd-golang/internal/application/order/dto"
+	"vibe-ddd-golang/internal/application/order/entity"
 	"vibe-ddd-golang/internal/application/order/handler"
 	"vibe-ddd-golang/internal/application/order/service"
 	"vibe-ddd-golang/internal/common/enum"
@@ -169,11 +170,11 @@ func TestCheckout_MissingIdempotencyKeyIsBadRequest(t *testing.T) {
 
 func TestCancel_ReturnsRefundedOrder(t *testing.T) {
 	svc := new(mockOrderService)
-	cancelled := paidOrder()
-	cancelled.Status = "cancelled"
+	canceled := paidOrder()
+	canceled.Status = entity.OrderStatusCanceled.String()
 	svc.On("Cancel", mock.Anything, uint(5), uint(42), mock.MatchedBy(
 		func(req *dto.CancelRequest) bool { return req.Reason == "changed my mind" })).
-		Return(&dto.CancelResponse{OrderResponse: *cancelled, Refunded: true}, nil)
+		Return(&dto.CancelResponse{OrderResponse: *canceled, Refunded: true}, nil)
 
 	userID := uint(5)
 	w := do(setup(svc, &userID), "/api/v1/orders/42/cancel",
@@ -184,7 +185,7 @@ func TestCancel_ReturnsRefundedOrder(t *testing.T) {
 	assert.Equal(t, string(enum.CodeOK), string(env.Code))
 	data, ok := env.Data.(map[string]any)
 	require.True(t, ok)
-	assert.Equal(t, "cancelled", data["status"])
+	assert.Equal(t, entity.OrderStatusCanceled.String(), data["status"])
 	assert.Equal(t, true, data["refunded"])
 	svc.AssertExpectations(t)
 }
@@ -205,10 +206,10 @@ func TestCancel_ForeignAccountIsNotFound(t *testing.T) {
 // The cancel body is optional: no body reaches the service as an empty reason.
 func TestCancel_EmptyBodyIsAccepted(t *testing.T) {
 	svc := new(mockOrderService)
-	cancelled := paidOrder()
-	cancelled.Status = "cancelled"
+	canceled := paidOrder()
+	canceled.Status = entity.OrderStatusCanceled.String()
 	svc.On("Cancel", mock.Anything, uint(5), uint(42), &dto.CancelRequest{}).
-		Return(&dto.CancelResponse{OrderResponse: *cancelled, Refunded: true}, nil)
+		Return(&dto.CancelResponse{OrderResponse: *canceled, Refunded: true}, nil)
 
 	userID := uint(5)
 	w := do(setup(svc, &userID), "/api/v1/orders/42/cancel", "", nil)

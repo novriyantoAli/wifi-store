@@ -25,7 +25,7 @@ import (
 )
 
 // WalletGateway is the narrow slice of the wallet ledger checkout needs: one
-// debit when an Order is paid, and one reversal when a paid Order is cancelled.
+// debit when an Order is paid, and one reversal when a paid Order is canceled.
 // Both methods join the caller's transaction, so the Order and its money commit
 // together.
 type WalletGateway interface {
@@ -84,8 +84,8 @@ type OrderService interface {
 	Checkout(
 		ctx context.Context, accountID uint, idempotencyKey string, req *dto.CheckoutRequest,
 	) (*CheckoutResult, error)
-	// Cancel is API-ORDER-002: only a paid Order may be cancelled, and repeating
-	// the request answers the already-cancelled Order.
+	// Cancel is API-ORDER-002: only a paid Order may be canceled, and repeating
+	// the request answers the already-canceled Order.
 	Cancel(
 		ctx context.Context, accountID, orderID uint, req *dto.CancelRequest,
 	) (*dto.CancelResponse, error)
@@ -302,13 +302,13 @@ func (s *orderService) Cancel(
 		}
 		return nil, response.NewInternalServerException("failed to read order").WithCause(err)
 	}
-	if order.Status == entity.OrderStatusCancelled {
+	if order.Status == entity.OrderStatusCanceled {
 		// A repeated cancel is a success and writes nothing (API-ORDER-002). The
 		// refund already happened, so this answer reports refunded: false.
-		return s.cancelledResponse(ctx, order, false)
+		return s.canceledResponse(ctx, order, false)
 	}
 	if order.Status != entity.OrderStatusPaid {
-		return nil, response.NewConflictException("order cannot be cancelled after dispatch")
+		return nil, response.NewConflictException("order cannot be canceled after dispatch")
 	}
 
 	quote, err := s.catalog.Price(ctx, order.ProductID)
@@ -323,7 +323,7 @@ func (s *orderService) Cancel(
 			errors.Is(err, repository.ErrOrderPreconditionChanged) {
 			// A concurrent cancel moved the Order out from under this one. Its refund
 			// is committed, so this call refunded nothing and answers from the row.
-			return s.cancelledElsewhere(ctx, accountID, order.ID)
+			return s.canceledElsewhere(ctx, accountID, order.ID)
 		}
 		return nil, mapCancelError(err)
 	}
@@ -331,12 +331,12 @@ func (s *orderService) Cancel(
 	// Answer from what committed: the status this transaction moved and the timeline
 	// it read under the same lock, so no later read can turn a landed refund into an
 	// error.
-	cancelled := *order
-	cancelled.Status = entity.OrderStatusCancelled
-	cancelled.UpdatedAt = now
-	s.logger.Info("Order cancelled", zap.Uint("order_id", order.ID))
+	canceled := *order
+	canceled.Status = entity.OrderStatusCanceled
+	canceled.UpdatedAt = now
+	s.logger.Info("Order canceled", zap.Uint("order_id", order.ID))
 	return &dto.CancelResponse{
-		OrderResponse: *renderOrder(&cancelled, quote, events),
+		OrderResponse: *renderOrder(&canceled, quote, events),
 		Refunded:      refunded,
 	}, nil
 }
@@ -364,11 +364,11 @@ func (s *orderService) cancelOrder(
 		refunded = true
 		note := reason
 		if note == "" {
-			note = "cancelled before dispatch"
+			note = "canceled before dispatch"
 		}
 		if err := s.repo.AppendEvent(txCtx, &entity.OrderEvent{
 			OrderID: order.ID,
-			Status:  entity.OrderStatusCancelled,
+			Status:  entity.OrderStatusCanceled,
 			Note:    note,
 			At:      at,
 		}); err != nil {
@@ -383,10 +383,10 @@ func (s *orderService) cancelOrder(
 	return events, refunded, err
 }
 
-// cancelledElsewhere resolves a cancel that lost the conditional move, or repeated
-// one: the stored row is the answer, a cancelled row is a 200 that refunded
+// canceledElsewhere resolves a cancel that lost the conditional move, or repeated
+// one: the stored row is the answer, a canceled row is a 200 that refunded
 // nothing, and a row past paid is a conflict (API-ORDER-002, AC-ORDER-014).
-func (s *orderService) cancelledElsewhere(
+func (s *orderService) canceledElsewhere(
 	ctx context.Context, accountID, orderID uint,
 ) (*dto.CancelResponse, error) {
 	current, err := s.repo.GetByAccountAndID(ctx, accountID, orderID)
@@ -396,13 +396,13 @@ func (s *orderService) cancelledElsewhere(
 		}
 		return nil, response.NewInternalServerException("failed to read order").WithCause(err)
 	}
-	if current.Status != entity.OrderStatusCancelled {
-		return nil, response.NewConflictException("order cannot be cancelled after dispatch")
+	if current.Status != entity.OrderStatusCanceled {
+		return nil, response.NewConflictException("order cannot be canceled after dispatch")
 	}
-	return s.cancelledResponse(ctx, current, false)
+	return s.canceledResponse(ctx, current, false)
 }
 
-func (s *orderService) cancelledResponse(
+func (s *orderService) canceledResponse(
 	ctx context.Context, order *entity.Order, refunded bool,
 ) (*dto.CancelResponse, error) {
 	res, err := s.renderStored(ctx, order)

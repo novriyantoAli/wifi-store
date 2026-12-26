@@ -140,7 +140,7 @@ Money added to a **Wallet**.
 _Avoid_: Deposit, refill, isi ulang, top up (as noun)
 
 **Refund**:
-An **Order**'s final price returned to the paying **Wallet** when the Order is cancelled before
+An **Order**'s final price returned to the paying **Wallet** when the Order is canceled before
 dispatch. A **Ledger Entry** of kind `refund`, signed positive.
 _Avoid_: Reversal (a Provider earning's counterpart), chargeback, cashback
 

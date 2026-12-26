@@ -160,7 +160,7 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
 
 **Cancellation** (`order.Cancel`), before dispatch only:
 
-1. Read the Order scoped to the calling Account; a cancelled Order is a `200` that refunded
+1. Read the Order scoped to the calling Account; an Order already in `cancelled` is a `200` that refunded
    nothing, and any status past `paid` is `409` (AC-ORDER-014).
 2. **Inside one transaction**: move `paid` to `cancelled` with the read status as the precondition,
    write the positive refund entry, and append the timeline row.

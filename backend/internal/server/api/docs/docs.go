@@ -933,7 +933,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Cancels an undispatched paid Order, refunds its final price to the Wallet,\nand records the optional reason on the timeline. Repeating the cancel returns the cancelled Order.",
+                "description": "Cancels an undispatched paid Order, refunds its final price to the Wallet,\nand records the optional reason on the timeline. Repeating the cancel returns the canceled Order.",
                 "consumes": [
                     "application/json"
                 ],
@@ -963,7 +963,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Cancelled Order; refunded is false when the cancel already happened",
+                        "description": "Canceled Order; refunded is false when the cancel already happened",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }

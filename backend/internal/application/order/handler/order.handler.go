@@ -85,14 +85,14 @@ func (h *OrderHandler) Checkout(c *gin.Context) {
 // Cancel godoc
 // @Summary Cancel a paid Order
 // @Description Cancels an undispatched paid Order, refunds its final price to the Wallet,
-// @Description and records the optional reason on the timeline. Repeating the cancel returns the cancelled Order.
+// @Description and records the optional reason on the timeline. Repeating the cancel returns the canceled Order.
 // @Tags order
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param id path int true "Order ID"
 // @Param cancel body dto.CancelRequest false "Optional cancellation reason"
-// @Success 200 {object} types.ResponseAPI "Cancelled Order; refunded is false when the cancel already happened"
+// @Success 200 {object} types.ResponseAPI "Canceled Order; refunded is false when the cancel already happened"
 // @Failure 400 {object} types.ResponseAPI "Invalid reason or path id"
 // @Failure 401 {object} types.ResponseAPI "Authentication required"
 // @Failure 404 {object} types.ResponseAPI "Order not found or owned by another Account"
@@ -128,7 +128,7 @@ func (h *OrderHandler) Cancel(c *gin.Context) {
 	response.Send(c, &types.Response{
 		HTTPStatus: http.StatusOK,
 		Code:       enum.CodeOK,
-		Message:    "Order cancelled.",
+		Message:    "Order canceled.",
 		Data:       res,
 	})
 }

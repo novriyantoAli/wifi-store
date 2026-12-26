@@ -27,7 +27,7 @@ var ErrOrderGone = errors.New("order is gone")
 // than a silent no-op because the caller's transaction carries a refund and a
 // timeline row that must not be written when the move did not land (ADR 0008,
 // `catalog.missOutcome`'s facts-with-status case).
-var ErrOrderCancelled = errors.New("order already cancelled")
+var ErrOrderCancelled = errors.New("order already canceled")
 
 // ErrOrderPreconditionChanged reports that the state the service read no longer
 // holds, so the conditional cancel matched nothing (AC-ORDER-014). The service
@@ -51,7 +51,7 @@ type OrderRepository interface {
 	// AppendEvent writes one timeline row. It joins the caller's transaction, so
 	// the row commits with the status change it records.
 	AppendEvent(ctx context.Context, event *entity.OrderEvent) error
-	// CancelIfPaid moves the Order to cancelled in one statement, scoped to the
+	// CancelIfPaid moves the Order to canceled in one statement, scoped to the
 	// owning Account and to the status the service read (`from`). A foreign or
 	// missing row is ErrOrderGone; a zero-row write on a row that still exists is
 	// answered from the stored status by cancelMissOutcome (ADR 0008).
@@ -139,7 +139,7 @@ func (r *orderRepository) CancelIfPaid(
 		Model(&entity.Order{}).
 		Where("id = ? AND account_id = ? AND status = ?", orderID, accountID, from).
 		Updates(map[string]any{
-			"status":     entity.OrderStatusCancelled,
+			"status":     entity.OrderStatusCanceled,
 			"updated_at": at,
 		})
 	if result.Error != nil {
@@ -179,7 +179,7 @@ func (r *orderRepository) explainCancelMiss(
 // not happen. The service turns the answer into 200 (a repeat) or 409 (dispatched);
 // the repository decides none of that.
 func cancelMissOutcome(stored entity.OrderStatus) error {
-	if stored == entity.OrderStatusCancelled {
+	if stored == entity.OrderStatusCanceled {
 		return ErrOrderCancelled
 	}
 	return ErrOrderPreconditionChanged

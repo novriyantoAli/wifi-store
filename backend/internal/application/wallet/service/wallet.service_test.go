@@ -222,12 +222,12 @@ func TestWalletRefund_RecordsMemo(t *testing.T) {
 	credit(t, repo, 5, 50000)
 
 	_, err := svc.Refund(ctx, &service.RefundInput{
-		AccountID: 5, Amount: 6500, ReferenceID: 88, Memo: "cancelled before dispatch",
+		AccountID: 5, Amount: 6500, ReferenceID: 88, Memo: "canceled before dispatch",
 	})
 	require.NoError(t, err)
 
 	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
 	require.NoError(t, err)
 	require.Len(t, entries, 2)
-	assert.Equal(t, "cancelled before dispatch", entries[1].Memo)
+	assert.Equal(t, "canceled before dispatch", entries[1].Memo)
 }

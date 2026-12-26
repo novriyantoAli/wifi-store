@@ -13,7 +13,8 @@ const (
 	OrderStatusActive       OrderStatus = "active"
 	OrderStatusExpired      OrderStatus = "expired"
 	OrderStatusRejected     OrderStatus = "rejected"
-	OrderStatusCancelled    OrderStatus = "cancelled"
+	// The contract fixes this wire value's spelling.
+	OrderStatusCanceled     OrderStatus = "cancelled" //nolint:misspell
 	OrderStatusManualReview OrderStatus = "manual_review"
 )
 
@@ -24,7 +25,7 @@ func (s OrderStatus) String() string { return string(s) }
 func (s OrderStatus) IsValid() bool {
 	switch s {
 	case OrderStatusPaid, OrderStatusProvisioning, OrderStatusActive, OrderStatusExpired,
-		OrderStatusRejected, OrderStatusCancelled, OrderStatusManualReview:
+		OrderStatusRejected, OrderStatusCanceled, OrderStatusManualReview:
 		return true
 	default:
 		return false

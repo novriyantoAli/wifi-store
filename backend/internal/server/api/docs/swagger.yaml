@@ -1027,7 +1027,7 @@ paths:
       - application/json
       description: |-
         Cancels an undispatched paid Order, refunds its final price to the Wallet,
-        and records the optional reason on the timeline. Repeating the cancel returns the cancelled Order.
+        and records the optional reason on the timeline. Repeating the cancel returns the canceled Order.
       parameters:
       - description: Order ID
         in: path
@@ -1043,8 +1043,7 @@ paths:
       - application/json
       responses:
         "200":
-          description: Cancelled Order; refunded is false when the cancel already
-            happened
+          description: Canceled Order; refunded is false when the cancel already happened
           schema:
             $ref: '#/definitions/types.ResponseAPI'
         "400":

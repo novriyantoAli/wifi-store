@@ -29,10 +29,6 @@ linters:
       line-length: 140
     misspell:
       locale: US
-      # The API contract spells the terminal Order status `cancelled`; keep the
-      # wire value and the prose that names it, rather than rewriting the contract.
-      ignore-rules:
-        - cancelled
     depguard:
       rules:
         # internal/pkg is the layer every domain imports, so it must not import a

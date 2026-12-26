@@ -37,7 +37,7 @@ const (
 	// KindReversal reverses an earlier Provider earning and may take a Provider
 	// Balance negative (ADR 0004).
 	KindReversal LedgerKind = "reversal"
-	// KindRefund returns a cancelled Order's final price to the paying Account's
+	// KindRefund returns a canceled Order's final price to the paying Account's
 	// Wallet. It is positive, because the Account paid the Order: no Provider
 	// credit is being taken back, so a refund never makes a balance negative.
 	KindRefund LedgerKind = "refund"

@@ -20,8 +20,8 @@ func TestCancelMissOutcome(t *testing.T) {
 		why    string
 	}{
 		{
-			name:   "already cancelled",
-			stored: entity.OrderStatusCancelled,
+			name:   "already canceled",
+			stored: entity.OrderStatusCanceled,
 			want:   ErrOrderCancelled,
 			why:    "a concurrent cancel holds the target state and its refund is committed",
 		},
