@@ -74,6 +74,11 @@ _Avoid_: SMS provider, SMS service
 
 ### Provider network
 
+**Admin**:
+A person who runs the marketplace itself: approves or rejects **Providers**, sets the **Margin**,
+flips the selling and settlement switches, and decides **Settlement** requests. Holds the `admin`
+**Role**, and may not approve a **Provider** it owns.
+_Avoid_: Superuser, root, operator (that is **Customer Service**), owner
 **Customer Service**:
 A person who operates the store on the dealer's behalf: judges disputed **Orders** and corrects
 **Wallet** and **Provider Balance** amounts within limits.

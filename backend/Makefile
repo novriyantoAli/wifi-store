@@ -1,4 +1,4 @@
-.PHONY: build build-migration build-all run run-migration \
+.PHONY: build build-migration build-all run run-migration verify \
         migrate-status migrate-apply migrate-rollback migrate-init migrate-diff \
         test test-coverage test-unit test-integration test-integration-pg test-repo test-service test-handler \
         test-user test-payment test-verbose clean deps lint lint-fix lint-verbose lint-new \
@@ -82,7 +82,25 @@ check:
 	./scripts/repo-map-check.sh
 	./scripts/agentic-docs-check.sh
 	./scripts/spec-tasks-check.sh
+	./scripts/glossary-check.sh
+	./scripts/adr-freeze-check.sh
 	./scripts/swagger-drift-check.sh
+
+# The gate a change has to pass before it is called done: what CI runs across its
+# jobs, in one command, so a completion claim cites this instead of a hand-written
+# list of eight commands. Migration drift needs a database, so it stays in CI.
+#
+# Lint uses CI's scope (`--new-from-merge-base`), not the whole repo: `make lint`
+# is the deliberate full sweep, and a full-repo run carries the pre-existing
+# complexity debt .golangci.yml exempts internal/pkg and infrastructure from.
+verify:
+	gofmt -l internal cmd | tee /tmp/gofmt.out
+	@test ! -s /tmp/gofmt.out || { echo "gofmt: files above need formatting"; exit 1; }
+	go vet ./...
+	@git fetch origin main --quiet 2>/dev/null || true
+	golangci-lint run --new-from-merge-base=origin/main
+	go test -race -count=1 ./...
+	$(MAKE) check
 
 # PostgreSQL-backed: diffs the registered entities against the migrated schema.
 # MIGRATION_DEV_DSN optionally overrides the configured database.
@@ -221,4 +239,5 @@ help:
 	@echo "Quality:    quality pre-commit ci agentic-check"
 	@echo "Docker:     docker-build docker-run"
 	@echo "Check:      check check-migrations"
+	@echo "Verify:     verify   (format + vet + lint@CI-scope + race tests + check; the done gate)"
 	@echo "Other:      clean deps tools dev-setup help"
