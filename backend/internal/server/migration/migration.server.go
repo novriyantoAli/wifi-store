@@ -5,6 +5,7 @@ import (
 	catalogEntity "vibe-ddd-golang/internal/application/catalog/entity"
 	paymentEntity "vibe-ddd-golang/internal/application/payment/entity"
 	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
+	storeEntity "vibe-ddd-golang/internal/application/store/entity"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	walletEntity "vibe-ddd-golang/internal/application/wallet/entity"
 	database "vibe-ddd-golang/internal/pkg/db"
@@ -25,6 +26,7 @@ func entities() []any {
 		providerEntity.ProviderMember{},
 		catalogEntity.Product{},
 		walletEntity.LedgerEntry{},
+		storeEntity.CaptiveSession{},
 	}
 }
 
@@ -42,6 +44,7 @@ func ListTableEntity() []string {
 		providerEntity.ProviderMember{}.TableName(),
 		catalogEntity.Product{}.TableName(),
 		walletEntity.LedgerEntry{}.TableName(),
+		storeEntity.CaptiveSession{}.TableName(),
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	catalogEntity "vibe-ddd-golang/internal/application/catalog/entity"
 	"vibe-ddd-golang/internal/application/payment/entity"
 	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
+	storeEntity "vibe-ddd-golang/internal/application/store/entity"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	walletEntity "vibe-ddd-golang/internal/application/wallet/entity"
 	database "vibe-ddd-golang/internal/pkg/db"
@@ -39,6 +40,7 @@ const PostgresDSNEnv = "TEST_POSTGRES_DSN"
 
 // testTables lists the tables the harness owns, children before parents.
 var testTables = []string{
+	"captive_sessions",
 	"ledger_entries",
 	"products", "provider_members", "providers",
 	"refresh_tokens", "otp_challenges", "payments", "users",
@@ -88,6 +90,7 @@ func setupSQLiteTestDB() (*gorm.DB, error) {
 		&providerEntity.ProviderMember{},
 		&catalogEntity.Product{},
 		&walletEntity.LedgerEntry{},
+		&storeEntity.CaptiveSession{},
 	)
 	if err != nil {
 		return nil, err
