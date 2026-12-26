@@ -627,6 +627,100 @@ func TestCheckout_InsufficientBalanceLeavesNoOrder(t *testing.T) {
 // registration and OTP verification, so a service-level call cannot stand in for
 // them.
 
+// The contract's failure table is the precedence: a request that fails two conditions
+// answers the earlier one. A short balance with an expired session is 410, never 402,
+// and an archived Product is refused before the session is read at all.
+func TestCheckout_RefusalsFollowContractPrecedence(t *testing.T) {
+	expired := func(s *fakeSessions) {
+		s.err = response.NewCaptiveSessionExpiredException("captive session expired")
+	}
+
+	cases := []struct {
+		name      string
+		key       string
+		catalog   func(*fakeCatalog)
+		providers func(*fakeProviders)
+		session   func(*fakeSessions)
+		want      enum.ResultCode
+		why       string
+	}{
+		{
+			name: "invalid key before every lookup",
+			key:  "short",
+			catalog: func(c *fakeCatalog) {
+				c.err = response.NewNotFoundException("product not found")
+			},
+			session: expired,
+			want:    enum.CodeInvalidPayload,
+			why:     "body and header validation run before any read",
+		},
+		{
+			name: "unknown product before the session",
+			catalog: func(c *fakeCatalog) {
+				c.err = response.NewNotFoundException("product not found")
+			},
+			session: expired,
+			want:    enum.CodeNotFound,
+			why:     "the Product is read before the session is validated",
+		},
+		{
+			name: "archived product before the session",
+			catalog: func(c *fakeCatalog) {
+				c.quote.ProductStatus = catalogEntity.ProductStatusArchived.String()
+			},
+			session: expired,
+			want:    enum.CodeProductUnavailable,
+			why:     "an archived Product is refused at the availability gate",
+		},
+		{
+			name: "unapproved provider before the session",
+			providers: func(p *fakeProviders) {
+				p.err = response.NewProductUnavailableException("provider is not available")
+			},
+			session: expired,
+			want:    enum.CodeProductUnavailable,
+			why:     "the Provider gate runs before the session gate",
+		},
+		{
+			name:    "expired session before the wallet",
+			session: expired,
+			want:    enum.CodeCaptiveSessionExpired,
+			why:     "a broke customer with an expired session learns the session expired",
+		},
+		{
+			name: "shortfall last",
+			want: enum.CodeInsufficientBalance,
+			why:  "the wallet is the only check inside the transaction",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			h := newHarness(t)
+			if tc.catalog != nil {
+				tc.catalog(h.catalog)
+			}
+			if tc.providers != nil {
+				tc.providers(h.providers)
+			}
+			if tc.session != nil {
+				tc.session(h.sessions)
+			}
+			key := tc.key
+			if key == "" {
+				key = "checkout-key-1"
+			}
+
+			res, err := h.svc.Checkout(ctx, testAccount, key, h.checkoutRequest())
+			assert.Nil(t, res)
+			assertCode(t, err, tc.want)
+			assert.Equal(t, int64(0), h.count(t, &entity.Order{}), tc.why)
+			assert.Empty(t, h.entries(t, testAccount), "a refused checkout writes no ledger entry")
+		})
+	}
+}
+
 // AC-ORDER-013: a paid, undispatched Order is canceled in full, with one refund
 // entry and no Provider Balance entry.
 func TestCancel_BeforeDispatchRefunds(t *testing.T) {
