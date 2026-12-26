@@ -86,7 +86,12 @@ func setupCheckout(t *testing.T) checkoutStack {
 		Return(&storeEntity.CaptiveSession{ID: checkoutSessionID, ProviderID: checkoutProviderID}, nil)
 
 	svc := orderService.NewOrderService(
-		orders, orderService.NewWalletGateway(wallets), catalog, providers, sessions, stack.db, log)
+		orders,
+		orderService.NewWalletGateway(wallets),
+		orderService.NewCatalogGateway(catalog),
+		orderService.NewProviderGateway(providers),
+		orderService.NewSessionGateway(sessions),
+		stack.db, log)
 	orderHandler.NewOrderHandler(svc, log).RegisterRoutes(stack.protected)
 
 	return checkoutStack{authStack: stack, orders: orders, ledger: ledger}

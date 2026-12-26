@@ -235,5 +235,3 @@ func TestCancel_EmptyBodyIsAccepted(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 	svc.AssertExpectations(t)
 }
-
-var _ = context.Background

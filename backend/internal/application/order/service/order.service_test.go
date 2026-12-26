@@ -57,14 +57,9 @@ type fakeProviders struct {
 	calls    int
 }
 
-func (f *fakeProviders) Sellable(
-	_ context.Context, _ uint,
-) (*providerEntity.Provider, error) {
+func (f *fakeProviders) Sellable(_ context.Context, _ uint) error {
 	f.calls++
-	if f.err != nil {
-		return nil, f.err
-	}
-	return f.provider, nil
+	return f.err
 }
 
 type fakeSessions struct {
@@ -73,14 +68,9 @@ type fakeSessions struct {
 	calls   int
 }
 
-func (f *fakeSessions) RequireLiveForCheckout(
-	_ context.Context, _ string, _ uint,
-) (*storeEntity.CaptiveSession, error) {
+func (f *fakeSessions) RequireLiveForCheckout(_ context.Context, _ string, _ uint) error {
 	f.calls++
-	if f.err != nil {
-		return nil, f.err
-	}
-	return f.session, nil
+	return f.err
 }
 
 type harness struct {
@@ -784,8 +774,10 @@ func TestCancel_AfterDispatchConflicts(t *testing.T) {
 }
 
 // The repeat is a success that refunded nothing: the first cancel already returned
-// the money, so the body says refunded: false and the ledger key would refuse a
-// second refund anyway.
+// the money, so the body says refunded: false. This call short-circuits on the
+// stored status, which is why it neither refunds nor appends a row; the ledger key
+// that would also refuse a second refund is proved by
+// TestWalletRefund_WithoutCheckoutEntryWritesNothing.
 func TestCancel_IsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	h := newHarness(t)

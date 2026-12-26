@@ -13,9 +13,7 @@ import (
 	"vibe-ddd-golang/internal/application/order/dto"
 	"vibe-ddd-golang/internal/application/order/entity"
 	"vibe-ddd-golang/internal/application/order/repository"
-	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
 	providerService "vibe-ddd-golang/internal/application/provider/service"
-	storeEntity "vibe-ddd-golang/internal/application/store/entity"
 	storeService "vibe-ddd-golang/internal/application/store/service"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
 	database "vibe-ddd-golang/internal/pkg/db"
@@ -40,18 +38,17 @@ type CatalogGateway interface {
 	Price(ctx context.Context, productID uint) (*catalogDto.PriceQuote, error)
 }
 
-// ProviderGateway is the checkout approval gate: an approved Provider whose
-// sales are flowing. It returns the Provider so a later ticket can read adapter
-// configuration without a second lookup.
+// ProviderGateway is the checkout approval gate: an approved Provider whose sales
+// are flowing. It answers with the refusal, not the Provider, because checkout uses
+// none of the record.
 type ProviderGateway interface {
-	Sellable(ctx context.Context, providerID uint) (*providerEntity.Provider, error)
+	Sellable(ctx context.Context, providerID uint) error
 }
 
-// SessionGateway is the captive-session guard checkout runs before it debits.
+// SessionGateway is the captive-session guard checkout runs before it debits. It
+// answers with the refusal, not the session.
 type SessionGateway interface {
-	RequireLiveForCheckout(
-		ctx context.Context, sessionID string, providerID uint,
-	) (*storeEntity.CaptiveSession, error)
+	RequireLiveForCheckout(ctx context.Context, sessionID string, providerID uint) error
 }
 
 // NewWalletGateway adapts the wallet service to the smaller interface above. Fx
@@ -61,11 +58,37 @@ func NewWalletGateway(svc walletService.WalletService) WalletGateway { return sv
 // NewCatalogGateway adapts the catalog service to the smaller interface above.
 func NewCatalogGateway(svc catalogService.CatalogService) CatalogGateway { return svc }
 
-// NewProviderGateway adapts the provider service to the smaller interface above.
-func NewProviderGateway(svc providerService.ProviderService) ProviderGateway { return svc }
+// providerGateway adapts the provider service to the smaller interface above,
+// discarding the record checkout does not read.
+type providerGateway struct {
+	svc providerService.ProviderService
+}
 
-// NewSessionGateway adapts the store service to the smaller interface above.
-func NewSessionGateway(svc storeService.StoreService) SessionGateway { return svc }
+func (g providerGateway) Sellable(ctx context.Context, providerID uint) error {
+	_, err := g.svc.Sellable(ctx, providerID)
+	return err
+}
+
+// NewProviderGateway binds the adapter above for the fx graph.
+func NewProviderGateway(svc providerService.ProviderService) ProviderGateway {
+	return providerGateway{svc: svc}
+}
+
+// sessionGateway adapts the store service to the smaller interface above, discarding
+// the record checkout does not read.
+type sessionGateway struct{ svc storeService.StoreService }
+
+func (g sessionGateway) RequireLiveForCheckout(
+	ctx context.Context, sessionID string, providerID uint,
+) error {
+	_, err := g.svc.RequireLiveForCheckout(ctx, sessionID, providerID)
+	return err
+}
+
+// NewSessionGateway binds the adapter above for the fx graph.
+func NewSessionGateway(svc storeService.StoreService) SessionGateway {
+	return sessionGateway{svc: svc}
+}
 
 // CheckoutResult reports the Order and whether this call created it or replayed
 // an earlier one. The handler renders 201 vs 200 from Replayed.
@@ -165,10 +188,10 @@ func (s *orderService) Checkout(
 	}
 	// Provider approval and sales_suspended are one gate (AC-PROV-002's checkout
 	// half); the error is already PRODUCT_UNAVAILABLE.
-	if _, err := s.providers.Sellable(ctx, quote.ProviderID); err != nil {
+	if err := s.providers.Sellable(ctx, quote.ProviderID); err != nil {
 		return nil, err
 	}
-	if _, err := s.sessions.RequireLiveForCheckout(ctx, sessionID, quote.ProviderID); err != nil {
+	if err := s.sessions.RequireLiveForCheckout(ctx, sessionID, quote.ProviderID); err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()
