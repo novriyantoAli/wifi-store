@@ -155,6 +155,25 @@ func TestCheckout_RequiresAccessToken(t *testing.T) {
 	svc.AssertNumberOfCalls(t, "Checkout", 0)
 }
 
+// The handler does not decide the key's spelling or bounds; it forwards the header
+// and reports what the service answers. The expectation names the header's value, so
+// a handler that stopped forwarding it would call with "" and fail here.
+func TestCheckout_ForwardsIdempotencyKeyToTheService(t *testing.T) {
+	svc := new(mockOrderService)
+	svc.On("Checkout", mock.Anything, uint(5), "checkout-key-1", mock.Anything).
+		Return(&service.CheckoutResult{Order: paidOrder()}, nil)
+
+	userID := uint(5)
+	w := do(setup(svc, &userID), "/api/v1/orders", validCheckoutBody,
+		map[string]string{"Idempotency-Key": "checkout-key-1"})
+
+	assert.Equal(t, http.StatusCreated, w.Code)
+	svc.AssertNumberOfCalls(t, "Checkout", 1)
+	svc.AssertCalled(t, "Checkout", mock.Anything, uint(5), "checkout-key-1", mock.Anything)
+}
+
+// A missing header reaches the service as an empty key, and its 400 is what the
+// portal sees: the bound lives with the rule that can refuse an unkeyed Order.
 func TestCheckout_MissingIdempotencyKeyIsBadRequest(t *testing.T) {
 	svc := new(mockOrderService)
 	svc.On("Checkout", mock.Anything, uint(5), "", mock.Anything).

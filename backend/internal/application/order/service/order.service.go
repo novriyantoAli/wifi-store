@@ -240,8 +240,9 @@ func (s *orderService) placeOrder(
 }
 
 // validateCheckout enforces the contract's required fields and the key/session
-// bounds. The handler validates the same shape, but the service owns the rule so
-// a caller that skips the HTTP seam cannot create an unkeyed Order.
+// bounds. The handler validates only the request body: the key arrives as a header it
+// forwards, so the service owns the key's rule and a caller that skips the HTTP seam
+// cannot create an unkeyed Order.
 func validateCheckout(key string, req *dto.CheckoutRequest) (string, error) {
 	if req == nil {
 		return "", response.NewBadRequestException("checkout request is required")
