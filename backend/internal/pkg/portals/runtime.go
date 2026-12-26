@@ -10,6 +10,10 @@ package portals
 // (API-STORE-002 compatibility note).
 type Runtime string
 
+// The vocabulary below is the closed set the contract publishes, so its entry in
+// GLOSSARY.md must name each value (scripts/glossary-check.sh).
+//
+// glossary: **Portal Runtime**
 const (
 	// RuntimeCaptiveAssistant is the operating system's captive sheet: the iOS and
 	// macOS Captive Network Assistant, Windows NCSI, and the Windows captive login
