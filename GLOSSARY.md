@@ -103,9 +103,11 @@ when an **Order** is started there, together with the **Portal Runtime** that pr
 _Avoid_: Portal session, device session, browser session
 
 **Portal Runtime**:
-The browser environment that presents a **Storefront** to a **Captive Session** — the operating
-system's captive-assistant sheet, a normal browser, or an in-app web view. It decides whether the
-customer can be handed off to the application, and whether anything can be stored on the device.
+The browser environment that presents a **Storefront** to a **Captive Session**. The vocabulary is
+closed: `captive_assistant` (the operating system's captive sheet), `captive_login_app`, `browser`,
+`in_app_webview`, or `unknown` for a User-Agent nothing recognises. It decides whether the customer
+can be handed off to the application — only `browser` may — and whether anything can be stored on
+the device.
 _Avoid_: Browser, user agent, WebView
 
 **Hotspot Credential**:
