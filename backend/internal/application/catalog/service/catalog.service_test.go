@@ -498,30 +498,30 @@ func TestPrice_SnapshotMatchesTheStorefront(t *testing.T) {
 	_, err := h.svc.SetProductMargin(ctx, product.ID, &override)
 	require.NoError(t, err)
 
-	snapshot, err := h.svc.Price(ctx, product.ID)
+	quote, err := h.svc.Price(ctx, product.ID)
 	require.NoError(t, err)
-	assert.Equal(t, product.ID, snapshot.ProductID)
-	assert.Equal(t, provider.ID, snapshot.ProviderID)
-	assert.Equal(t, int64(5000), snapshot.BasePrice)
-	assert.Equal(t, int64(2000), snapshot.Margin)
-	assert.Equal(t, int64(7000), snapshot.FinalPrice)
-	assert.Equal(t, entity.CurrencyIDR, snapshot.Currency)
-	assert.Equal(t, "Harian 10 Mbps", snapshot.ProductName)
-	assert.Equal(t, entity.ProductStatusPublished.String(), snapshot.ProductStatus)
-	assert.Equal(t, "kopi-net", snapshot.ProviderKey)
-	assert.Equal(t, "Kopi Net", snapshot.ProviderName)
+	assert.Equal(t, product.ID, quote.ProductID)
+	assert.Equal(t, provider.ID, quote.ProviderID)
+	assert.Equal(t, int64(5000), quote.Snapshot.BasePrice)
+	assert.Equal(t, int64(2000), quote.Snapshot.Margin)
+	assert.Equal(t, int64(7000), quote.Snapshot.FinalPrice)
+	assert.Equal(t, entity.CurrencyIDR, quote.Snapshot.Currency)
+	assert.Equal(t, "Harian 10 Mbps", quote.ProductName)
+	assert.Equal(t, entity.ProductStatusPublished.String(), quote.ProductStatus)
+	assert.Equal(t, "kopi-net", quote.ProviderKey)
+	assert.Equal(t, "Kopi Net", quote.ProviderName)
 
 	storefront, err := h.svc.Storefront(ctx, "kopi-net")
 	require.NoError(t, err)
 	require.Len(t, storefront.Products, 1)
-	assert.Equal(t, storefront.Products[0].FinalPrice, snapshot.FinalPrice,
+	assert.Equal(t, storefront.Products[0].FinalPrice, quote.Snapshot.FinalPrice,
 		"the snapshot and the displayed price cannot drift")
 
 	// A later Provider margin change reaches Products without an override only.
 	require.NoError(t, h.providers.UpdateMargin(ctx, provider.ID, 1750))
 	unchanged, err := h.svc.Price(ctx, product.ID)
 	require.NoError(t, err)
-	assert.Equal(t, int64(7000), unchanged.FinalPrice, "an override still wins")
+	assert.Equal(t, int64(7000), unchanged.Snapshot.FinalPrice, "an override still wins")
 
 	_, err = h.svc.Price(ctx, 999)
 	assertCode(t, err, enum.CodeNotFound)
@@ -541,10 +541,10 @@ func TestPrice_ReportsArchivedStatusWithoutRefusing(t *testing.T) {
 	_, err := h.svc.Update(ctx, provider.ID, product.ID, &dto.UpdateProductRequest{Status: &status})
 	require.NoError(t, err)
 
-	snapshot, err := h.svc.Price(ctx, product.ID)
+	quote, err := h.svc.Price(ctx, product.ID)
 	require.NoError(t, err)
-	assert.Equal(t, entity.ProductStatusArchived.String(), snapshot.ProductStatus)
-	assert.Equal(t, int64(6500), snapshot.FinalPrice)
+	assert.Equal(t, entity.ProductStatusArchived.String(), quote.ProductStatus)
+	assert.Equal(t, int64(6500), quote.Snapshot.FinalPrice)
 }
 
 // API-STORE-001 fixes the key format; anything outside it cannot name a Provider.
@@ -743,10 +743,10 @@ func TestPrice_ProviderMarginChangeRepricesTheStorefront(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(2500), res.Margin)
 
-	snapshot, err := h.svc.Price(ctx, plain.ID)
+	quote, err := h.svc.Price(ctx, plain.ID)
 	require.NoError(t, err)
-	assert.Equal(t, int64(2500), snapshot.Margin, "the new default applies immediately")
-	assert.Equal(t, int64(7500), snapshot.FinalPrice)
+	assert.Equal(t, int64(2500), quote.Snapshot.Margin, "the new default applies immediately")
+	assert.Equal(t, int64(7500), quote.Snapshot.FinalPrice)
 
 	storefront, err := h.svc.Storefront(ctx, "kopi-net")
 	require.NoError(t, err)

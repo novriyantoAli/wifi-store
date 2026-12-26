@@ -59,13 +59,15 @@ func setupCheckout(t *testing.T) checkoutStack {
 
 	catalog := new(testutil.MockCatalogService)
 	catalog.On("Price", mock.Anything, checkoutProductID).
-		Return(&catalogDto.PriceSnapshot{
+		Return(&catalogDto.PriceQuote{
+			Snapshot: catalogDto.PriceSnapshot{
+				BasePrice:  5000,
+				Margin:     1500,
+				FinalPrice: 6500,
+				Currency:   catalogEntity.CurrencyIDR,
+			},
 			ProductID:     checkoutProductID,
 			ProviderID:    checkoutProviderID,
-			BasePrice:     5000,
-			Margin:        1500,
-			FinalPrice:    6500,
-			Currency:      catalogEntity.CurrencyIDR,
 			ProductName:   "Harian 10 Mbps",
 			ProductStatus: catalogEntity.ProductStatusPublished.String(),
 			ProviderKey:   "kopi-net",

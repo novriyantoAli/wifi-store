@@ -171,6 +171,11 @@ The dealer's mark-up added to a **Product**'s base price to make the **Final Pri
 snapshots the value that applied when it was accepted.
 _Avoid_: Fee, commission, tax, dealer cut
 
+**Price Snapshot**:
+The base price, **Margin**, and **Final Price** an **Order** stores when it is created. A later
+price change never rewrites it.
+_Avoid_: Frozen price, price lock
+
 **Final Price**:
 What a **Customer** pays for a **Product**: its base price plus the **Margin** that applies. A
 **Provider** sees it in its own Product responses but never sets the **Margin** behind it, because

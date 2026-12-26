@@ -33,10 +33,11 @@ type WalletGateway interface {
 	Refund(ctx context.Context, req *walletService.RefundInput) (*walletService.RefundResult, error)
 }
 
-// CatalogGateway is the price snapshot read. It reports facts only; checkout
-// decides whether the reported status lets the Product be bought.
+// CatalogGateway is the price quote read: the snapshot to store beside the live
+// facts checkout gates and renders on. It reports facts only; checkout decides
+// whether the reported status lets the Product be bought.
 type CatalogGateway interface {
-	Price(ctx context.Context, productID uint) (*catalogDto.PriceSnapshot, error)
+	Price(ctx context.Context, productID uint) (*catalogDto.PriceQuote, error)
 }
 
 // ProviderGateway is the checkout approval gate: an approved Provider whose
@@ -153,37 +154,37 @@ func (s *orderService) Checkout(
 		return nil, response.NewInternalServerException("failed to read order").WithCause(err)
 	}
 
-	snapshot, err := s.catalog.Price(ctx, req.ProductID)
+	quote, err := s.catalog.Price(ctx, req.ProductID)
 	if err != nil {
 		return nil, err
 	}
 	// Availability is checkout's rule: the catalog reports the status, and an
 	// archived Product is refused here (AC-CATALOG-003, AC-CATALOG-004).
-	if snapshot.ProductStatus != catalogEntity.ProductStatusPublished.String() {
+	if quote.ProductStatus != catalogEntity.ProductStatusPublished.String() {
 		return nil, response.NewProductUnavailableException("product is not available")
 	}
 	// Provider approval and sales_suspended are one gate (AC-PROV-002's checkout
 	// half); the error is already PRODUCT_UNAVAILABLE.
-	if _, err := s.providers.Sellable(ctx, snapshot.ProviderID); err != nil {
+	if _, err := s.providers.Sellable(ctx, quote.ProviderID); err != nil {
 		return nil, err
 	}
-	if _, err := s.sessions.RequireLiveForCheckout(ctx, sessionID, snapshot.ProviderID); err != nil {
+	if _, err := s.sessions.RequireLiveForCheckout(ctx, sessionID, quote.ProviderID); err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()
 	order := &entity.Order{
 		AccountID:        accountID,
-		ProviderID:       snapshot.ProviderID,
+		ProviderID:       quote.ProviderID,
 		ProductID:        req.ProductID,
 		CaptiveSessionID: sessionID,
-		BasePrice:        snapshot.BasePrice,
-		Margin:           snapshot.Margin,
-		FinalPrice:       snapshot.FinalPrice,
+		BasePrice:        quote.Snapshot.BasePrice,
+		Margin:           quote.Snapshot.Margin,
+		FinalPrice:       quote.Snapshot.FinalPrice,
 		Status:           entity.OrderStatusPaid,
 		IdempotencyKey:   key,
 	}
 
-	events, err := s.placeOrder(ctx, order, snapshot, accountID, now)
+	events, err := s.placeOrder(ctx, order, quote, accountID, now)
 	if err != nil {
 		if errors.Is(err, repository.ErrIdempotencyKeyTaken) {
 			// A concurrent checkout with the same key won the unique index. Its
@@ -197,7 +198,7 @@ func (s *orderService) Checkout(
 		zap.Uint("order_id", order.ID),
 		zap.Uint("account_id", accountID),
 		zap.Int64("final_price", order.FinalPrice))
-	return &CheckoutResult{Order: renderOrder(order, snapshot, events)}, nil
+	return &CheckoutResult{Order: renderOrder(order, quote, events)}, nil
 }
 
 // placeOrder is checkout's one transaction: the Order row, the wallet debit, the first
@@ -205,7 +206,7 @@ func (s *orderService) Checkout(
 // AC-WALLET-002). A shortfall returns 402 from the debit and rolls the Order back
 // with it.
 func (s *orderService) placeOrder(
-	ctx context.Context, order *entity.Order, snapshot *catalogDto.PriceSnapshot,
+	ctx context.Context, order *entity.Order, quote *catalogDto.PriceQuote,
 	accountID uint, at time.Time,
 ) ([]entity.OrderEvent, error) {
 	var events []entity.OrderEvent
@@ -216,7 +217,7 @@ func (s *orderService) placeOrder(
 		}
 		if _, err := s.wallet.Debit(txCtx, &walletService.DebitInput{
 			AccountID:   accountID,
-			Amount:      snapshot.FinalPrice,
+			Amount:      quote.Snapshot.FinalPrice,
 			ReferenceID: order.ID,
 		}); err != nil {
 			return err
@@ -310,7 +311,7 @@ func (s *orderService) Cancel(
 		return nil, response.NewConflictException("order cannot be cancelled after dispatch")
 	}
 
-	snapshot, err := s.catalog.Price(ctx, order.ProductID)
+	quote, err := s.catalog.Price(ctx, order.ProductID)
 	if err != nil {
 		return nil, err
 	}
@@ -335,7 +336,7 @@ func (s *orderService) Cancel(
 	cancelled.UpdatedAt = now
 	s.logger.Info("Order cancelled", zap.Uint("order_id", order.ID))
 	return &dto.CancelResponse{
-		OrderResponse: *renderOrder(&cancelled, snapshot, events),
+		OrderResponse: *renderOrder(&cancelled, quote, events),
 		Refunded:      refunded,
 	}, nil
 }
@@ -411,13 +412,13 @@ func (s *orderService) cancelledResponse(
 	return &dto.CancelResponse{OrderResponse: *res, Refunded: refunded}, nil
 }
 
-// renderStored reads the timeline and the current price snapshot of a stored Order,
-// for the answers that report a cancel this call did not write: the repeat and the
-// lost race.
+// renderStored reads the timeline and the current price quote of a stored Order, for
+// the answers that report a cancel this call did not write: the repeat and the lost
+// race.
 func (s *orderService) renderStored(
 	ctx context.Context, order *entity.Order,
 ) (*dto.OrderResponse, error) {
-	snapshot, err := s.catalog.Price(ctx, order.ProductID)
+	quote, err := s.catalog.Price(ctx, order.ProductID)
 	if err != nil {
 		return nil, err
 	}
@@ -425,15 +426,16 @@ func (s *orderService) renderStored(
 	if err != nil {
 		return nil, response.NewInternalServerException("failed to read order timeline").WithCause(err)
 	}
-	return renderOrder(order, snapshot, events), nil
+	return renderOrder(order, quote, events), nil
 }
 
-// renderOrder projects a committed Order, the price snapshot it was charged, and its
-// timeline into the contract shape. It takes the facts instead of reading them so a
-// caller that has already committed cannot fail to answer (AC-ORDER-001,
-// AC-ORDER-013).
+// renderOrder projects a committed Order, the price quote read for it, and its
+// timeline into the contract shape. The numbers come from the Order, so a later price
+// change cannot rewrite them; only the names come from the quote. It takes the facts
+// instead of reading them so a caller that has already committed cannot fail to
+// answer (AC-ORDER-001, AC-ORDER-013).
 func renderOrder(
-	order *entity.Order, snapshot *catalogDto.PriceSnapshot, events []entity.OrderEvent,
+	order *entity.Order, quote *catalogDto.PriceQuote, events []entity.OrderEvent,
 ) *dto.OrderResponse {
 	timeline := make([]dto.TimelineEntry, 0, len(events))
 	for i := range events {
@@ -449,11 +451,11 @@ func renderOrder(
 		Status: order.Status.String(),
 		Product: dto.OrderProduct{
 			ID:   order.ProductID,
-			Name: snapshot.ProductName,
+			Name: quote.ProductName,
 		},
 		Provider: dto.OrderProvider{
-			Key:  snapshot.ProviderKey,
-			Name: snapshot.ProviderName,
+			Key:  quote.ProviderKey,
+			Name: quote.ProviderName,
 		},
 		BasePrice:        order.BasePrice,
 		Margin:           order.Margin,

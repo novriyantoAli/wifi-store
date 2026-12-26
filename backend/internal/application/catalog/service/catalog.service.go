@@ -58,7 +58,7 @@ type CatalogService interface {
 	// showed, so a later price change cannot rewrite an accepted Order
 	// (REQ-CATALOG-002). Whether a Customer may buy is checkout's rule, not this
 	// one (T-007).
-	Price(ctx context.Context, productID uint) (*dto.PriceSnapshot, error)
+	Price(ctx context.Context, productID uint) (*dto.PriceQuote, error)
 }
 
 type catalogService struct {
@@ -263,9 +263,12 @@ func (s *catalogService) SetProductMargin(
 }
 
 // Price reports the numbers an Order snapshots, without deciding whether the
-// Product may be bought; checkout owns that rule (T-007). order.Checkout is its
-// caller once T-007 lands, so it is exported for that seam rather than for a route.
-func (s *catalogService) Price(ctx context.Context, productID uint) (*dto.PriceSnapshot, error) {
+// Product may be bought; checkout owns that rule (T-007). It returns the snapshot to
+// store beside the live facts checkout renders and gates on, so the two lifetimes
+// stay named apart.
+func (s *catalogService) Price(
+	ctx context.Context, productID uint,
+) (*dto.PriceQuote, error) {
 	product, err := s.productByID(ctx, productID)
 	if err != nil {
 		return nil, err
@@ -275,12 +278,15 @@ func (s *catalogService) Price(ctx context.Context, productID uint) (*dto.PriceS
 		return nil, err
 	}
 
-	snapshot := priceOf(product, provider.Margin)
-	snapshot.ProductName = product.Name
-	snapshot.ProductStatus = product.Status.String()
-	snapshot.ProviderKey = provider.Key
-	snapshot.ProviderName = provider.Name
-	return &snapshot, nil
+	return &dto.PriceQuote{
+		Snapshot:      priceOf(product, provider.Margin),
+		ProductID:     product.ID,
+		ProviderID:    product.ProviderID,
+		ProductName:   product.Name,
+		ProductStatus: product.Status.String(),
+		ProviderKey:   provider.Key,
+		ProviderName:  provider.Name,
+	}, nil
 }
 
 // productByID and productForProvider are the two Product reads the aggregate has.
@@ -466,8 +472,6 @@ func priceOf(product *entity.Product, providerMargin int64) dto.PriceSnapshot {
 		margin = *product.MarginOverride
 	}
 	return dto.PriceSnapshot{
-		ProductID:  product.ID,
-		ProviderID: product.ProviderID,
 		BasePrice:  product.BasePrice,
 		Margin:     margin,
 		FinalPrice: product.BasePrice + margin,

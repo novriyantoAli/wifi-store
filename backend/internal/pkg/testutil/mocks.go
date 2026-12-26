@@ -568,12 +568,12 @@ func (m *MockCatalogService) SetProductMargin(
 
 func (m *MockCatalogService) Price(
 	ctx context.Context, productID uint,
-) (*catalogDto.PriceSnapshot, error) {
+) (*catalogDto.PriceQuote, error) {
 	args := m.Called(ctx, productID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).(*catalogDto.PriceSnapshot), args.Error(1)
+	return args.Get(0).(*catalogDto.PriceQuote), args.Error(1)
 }
 
 // MockStoreService is a mock implementation of StoreService.

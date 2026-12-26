@@ -37,17 +37,17 @@ const (
 )
 
 type fakeCatalog struct {
-	snapshot *catalogDto.PriceSnapshot
-	err      error
-	calls    int
+	quote *catalogDto.PriceQuote
+	err   error
+	calls int
 }
 
-func (f *fakeCatalog) Price(_ context.Context, _ uint) (*catalogDto.PriceSnapshot, error) {
+func (f *fakeCatalog) Price(_ context.Context, _ uint) (*catalogDto.PriceQuote, error) {
 	f.calls++
 	if f.err != nil {
 		return nil, f.err
 	}
-	return f.snapshot, nil
+	return f.quote, nil
 }
 
 type fakeProviders struct {
@@ -115,7 +115,7 @@ func newHarnessWithOrders(
 	ledger := walletRepository.NewLedgerRepository(params.Params{MainDB: db}, logger)
 	wallets := walletService.NewWalletService(ledger, db, logger)
 
-	catalog := &fakeCatalog{snapshot: defaultSnapshot()}
+	catalog := &fakeCatalog{quote: defaultQuote()}
 	providers := &fakeProviders{provider: defaultProvider()}
 	sessions := &fakeSessions{session: defaultSession()}
 	serviceOrders := repository.OrderRepository(orders)
@@ -144,14 +144,18 @@ func newHarnessWithOrders(
 	}
 }
 
-func defaultSnapshot() *catalogDto.PriceSnapshot {
-	return &catalogDto.PriceSnapshot{
+// defaultQuote is both lifetimes the catalog reports: the snapshot an Order stores
+// and the live facts checkout gates and renders on.
+func defaultQuote() *catalogDto.PriceQuote {
+	return &catalogDto.PriceQuote{
+		Snapshot: catalogDto.PriceSnapshot{
+			BasePrice:  5000,
+			Margin:     1500,
+			FinalPrice: 6500,
+			Currency:   catalogEntity.CurrencyIDR,
+		},
 		ProductID:     testProductID,
 		ProviderID:    testProviderID,
-		BasePrice:     5000,
-		Margin:        1500,
-		FinalPrice:    6500,
-		Currency:      catalogEntity.CurrencyIDR,
 		ProductName:   "Harian 10 Mbps",
 		ProductStatus: catalogEntity.ProductStatusPublished.String(),
 		ProviderKey:   "kopi-net",
@@ -349,7 +353,7 @@ func TestCheckout_UnknownProductNotFound(t *testing.T) {
 func TestCheckout_ArchivedProductIsUnavailable(t *testing.T) {
 	h := newHarness(t)
 	h.credit(t, testAccount, 50000)
-	h.catalog.snapshot.ProductStatus = catalogEntity.ProductStatusArchived.String()
+	h.catalog.quote.ProductStatus = catalogEntity.ProductStatusArchived.String()
 
 	res, err := h.svc.Checkout(context.Background(), testAccount, "checkout-key-1", h.checkoutRequest())
 	assert.Nil(t, res)
@@ -380,7 +384,7 @@ func TestCheckout_ChargesDisplayedFinalPrice(t *testing.T) {
 	ctx := context.Background()
 	h := newHarness(t)
 	h.credit(t, testAccount, 50000)
-	h.catalog.snapshot.FinalPrice = 7000
+	h.catalog.quote.Snapshot.FinalPrice = 7000
 
 	order := h.checkout(t, testAccount, "checkout-key-1")
 	assert.Equal(t, int64(7000), order.FinalPrice)
@@ -405,9 +409,9 @@ func TestOrder_SnapshotUnaffectedByPriceChange(t *testing.T) {
 	h.credit(t, testAccount, 100000)
 	created := h.checkout(t, testAccount, "checkout-key-1")
 
-	h.catalog.snapshot.BasePrice = 9000
-	h.catalog.snapshot.Margin = 2000
-	h.catalog.snapshot.FinalPrice = 11000
+	h.catalog.quote.Snapshot.BasePrice = 9000
+	h.catalog.quote.Snapshot.Margin = 2000
+	h.catalog.quote.Snapshot.FinalPrice = 11000
 
 	stored, err := h.orders.GetByAccountAndID(ctx, testAccount, created.ID)
 	require.NoError(t, err)
@@ -435,7 +439,7 @@ func TestCheckout_ReplayAfterProductArchived(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, first.Replayed)
 
-	h.catalog.snapshot.ProductStatus = catalogEntity.ProductStatusArchived.String()
+	h.catalog.quote.ProductStatus = catalogEntity.ProductStatusArchived.String()
 
 	replayed, err := h.svc.Checkout(ctx, testAccount, "checkout-key-1", h.checkoutRequest())
 	require.NoError(t, err)

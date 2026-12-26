@@ -74,25 +74,29 @@ type SetProductMarginRequest struct {
 	Margin json.RawMessage `json:"margin" validate:"required" swaggertype:"integer" extensions:"x-nullable"`
 }
 
-// PriceSnapshot is what an Order stores about the price it was charged: the same
-// base price, effective margin, and final price the Storefront showed
-// (REQ-CATALOG-002), plus the Product and its Provider so checkout does not have to
-// re-read either. The identity fields also carry the Product status, letting
-// checkout decide availability without a second read. It is not a public body —
-// order.service persists it (T-007) — so it carries no validation tags.
+// PriceSnapshot is the price rule's answer for one Product: the three numbers an
+// Order stores and nothing else (REQ-CATALOG-002). Every value here is fixed at the
+// instant the price was read, which is what makes it safe to snapshot; a name or a
+// status would not be.
 type PriceSnapshot struct {
-	ProductID  uint   `json:"product_id"`
-	ProviderID uint   `json:"provider_id"`
-	BasePrice  int64  `json:"base_price"`
-	Margin     int64  `json:"margin"`
-	FinalPrice int64  `json:"final_price"`
-	Currency   string `json:"currency"`
-	// Identity and state for checkout's response and availability rule. They are
-	// facts the read already has; they do not change the stored snapshot.
-	ProductName   string `json:"product_name"`
-	ProductStatus string `json:"product_status"`
-	ProviderKey   string `json:"provider_key"`
-	ProviderName  string `json:"provider_name"`
+	BasePrice  int64
+	Margin     int64
+	FinalPrice int64
+	Currency   string
+}
+
+// PriceQuote is what checkout reads: the PriceSnapshot to store, plus the live facts
+// it decides availability on and renders — the Product and Provider the price belongs
+// to, their names, and the Product's status. Only the Snapshot is persisted, so a
+// later rename does not rewrite what a past Order was charged.
+type PriceQuote struct {
+	Snapshot      PriceSnapshot
+	ProductID     uint
+	ProviderID    uint
+	ProductName   string
+	ProductStatus string
+	ProviderKey   string
+	ProviderName  string
 }
 
 // StorefrontResponse is API-STORE-001. It is an explicit allow-list projection:

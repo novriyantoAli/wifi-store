@@ -139,7 +139,7 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
 | Service method | Called by | Cross-domain work |
 |---|---|---|
 | `provider.Apply`, `Decide`, `SetSwitches`, `Me` | provider/admin handlers | none |
-| `catalog.Create`, `Update`, `Storefront`, `SetProviderMargin`, `SetProductMargin`, `Price` | provider/admin/public handlers; `Price` is called by `order.Checkout` | reads `provider` for approval and margin; `Price` returns the `PriceSnapshot` an Order stores, so the rule is not duplicated |
+| `catalog.Create`, `Update`, `Storefront`, `SetProviderMargin`, `SetProductMargin`, `Price` | provider/admin/public handlers; `Price` is called by `order.Checkout` | reads `provider` for approval and margin; `Price` returns the `PriceQuote` — the `PriceSnapshot` an Order stores beside the live facts checkout gates and renders on — so the rule is not duplicated |
 | `store.OpenSession`, `SessionStatus`, `Rebind` | public handlers | reads `provider`, `catalog`, and (for status) the Order + credential view owned by `order` |
 | `wallet.RequestTopUp`, `HandleCallback`, `Get`, `ManualTopUp`, `Adjust` | wallet, CS, and callback handlers | callback verifies the signature in `pkg/tripay`, then one transaction |
 | `order.Checkout`, `Cancel`, `Get`, `List`, `Refund` | order and CS handlers | one transaction over `wallet` debit + `order` + `provisioning.Prepare`; then dispatch outside it |
