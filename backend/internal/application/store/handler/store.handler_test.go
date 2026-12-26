@@ -123,23 +123,63 @@ func TestCaptiveSessionCreate_InvalidPayload(t *testing.T) {
 	svc.AssertNotCalled(t, "OpenSession", mock.Anything, mock.Anything, mock.Anything)
 }
 
-func TestCaptiveSessionStatus_SuccessIsNotCached(t *testing.T) {
+// API-STORE-002's failure table has one answer for a key that names no Provider:
+// NOT_FOUND. A key outside the published window is not a payload defect, so the
+// transport must not turn it into a 400 the contract does not have — the window is
+// providerEntity.IsValidKey's rule and the service answers 404 through it.
+func TestCaptiveSessionCreate_ShortKeyIsNotFound(t *testing.T) {
 	svc := new(testutil.MockStoreService)
-	svc.On("SessionStatus", mock.Anything, "cs_01J8Z8Q3").
-		Return(&dto.SessionStatusResponse{
-			SessionID:      "cs_01J8Z8Q3",
-			PortalRuntime:  "browser",
-			HandoffAllowed: true,
-			ExpiresAt:      time.Now().Add(30 * time.Minute),
-		}, nil)
+	var gotKey string
+	svc.On("OpenSession", mock.Anything, mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) {
+			gotKey = args.Get(1).(*dto.OpenSessionRequest).ProviderKey
+		}).
+		Return(nil, response.NewNotFoundException("provider not found"))
 
-	w := doStore(setupStore(svc), http.MethodGet, "/api/v1/captive-sessions/cs_01J8Z8Q3", "", nil)
+	w := doStore(setupStore(svc), http.MethodPost, "/api/v1/captive-sessions",
+		`{"provider_key":"abc","client":{"mac":"aa:bb:cc:dd:ee:ff","ip":"10.10.0.5"}}`, nil)
 
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, enum.CodeOK, decodeStore(t, w).Code)
-	// The body can carry a credential, so ADR 0003's "nothing is stored on the
-	// device" is enforced at the transport.
-	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+	assert.Equal(t, http.StatusNotFound, w.Code)
+	assert.Equal(t, enum.CodeNotFound, decodeStore(t, w).Code)
+	assert.Equal(t, "abc", gotKey, "the short key reaches the rule that owns the window")
+}
+
+// ADR 0003 at the transport, on every route: nothing is stored on the device. The
+// rule sits on the group, so a route added later inherits it.
+func TestCaptiveSession_NoResponseIsStored(t *testing.T) {
+	cases := []struct {
+		name, method, path, body string
+		setup                    func(*testutil.MockStoreService)
+	}{
+		{"create", http.MethodPost, "/api/v1/captive-sessions", createBody(),
+			func(svc *testutil.MockStoreService) {
+				svc.On("OpenSession", mock.Anything, mock.Anything, mock.Anything).
+					Return(createdResponse(), nil)
+			}},
+		{"status", http.MethodGet, "/api/v1/captive-sessions/cs_01J8Z8Q3", "",
+			func(svc *testutil.MockStoreService) {
+				svc.On("SessionStatus", mock.Anything, "cs_01J8Z8Q3").Return(
+					&dto.SessionStatusResponse{SessionID: "cs_01J8Z8Q3", PortalRuntime: "browser"}, nil)
+			}},
+		{"rebind", http.MethodPost, "/api/v1/captive-sessions/cs_01J8Z8Q3/rebind",
+			`{"client":{"mac":"11:22:33:44:55:66","ip":"10.10.0.9"}}`,
+			func(svc *testutil.MockStoreService) {
+				svc.On("Rebind", mock.Anything, "cs_01J8Z8Q3", mock.Anything).Return(
+					&dto.RebindResponse{SessionID: "cs_01J8Z8Q3", RebindsRemaining: 1}, nil)
+			}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := new(testutil.MockStoreService)
+			tc.setup(svc)
+
+			w := doStore(setupStore(svc), tc.method, tc.path, tc.body, nil)
+
+			assert.Equal(t, "no-store", w.Header().Get("Cache-Control"),
+				"the page keeps nothing on the device (ADR 0003)")
+		})
+	}
 }
 
 func TestCaptiveSessionStatus_UnknownSessionIsNotFound(t *testing.T) {

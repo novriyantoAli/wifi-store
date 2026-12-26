@@ -15,7 +15,9 @@ type ClientAddress struct {
 // Portal Runtime is classified from the User-Agent header, never from the body
 // (AC-STORE-006), so a page cannot ask to be treated as a browser.
 type OpenSessionRequest struct {
-	ProviderKey string        `json:"provider_key" validate:"required,min=6,max=40"`
+	// A short or malformed key answers the same NOT_FOUND as an unknown one:
+	// API-STORE-002's failure table has no 400 for the key.
+	ProviderKey string        `json:"provider_key" validate:"required"`
 	Client      ClientAddress `json:"client" validate:"required"`
 }
 

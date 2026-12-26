@@ -79,10 +79,6 @@ func (h *StoreHandler) Create(c *gin.Context) {
 // @Failure 410 {object} types.ResponseAPI "Session past expires_at"
 // @Router /captive-sessions/{id} [get]
 func (h *StoreHandler) Status(c *gin.Context) {
-	// ADR 0003: nothing is stored on the device. The body can carry a credential, so
-	// no shared cache and no browser history refresh may keep it.
-	c.Header("Cache-Control", "no-store")
-
 	res, err := h.service.SessionStatus(c.Request.Context(), c.Param("id"))
 	if err != nil {
 		response.Render(c, err)
@@ -139,8 +135,22 @@ func (h *StoreHandler) Rebind(c *gin.Context) {
 // RegisterRoutes mounts the captive-session surface on the public group. The id is
 // the opaque string reqbind.PathID cannot parse, so each handler reads c.Param("id")
 // rather than sharing a uint parser it would only refuse.
+//
+// ADR 0003: nothing is stored on the device, so every response here is no-store —
+// set once on the group, because the session id is the page's whole identity and a
+// route added later must inherit the rule rather than remember it. The status body
+// can also carry a credential once checkout attaches an Order.
 func (h *StoreHandler) RegisterRoutes(public *gin.RouterGroup) {
-	public.POST("/captive-sessions", h.Create)
-	public.GET("/captive-sessions/:id", h.Status)
-	public.POST("/captive-sessions/:id/rebind", h.Rebind)
+	sessions := public.Group("/captive-sessions")
+	sessions.Use(noStore)
+	sessions.POST("", h.Create)
+	sessions.GET("/:id", h.Status)
+	sessions.POST("/:id/rebind", h.Rebind)
+}
+
+// noStore answers ADR 0003 at the transport: no shared cache and no browser history
+// refresh may keep a captive-session body.
+func noStore(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Next()
 }

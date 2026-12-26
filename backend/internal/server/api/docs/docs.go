@@ -1937,9 +1937,8 @@ const docTemplate = `{
                     "$ref": "#/definitions/dto.ClientAddress"
                 },
                 "provider_key": {
-                    "type": "string",
-                    "maxLength": 40,
-                    "minLength": 6
+                    "description": "A short or malformed key answers the same NOT_FOUND as an unknown one:\nAPI-STORE-002's failure table has no 400 for the key.",
+                    "type": "string"
                 }
             }
         },
