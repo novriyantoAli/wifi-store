@@ -31,16 +31,37 @@ EVIDENCE_REF = re.compile(r"\b(E-\d{2})\b")
 BACKTICKED_COMMIT = re.compile(r"`([0-9a-f]{7,40})`")
 STATUS = re.compile(r"Status:\s*([^\n·]+)")
 
-failed = False
+SHOWN_PER_FILE = 5
+
+findings: dict[str, list[str]] = {}
 checked_specs = 0
 checked_tasks = 0
 checked_evidence = 0
 
 
 def fail(path: Path, message: str) -> None:
-    global failed
-    failed = True
-    print(f"{path.relative_to(root)}: {message}", file=sys.stderr)
+    findings.setdefault(str(path.relative_to(root)), []).append(message)
+
+
+def report() -> None:
+    """Print the findings, capped per file.
+
+    One line per problem is cheap to emit and expensive to read: a check that
+    resolves test names can produce a hundred of them at once, which buries the
+    first (usually the real) one.
+    """
+    total = sum(len(messages) for messages in findings.values())
+    for name, messages in findings.items():
+        for message in messages[:SHOWN_PER_FILE]:
+            print(f"{name}: {message}", file=sys.stderr)
+        if len(messages) > SHOWN_PER_FILE:
+            print(
+                f"{name}: ... and {len(messages) - SHOWN_PER_FILE} more (fix these first; "
+                f"the rest usually follow)",
+                file=sys.stderr,
+            )
+    if total:
+        print(f"spec-tasks-check: {total} finding(s) in {len(findings)} file(s)", file=sys.stderr)
 
 
 _tests_at: dict[str, set[str]] = {}
@@ -82,6 +103,9 @@ def check_cited_tests(
     names = sorted(cited_test_names(text) - planned)
     if not names or not commits:
         return
+    # The same commit arrives from an evidence row, an inline mention, and the
+    # row's PR line; print each one once.
+    commits = sorted(set(commits))
     known: set[str] = set()
     for sha in commits:
         known |= tests_at(sha)
@@ -281,9 +305,12 @@ for path in specs:
                 f"re-draft the tasks against the approved revision",
             )
 
+report()
+if findings:
+    sys.exit(1)
 print(
     f"spec-tasks-check: {checked_tasks} task(s) and {checked_evidence} evidence row(s) "
     f"across {checked_specs} spec(s)"
 )
-sys.exit(1 if failed else 0)
+sys.exit(0)
 PY

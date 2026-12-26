@@ -89,11 +89,16 @@ check:
 # The gate a change has to pass before it is called done: what CI runs across its
 # jobs, in one command, so a completion claim cites this instead of a hand-written
 # list of eight commands. Migration drift needs a database, so it stays in CI.
+#
+# Lint uses CI's scope (`--new-from-merge-base`), not the whole repo: `make lint`
+# is the deliberate full sweep, and a full-repo run carries the pre-existing
+# complexity debt .golangci.yml exempts internal/pkg and infrastructure from.
 verify:
 	gofmt -l internal cmd | tee /tmp/gofmt.out
 	@test ! -s /tmp/gofmt.out || { echo "gofmt: files above need formatting"; exit 1; }
 	go vet ./...
-	golangci-lint run
+	@git fetch origin main --quiet 2>/dev/null || true
+	golangci-lint run --new-from-merge-base=origin/main
 	go test -race -count=1 ./...
 	$(MAKE) check
 
