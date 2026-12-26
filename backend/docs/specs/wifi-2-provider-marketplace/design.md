@@ -377,7 +377,7 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-ORDER-010` | integration | `TestProvisioning_DefinitiveRejectionRefundsOnce` |
 | `AC-ORDER-011` | integration | `TestProvisioning_TimeoutKeepsOrderProvisioning` |
 | `AC-ORDER-012` | integration | `TestProvisioning_RetryWindowExhausted` |
-| `AC-ORDER-013` | integration | `TestCancel_BeforeDispatchRefunds` |
+| `AC-ORDER-013` | integration | `TestCancel_BeforeDispatchRefunds`, `TestCancel_AnswersFromCommittedFacts` |
 | `AC-ORDER-014` | integration | `TestCancel_AfterDispatchConflicts`, `TestCancel_LostRaceAnswersFromStoredRow` |
 | `AC-ORDER-015` | integration | `TestSessionStatus_CredentialOnlyForOwningSession` |
 | `AC-ORDER-016` | integration | `TestRebind_UpdatesCredentialBinding` |
