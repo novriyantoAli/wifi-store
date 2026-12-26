@@ -183,27 +183,7 @@ func (s *orderService) Checkout(
 		IdempotencyKey:   key,
 	}
 
-	err = s.tx.Transaction(ctx, func(txCtx context.Context) error {
-		// The Order is inserted first because the ledger entry references its id.
-		// A shortfall returns 402 from the debit and rolls the whole transaction
-		// back, so no Order survives an unaffordable checkout (AC-WALLET-002).
-		if err := s.repo.Create(txCtx, order); err != nil {
-			return err
-		}
-		if _, err := s.wallet.Debit(txCtx, &walletService.DebitInput{
-			AccountID:   accountID,
-			Amount:      snapshot.FinalPrice,
-			ReferenceID: order.ID,
-		}); err != nil {
-			return err
-		}
-		return s.repo.AppendEvent(txCtx, &entity.OrderEvent{
-			OrderID: order.ID,
-			Status:  entity.OrderStatusPaid,
-			Note:    "order paid",
-			At:      now,
-		})
-	})
+	events, err := s.placeOrder(ctx, order, snapshot, accountID, now)
 	if err != nil {
 		if errors.Is(err, repository.ErrIdempotencyKeyTaken) {
 			// A concurrent checkout with the same key won the unique index. Its
@@ -217,11 +197,45 @@ func (s *orderService) Checkout(
 		zap.Uint("order_id", order.ID),
 		zap.Uint("account_id", accountID),
 		zap.Int64("final_price", order.FinalPrice))
-	res, err := s.render(ctx, order, snapshot)
-	if err != nil {
-		return nil, err
-	}
-	return &CheckoutResult{Order: res}, nil
+	return &CheckoutResult{Order: renderOrder(order, snapshot, events)}, nil
+}
+
+// placeOrder is checkout's one transaction: the Order row, the wallet debit, the first
+// timeline row, and the timeline read the body reports (AC-ORDER-001,
+// AC-WALLET-002). A shortfall returns 402 from the debit and rolls the Order back
+// with it.
+func (s *orderService) placeOrder(
+	ctx context.Context, order *entity.Order, snapshot *catalogDto.PriceSnapshot,
+	accountID uint, at time.Time,
+) ([]entity.OrderEvent, error) {
+	var events []entity.OrderEvent
+	err := s.tx.Transaction(ctx, func(txCtx context.Context) error {
+		// The Order is inserted first because the ledger entry references its id.
+		if err := s.repo.Create(txCtx, order); err != nil {
+			return err
+		}
+		if _, err := s.wallet.Debit(txCtx, &walletService.DebitInput{
+			AccountID:   accountID,
+			Amount:      snapshot.FinalPrice,
+			ReferenceID: order.ID,
+		}); err != nil {
+			return err
+		}
+		if err := s.repo.AppendEvent(txCtx, &entity.OrderEvent{
+			OrderID: order.ID,
+			Status:  entity.OrderStatusPaid,
+			Note:    "order paid",
+			At:      at,
+		}); err != nil {
+			return err
+		}
+		// The timeline is read under the same lock so the body reports what
+		// committed: a read after the money moved could fail after the fact.
+		var readErr error
+		events, readErr = s.repo.ListTimeline(txCtx, order.ID)
+		return readErr
+	})
+	return events, err
 }
 
 // validateCheckout enforces the contract's required fields and the key/session
@@ -262,18 +276,13 @@ func (s *orderService) resolveLostKeyRace(
 }
 
 func (s *orderService) replay(ctx context.Context, stored *entity.Order) (*CheckoutResult, error) {
-	snapshot, err := s.catalog.Price(ctx, stored.ProductID)
-	if err != nil {
-		return nil, err
-	}
-	res, err := s.render(ctx, stored, snapshot)
+	res, err := s.renderStored(ctx, stored)
 	if err != nil {
 		return nil, err
 	}
 	return &CheckoutResult{Order: res, Replayed: true}, nil
 }
 
-//nolint:gocyclo // one transaction over the status move, refund, and timeline; the branches are the contract.
 func (s *orderService) Cancel(
 	ctx context.Context, accountID, orderID uint, req *dto.CancelRequest,
 ) (*dto.CancelResponse, error) {
@@ -301,13 +310,46 @@ func (s *orderService) Cancel(
 		return nil, response.NewConflictException("order cannot be cancelled after dispatch")
 	}
 
+	snapshot, err := s.catalog.Price(ctx, order.ProductID)
+	if err != nil {
+		return nil, err
+	}
+
 	now := time.Now().UTC()
-	refunded := false
+	events, refunded, err := s.cancelOrder(ctx, order, accountID, reason, now)
+	if err != nil {
+		if errors.Is(err, repository.ErrOrderCancelled) ||
+			errors.Is(err, repository.ErrOrderPreconditionChanged) {
+			// A concurrent cancel moved the Order out from under this one. Its refund
+			// is committed, so this call refunded nothing and answers from the row.
+			return s.cancelledElsewhere(ctx, accountID, order.ID)
+		}
+		return nil, mapCancelError(err)
+	}
+
+	// Answer from what committed: the status this transaction moved and the timeline
+	// it read under the same lock, so no later read can turn a landed refund into an
+	// error.
+	cancelled := *order
+	cancelled.Status = entity.OrderStatusCancelled
+	cancelled.UpdatedAt = now
+	s.logger.Info("Order cancelled", zap.Uint("order_id", order.ID))
+	return &dto.CancelResponse{
+		OrderResponse: *renderOrder(&cancelled, snapshot, events),
+		Refunded:      refunded,
+	}, nil
+}
+
+// cancelOrder is cancellation's one transaction: the conditional move, the refund,
+// the timeline row, and the timeline read the body reports (AC-ORDER-013,
+// AC-ORDER-014). The precondition travels as a parameter, so the repository writes
+// only while the status the service read still holds and owns no rule of its own
+// (ADR 0008).
+func (s *orderService) cancelOrder(
+	ctx context.Context, order *entity.Order, accountID uint, reason string, at time.Time,
+) (events []entity.OrderEvent, refunded bool, err error) {
 	err = s.tx.Transaction(ctx, func(txCtx context.Context) error {
-		// The precondition travels as a parameter: the repository writes only while
-		// the status the service read still holds, and owns no transition rule of
-		// its own (ADR 0008).
-		if err := s.repo.CancelIfPaid(txCtx, order.ID, accountID, order.Status, now); err != nil {
+		if err := s.repo.CancelIfPaid(txCtx, order.ID, accountID, order.Status, at); err != nil {
 			return err
 		}
 		if _, err := s.wallet.Refund(txCtx, &walletService.RefundInput{
@@ -323,34 +365,21 @@ func (s *orderService) Cancel(
 		if note == "" {
 			note = "cancelled before dispatch"
 		}
-		return s.repo.AppendEvent(txCtx, &entity.OrderEvent{
+		if err := s.repo.AppendEvent(txCtx, &entity.OrderEvent{
 			OrderID: order.ID,
 			Status:  entity.OrderStatusCancelled,
 			Note:    note,
-			At:      now,
-		})
+			At:      at,
+		}); err != nil {
+			return err
+		}
+		// The timeline is read under the same lock, for the same reason checkout
+		// reads it there: the refund is already written by commit time.
+		var readErr error
+		events, readErr = s.repo.ListTimeline(txCtx, order.ID)
+		return readErr
 	})
-	if err != nil {
-		if errors.Is(err, repository.ErrOrderCancelled) ||
-			errors.Is(err, repository.ErrOrderPreconditionChanged) {
-			// A concurrent cancel moved the Order out from under this one. Its refund
-			// is committed, so this call refunded nothing and answers from the row.
-			return s.cancelledElsewhere(ctx, accountID, order.ID)
-		}
-		return nil, mapCancelError(err)
-	}
-
-	// Re-read so a concurrent cancel's status and timeline are what the body
-	// reports, not the stale pre-transaction copy.
-	current, err := s.repo.GetByAccountAndID(ctx, accountID, order.ID)
-	if err != nil {
-		if database.IsNotFound(err) {
-			return nil, response.NewNotFoundException("order not found")
-		}
-		return nil, response.NewInternalServerException("failed to read order").WithCause(err)
-	}
-	s.logger.Info("Order cancelled", zap.Uint("order_id", order.ID))
-	return s.cancelledResponse(ctx, current, refunded)
+	return events, refunded, err
 }
 
 // cancelledElsewhere resolves a cancel that lost the conditional move, or repeated
@@ -375,25 +404,37 @@ func (s *orderService) cancelledElsewhere(
 func (s *orderService) cancelledResponse(
 	ctx context.Context, order *entity.Order, refunded bool,
 ) (*dto.CancelResponse, error) {
-	snapshot, err := s.catalog.Price(ctx, order.ProductID)
-	if err != nil {
-		return nil, err
-	}
-	res, err := s.render(ctx, order, snapshot)
+	res, err := s.renderStored(ctx, order)
 	if err != nil {
 		return nil, err
 	}
 	return &dto.CancelResponse{OrderResponse: *res, Refunded: refunded}, nil
 }
 
-func (s *orderService) render(
-	ctx context.Context, order *entity.Order, snapshot *catalogDto.PriceSnapshot,
+// renderStored reads the timeline and the current price snapshot of a stored Order,
+// for the answers that report a cancel this call did not write: the repeat and the
+// lost race.
+func (s *orderService) renderStored(
+	ctx context.Context, order *entity.Order,
 ) (*dto.OrderResponse, error) {
+	snapshot, err := s.catalog.Price(ctx, order.ProductID)
+	if err != nil {
+		return nil, err
+	}
 	events, err := s.repo.ListTimeline(ctx, order.ID)
 	if err != nil {
 		return nil, response.NewInternalServerException("failed to read order timeline").WithCause(err)
 	}
+	return renderOrder(order, snapshot, events), nil
+}
 
+// renderOrder projects a committed Order, the price snapshot it was charged, and its
+// timeline into the contract shape. It takes the facts instead of reading them so a
+// caller that has already committed cannot fail to answer (AC-ORDER-001,
+// AC-ORDER-013).
+func renderOrder(
+	order *entity.Order, snapshot *catalogDto.PriceSnapshot, events []entity.OrderEvent,
+) *dto.OrderResponse {
 	timeline := make([]dto.TimelineEntry, 0, len(events))
 	for i := range events {
 		timeline = append(timeline, dto.TimelineEntry{
@@ -403,19 +444,17 @@ func (s *orderService) render(
 		})
 	}
 
-	product := dto.OrderProduct{ID: order.ProductID}
-	provider := dto.OrderProvider{}
-	if snapshot != nil {
-		product.Name = snapshot.ProductName
-		provider.Key = snapshot.ProviderKey
-		provider.Name = snapshot.ProviderName
-	}
-
 	return &dto.OrderResponse{
-		ID:               order.ID,
-		Status:           order.Status.String(),
-		Product:          product,
-		Provider:         provider,
+		ID:     order.ID,
+		Status: order.Status.String(),
+		Product: dto.OrderProduct{
+			ID:   order.ProductID,
+			Name: snapshot.ProductName,
+		},
+		Provider: dto.OrderProvider{
+			Key:  snapshot.ProviderKey,
+			Name: snapshot.ProviderName,
+		},
 		BasePrice:        order.BasePrice,
 		Margin:           order.Margin,
 		FinalPrice:       order.FinalPrice,
@@ -423,7 +462,7 @@ func (s *orderService) render(
 		Timeline:         timeline,
 		CreatedAt:        order.CreatedAt,
 		UpdatedAt:        order.UpdatedAt,
-	}, nil
+	}
 }
 
 // mapServiceError preserves the AppErrors the wallet, catalog, provider, and

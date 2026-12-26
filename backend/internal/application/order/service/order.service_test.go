@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -636,6 +637,61 @@ func TestCancel_LostRaceAnswersFromStoredRow(t *testing.T) {
 		assert.NotEqual(t, walletEntity.KindRefund, entry.Kind, "the loser writes no refund")
 	}
 	assert.Equal(t, int64(2), h.count(t, &entity.OrderEvent{}), "no second timeline row")
+}
+
+// postCommitReadFailsRepo fails the scoped Order read once the cancel's conditional
+// move has landed: a response assembled after the commit must not depend on a read
+// that can fail, because the refund is already written.
+type postCommitReadFailsRepo struct {
+	repository.OrderRepository
+	armed bool
+}
+
+func (r *postCommitReadFailsRepo) CancelIfPaid(
+	ctx context.Context, orderID, accountID uint, from entity.OrderStatus, at time.Time,
+) error {
+	if err := r.OrderRepository.CancelIfPaid(ctx, orderID, accountID, from, at); err != nil {
+		return err
+	}
+	r.armed = true
+	return nil
+}
+
+func (r *postCommitReadFailsRepo) GetByAccountAndID(
+	ctx context.Context, accountID, id uint,
+) (*entity.Order, error) {
+	if r.armed {
+		return nil, errors.New("order read failed after the cancel committed")
+	}
+	return r.OrderRepository.GetByAccountAndID(ctx, accountID, id)
+}
+
+// AC-ORDER-013's response half: a cancel that has committed answers from what its
+// own transaction wrote. Re-reading the Order afterwards could turn a refund that
+// already happened into a 404 or 500.
+func TestCancel_AnswersFromCommittedFacts(t *testing.T) {
+	ctx := context.Background()
+	race := &postCommitReadFailsRepo{}
+	h := newHarnessWithOrders(t, func(inner repository.OrderRepository) repository.OrderRepository {
+		race.OrderRepository = inner
+		return race
+	})
+	h.credit(t, testAccount, 50000)
+	order := h.checkout(t, testAccount, "cancel-key-1")
+
+	res, err := h.svc.Cancel(ctx, testAccount, order.ID,
+		&dto.CancelRequest{Reason: "changed my mind"})
+	require.NoError(t, err)
+	assert.True(t, res.Refunded)
+	assert.Equal(t, "cancelled", res.Status)
+	require.Len(t, res.Timeline, 2, "the committed timeline is in the body")
+	assert.Equal(t, "changed my mind", res.Timeline[1].Note)
+
+	balance, err := h.ledger.Balance(ctx, walletEntity.LedgerOwner{
+		Type: walletEntity.OwnerTypeAccount, ID: testAccount,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int64(50000), balance, "the refund is committed whatever the read would have said")
 }
 
 func TestCancel_ForeignAccountIsNotFound(t *testing.T) {
