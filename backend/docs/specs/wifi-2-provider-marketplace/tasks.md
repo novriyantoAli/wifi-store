@@ -31,7 +31,7 @@ acceptance criterion still awaits its owner's evidence.
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
 | `AC-PROV-001` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | E-02 |
-| `AC-PROV-002` | API-STORE-001, API-ORDER-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | Storefront half: TestStorefront_UnapprovedProviderIsNotFound. Checkout half (TestCheckout_UnapprovedProviderRejected) is `T-007`'s | `E-05` |
+| `AC-PROV-002` | API-STORE-001, API-ORDER-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | Storefront half: TestStorefront_UnapprovedProviderIsNotFound. Checkout half (TestCheckout_UnapprovedProviderRejected) is `T-007`'s | `E-05`, `E-09` |
 | `AC-PROV-003` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_GrantsProviderRole | E-02 |
 | `AC-PROV-004` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_BankHolderMismatchRejected | E-02 |
 | `AC-PROV-005` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_RejectRecordsReason | E-02 |
@@ -46,12 +46,12 @@ acceptance criterion still awaits its owner's evidence.
 | `AC-CATALOG-001` | API-CATALOG-001, API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductCreate_RequiresDeclaredFacts | `E-05` |
 | `AC-CATALOG-002` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestProductPublish_RequiresApprovedProvider | `E-05` |
 | `AC-CATALOG-003` | API-CATALOG-002 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | Storefront half: TestProductArchive_HidesFromStorefront, TestProductStatus_OnlyListedTransitions. "Orders already accepted are unaffected" needs the `orders` table and is `T-007`'s | `E-05` |
-| `AC-CATALOG-004` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_UnknownProductNotFound | — |
+| `AC-CATALOG-004` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_UnknownProductNotFound | `E-09` |
 | `AC-CATALOG-005` | API-CATALOG-003, API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProviderMarginDefault (`E-05`); TestPrice_ProviderMarginChangeRepricesTheStorefront (`E-06`) | `E-05`, `E-06` |
 | `AC-CATALOG-006` | API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestPrice_ProductOverrideWins, TestProductUpdate_KeepsAdminMarginOverride, TestCatalogRepository_UpdateKeepsAdminMargin | `E-05` |
 | `AC-CATALOG-007` | API-CATALOG-003, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_RejectsOutOfBounds | `E-05` |
-| `AC-CATALOG-008` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestOrder_SnapshotUnaffectedByPriceChange | — |
-| `AC-CATALOG-009` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_ChargesDisplayedFinalPrice | — |
+| `AC-CATALOG-008` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestOrder_SnapshotUnaffectedByPriceChange | `E-09` |
+| `AC-CATALOG-009` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_ChargesDisplayedFinalPrice | `E-09` |
 | `AC-CATALOG-010` | API-CATALOG-002, API-CATALOG-004 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestMargin_ProviderRoleForbidden (`E-05`); TestCatalogUpdate_ProviderMarginIsForbidden, TestCatalogUpdate_ProviderMarginForbiddenEndToEnd (`E-06`); TestCatalogCreate_ProviderMarginIsForbidden (`E-07`) | `E-05`, `E-06`, `E-07` |
 | `AC-STORE-001` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_ListsPublishedProducts | `E-05` |
 | `AC-STORE-002` | API-STORE-001 | `T-003` | [#30](https://github.com/novriyantoAli/wifi-store/issues/30) | TestStorefront_UnapprovedProviderIsNotFound | `E-05` |
@@ -62,8 +62,8 @@ acceptance criterion still awaits its owner's evidence.
 | `AC-STORE-007` | API-STORE-002, API-ORDER-001 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_ExpiredRejectsCheckout, TestCaptiveSession_CheckoutRejectsAnotherProvidersSession. The "nothing is debited" half needs `order.Checkout` and is `T-007`'s | `E-08` |
 | `AC-STORE-008` | API-STORE-004 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestRebind_BudgetExhausted | `E-08` |
 | `AC-STORE-009` | API-STORE-002 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | TestCaptiveSession_DoesNotEchoClientValues | `E-08` |
-| `AC-STORE-010` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_FromPortalTokenWithoutApp | — |
-| `AC-STORE-011` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_AfterPortalRegistration | — |
+| `AC-STORE-010` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_FromPortalTokenWithoutApp | `E-09` |
+| `AC-STORE-011` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_AfterPortalRegistration | `E-09` |
 | `AC-STORE-012` | API-ORDER-001, API-STORE-003 | `T-006` | [#31](https://github.com/novriyantoAli/wifi-store/issues/31) | Portal half: TestCheckout_IgnoresCookies. The `API-ORDER-001` half needs `order.Checkout` (`T-007`); `T-012` repeats the whole criterion end to end | `E-08` |
 | `AC-WALLET-001` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestLedger_BalanceIsSumOfEntries | `E-04` |
 | `AC-WALLET-002` | API-ORDER-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestCheckout_InsufficientBalanceWritesNothing | `E-04` |
@@ -79,10 +79,10 @@ acceptance criterion still awaits its owner's evidence.
 | `AC-WALLET-012` | API-WALLET-005 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestManualTopUp_RecordsActor | — |
 | `AC-WALLET-013` | API-WALLET-006 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestWalletAdjust_CapAppliesToCustomerService | — |
 | `AC-WALLET-014` | API-WALLET-001, API-WALLET-006 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_NoSensitiveFields, TestLedger_WriteLogCarriesNoSensitiveFields | `E-04` |
-| `AC-ORDER-001` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_CreatesPaidOrderAndSingleDebit | — |
-| `AC-ORDER-002` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_RequiresAccessToken | — |
-| `AC-ORDER-003` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_IdempotentReplay | — |
-| `AC-ORDER-004` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_IdempotencyConflict | — |
+| `AC-ORDER-001` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_CreatesPaidOrderAndSingleDebit | `E-09` |
+| `AC-ORDER-002` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_RequiresAccessToken | `E-09` |
+| `AC-ORDER-003` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_IdempotentReplay | `E-09` |
+| `AC-ORDER-004` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_IdempotencyConflict | `E-09` |
 | `AC-ORDER-005` | API-ORDER-001 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestCheckout_ConcurrentIdempotencyPostgres | — |
 | `AC-ORDER-006` | API-ORDER-001 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestCheckout_CredentialStoredEncrypted | — |
 | `AC-ORDER-007` | API-ORDER-001 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestCheckout_GrpcAdapterReturnsActive | — |
@@ -91,8 +91,8 @@ acceptance criterion still awaits its owner's evidence.
 | `AC-ORDER-010` | API-PROV-007 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestProvisioning_DefinitiveRejectionRefundsOnce | — |
 | `AC-ORDER-011` | API-ORDER-001 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestProvisioning_TimeoutKeepsOrderProvisioning | — |
 | `AC-ORDER-012` | API-ORDER-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestProvisioning_RetryWindowExhausted | — |
-| `AC-ORDER-013` | API-ORDER-002 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCancel_BeforeDispatchRefunds | — |
-| `AC-ORDER-014` | API-ORDER-002 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCancel_AfterDispatchConflicts | — |
+| `AC-ORDER-013` | API-ORDER-002 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCancel_BeforeDispatchRefunds | `E-09` |
+| `AC-ORDER-014` | API-ORDER-002 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCancel_AfterDispatchConflicts | `E-09` |
 | `AC-ORDER-015` | API-STORE-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestSessionStatus_CredentialOnlyForOwningSession | — |
 | `AC-ORDER-016` | API-STORE-004, API-PROV-007 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestRebind_UpdatesCredentialBinding | — |
 | `AC-ORDER-017` | API-STORE-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestSessionStatus_NoCredentialBeforeActive | — |
@@ -130,6 +130,7 @@ owns more than one row (`T-003` has `E-05` and `E-06`).
 | `E-06` | `go build ./...`, `go vet ./...`, `gofmt -l internal/`, `go test ./...`, `go test -race ./...`, `make build`, `golangci-lint run`, `make swagger-gen`, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `2ba355b` | build ok; vet silent; gofmt reports nothing; full suite `ok` with and without `-race`; Swagger regenerated so `PATCH /provider/products/{id}` documents `403` (Admin margin) and `409` (lost update) with no drift; new proofs: `TestCatalogUpdate_ProviderMarginIsForbidden` and `TestCatalogUpdate_ProviderMarginForbiddenEndToEnd` (`403`, nothing stored, a fact still applies), `TestProductUpdate_LostStatusRaceIsConflict` (`409`), `TestCatalogRepository_DeletingTheProductReportsGone` and `TestProviderRepository_DeletingTheProviderReportsGone` (`404`), `TestCatalogRepository_RepeatingTheStatusIsANoOp`, `TestCatalogRepository_RepeatingTheMarginIsANoOp`, and `TestProviderRepository_RewritingTheSameSwitchesIsANoOp` (a repeated write is a no-op), `TestPrice_ProviderMarginChangeRepricesTheStorefront` (API-CATALOG-003 reprices only the Products without an override); lint `0 issues`; `make check` passes. Not run here: the migration and booted-API probes `E-05` records, which this round does not change |
 | `E-07` | `go build ./...`, `go vet ./...`, `gofmt -l internal/`, `go test ./...`, `go test -race ./...`, `make build`, `golangci-lint run`, `make swagger-gen`, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh`, `bash scripts/agentic-docs-check.sh`, `bash scripts/swagger-drift-check.sh` | `6eadfe3` | build ok; vet silent; gofmt reports nothing; full suite `ok` with and without `-race`; lint `0 issues`; Swagger regenerated (the `403` description and `409` are unchanged in shape); new proofs: `TestCatalogRepository_FactsWithALostStatusRaceReportTheRace` (a rename carried with a lost publish is `409` and the rename is not stored), `TestProductUpdate_DeletedProductIsNotFound` (`404`), `TestCatalogCreate_ProviderMarginIsForbidden` (`403` on the create route); `make check` passes. Not run here: the migration and booted-API probes `E-05` records |
 | `E-08` | `go build ./...`, `go vet ./...`, `gofmt -l internal/`, `go test ./internal/application/store/... ./internal/pkg/portals/...`, `go test -race -count=1 ./...`, `make verify`, `make swagger-gen`, `make migrate-apply`, `bash scripts/migration-drift-check.sh`, `bash scripts/spec-tasks-check.sh` | `3b043d1` | store and portals `ok`; full suite `ok` under `-race` incl. `test/integration`; vet silent; gofmt clean; lint `0 issues`; `make check` passes; Swagger regenerated so `provider_key` documents the NOT_FOUND rule with no drift; `make migrate-apply` reports last applied `20261226041806` and no pending migrations; migration-drift-check reports the committed migrations match the registered entities. Proofs: `TestCaptiveSession_Create`, `TestPortalRuntime_ClassifiedFromUserAgent`, `TestCaptiveSession_ExpiredRejectsCheckout`, `TestCaptiveSession_CheckoutRejectsAnotherProvidersSession`, `TestRebind_BudgetExhausted`, `TestCaptiveSession_DoesNotEchoClientValues`, `TestCheckout_IgnoresCookies`, `TestCaptiveSession_NoResponseIsStored`, `TestCaptiveSessionCreate_ShortKeyIsNotFound`, `TestCaptiveSessionRepository_RebindIncrementsOnce`, `TestRebindMiss_AnswersFromTheRow`. The AC-STORE-007 and AC-STORE-012 halves that need `order.Checkout` are `T-007`'s; PostgreSQL atomicity for the re-bind is not in `T-013`'s list. Both are recorded in `T-006`'s `Deviations` |
+| `E-09` | `go test ./internal/application/order/...`, `make verify`, `make swagger-gen`, `make migrate-diff NAME=add_orders`, `make migrate-apply`, `make check-migrations` | `f4e54c4` | order package, handler, repository, and service `ok`; `make verify` clean (gofmt silent, vet silent, lint `0 issues`, full suite `ok` under `-race` incl. `test/integration`, `make check` passes); Swagger regenerated so `POST /orders` and `POST /orders/{id}/cancel` document `201`/`200`/`400`/`401`/`402`/`404`/`409`/`410` and the required `Idempotency-Key` header, with no drift; `make migrate-diff NAME=add_orders` generated `20261226062306_add_orders` against the configured PostgreSQL; `make migrate-apply` applied it (7/7 applied, 0 pending); `make check-migrations` reports no changes. Proofs: `TestCheckout_CreatesPaidOrderAndSingleDebit`, `TestCheckout_IdempotentReplay`, `TestCheckout_IdempotencyConflict`, `TestCheckout_UnknownProductNotFound`, `TestCheckout_ReplayAfterProductArchived`, `TestCheckout_UnapprovedProviderRejected`, `TestCheckout_ChargesDisplayedFinalPrice`, `TestOrder_SnapshotUnaffectedByPriceChange`, `TestCheckout_FromPortalTokenWithoutApp`, `TestCheckout_AfterPortalRegistration`, `TestCheckout_RequiresAccessToken`, `TestCancel_BeforeDispatchRefunds`, `TestCancel_AfterDispatchConflicts`, `TestModule_BuildsGraph`, `TestSetupRoutes_MountsEveryDomain` |
 
 ## Task Graph
 
@@ -275,7 +276,7 @@ the block stays where it is; the graph below shows the real order.
     - PR/commit: `10e98fb`
     - Deviations: `AC-PROV-002`'s Storefront half is proved here
       (`TestStorefront_UnapprovedProviderIsNotFound`); its checkout half
-      (`TestCheckout_UnapprovedProviderRejected`) stays with T-006/T-007. `AC-CATALOG-001`'s
+      (`TestCheckout_UnapprovedProviderRejected`, see `E-09`) stays with T-007. `AC-CATALOG-001`'s
       "nothing is stored" is proved at the service seam, which owns the rule; the transport-level
       `400` for a missing field is `response.Validate` and is covered by
       `TestCatalogCreate_InvalidPayload`. `AC-CATALOG-003` proves only the Storefront
@@ -492,7 +493,7 @@ the block stays where it is; the graph below shows the real order.
         "nothing is stored on the device" needs; the cookie-invariance row of AC-STORE-012 names
         `TestCheckout_IgnoresCookies` because the ticket's verification column names it.
 
-- [ ] `T-007` Build `order` checkout, snapshotting, idempotency, and cancellation
+- [x] `T-007` Build `order` checkout, snapshotting, idempotency, and cancellation
   - Jira: [#33](https://github.com/novriyantoAli/wifi-store/issues/33)
   - Depends on: `T-003`, `T-004`, `T-006`
   - Requirements: `REQ-ORDER-001`, `REQ-STORE-003`
@@ -508,7 +509,32 @@ the block stays where it is; the graph below shows the real order.
   - Verification: `go test ./internal/application/order/...` — including
     `TestCheckout_UnapprovedProviderRejected`, the checkout half of `AC-PROV-002`
     Registers `Order`, `OrderEvent` in `internal/server/migration` and adds its Atlas migration.
-  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test ./internal/application/order/...`, `make verify`, `make swagger-gen`,
+      `make migrate-diff NAME=add_orders`, `make migrate-apply`, `make check-migrations`
+    - Result: order package, handler, repository, and service `ok`; `make verify` clean (gofmt
+      silent, vet silent, lint `0 issues`, full suite `ok` under `-race` incl. `test/integration`,
+      `make check` passes); Swagger regenerated so `POST /api/v1/orders` and
+      `POST /api/v1/orders/{id}/cancel` document `201`/`200`/`400`/`401`/`402`/`404`/`409`/`410` and
+      the required `Idempotency-Key` header, with no drift; `make migrate-diff NAME=add_orders`
+      generated `20261226062306_add_orders` against the configured PostgreSQL, `make migrate-apply`
+      applied it (7/7 applied, 0 pending), and `make check-migrations` reports no changes
+      (see `E-09`)
+    - PR/commit: `f4e54c4`
+    - Deviations:
+      - `AC-ORDER-005`'s `TestCheckout_ConcurrentIdempotencyPostgres` is `T-013`'s per coverage
+        row 86, so the PostgreSQL concurrency path is not run here.
+      - The store and session gates are proved through the `SessionGateway` fakes; the
+        cross-domain `AC-STORE-007` path is assembled in `T-012`'s end-to-end test.
+      - Checkout ends at `paid`; `active`, `provisioning`, `failure_kind`, and dispatch are
+        `T-008`'s.
+      - The migration is generated by `make migrate-diff NAME=add_orders` against the configured
+        PostgreSQL, not hand-written.
+      - `MockOrderService` moved from `testutil` into the order handler test: `testutil` importing
+        `order/service` cycled the catalog, provider, and store repository tests. `.golangci.yml`
+        ignores `cancelled` so the US misspell fixer does not rewrite the API contract's status
+        value.
 
 - [ ] `T-008` Build `provisioning`: port, adapters, credential storage, retries, acknowledgements
   - Jira: [#34](https://github.com/novriyantoAli/wifi-store/issues/34)
