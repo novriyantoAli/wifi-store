@@ -448,6 +448,15 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
   tweak.
 - **The five new result codes extend a shared enum.** They are stable once shipped; a rename would be
   a breaking contract change.
+- **The Product status crosses the price seam as a string.** `dto` in this repository never imports
+  `entity`, so `PriceQuote.ProductStatus` carries the rendered value and `order.Checkout` compares it
+  against `catalog.entity.ProductStatusPublished`. That is one comparison in one place; typing it
+  would mean the first `dto → entity` import in the tree, a repository-wide convention change this
+  ticket does not make. If one is wanted, it changes every domain's `dto` together.
+- **Two ports are named `ProviderGateway`.** `catalog` has the repository-backed one its writes read;
+  `order` has the service-backed `Sellable` one checkout gates on. They are different narrow views of
+  the same concept, kept per consumer so neither drags the other's dependencies in; the package
+  qualifies the name.
 - **`payment` stays a stub.** This feature deliberately adds `wallet` rather than retrofitting the
   example `payments` table, so two money-shaped tables coexist until the example is retired.
 - **The hotspot template is third-party material** with redistribution restrictions; the Storefront
