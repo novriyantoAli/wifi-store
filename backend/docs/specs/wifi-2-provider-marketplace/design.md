@@ -345,14 +345,14 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-STORE-004` | integration | `TestStorefront_SalesSuspendedNotPurchasable` |
 | `AC-STORE-005` | integration | `TestCaptiveSession_Create` |
 | `AC-STORE-006` | unit | `TestPortalRuntime_ClassifiedFromUserAgent` |
-| `AC-STORE-007` | integration | `TestCaptiveSession_ExpiredRejectsCheckout` |
+| `AC-STORE-007` | integration | `TestCaptiveSession_ExpiredRejectsCheckout`, `TestCheckout_ExpiredSessionLeavesNoOrder` |
 | `AC-STORE-008` | integration | `TestRebind_BudgetExhausted` |
 | `AC-STORE-009` | unit + integration | `TestCaptiveSession_DoesNotEchoClientValues` |
 | `AC-STORE-010` | integration | `TestCheckout_FromPortalTokenWithoutApp` |
 | `AC-STORE-011` | integration | `TestCheckout_AfterPortalRegistration` |
-| `AC-STORE-012` | integration | `TestCheckout_IgnoresCookies` |
+| `AC-STORE-012` | integration | `TestCheckout_IgnoresCookies`, `TestCheckout_FromPortalTokenWithoutApp` |
 | `AC-WALLET-001` | unit + repository | `TestLedger_BalanceIsSumOfEntries` |
-| `AC-WALLET-002` | unit | `TestCheckout_InsufficientBalanceWritesNothing` |
+| `AC-WALLET-002` | unit + integration | `TestCheckout_InsufficientBalanceWritesNothing`, `TestCheckout_InsufficientBalanceReturns402` |
 | `AC-WALLET-003` | integration | `TestWallet_OtherAccountNotFound` |
 | `AC-WALLET-004` | PostgreSQL | `TestWallet_DebitConcurrentPostgres` |
 | `AC-WALLET-005` | integration | `TestTopUpRequest_ReturnsLocalQr` |
@@ -378,7 +378,7 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-ORDER-011` | integration | `TestProvisioning_TimeoutKeepsOrderProvisioning` |
 | `AC-ORDER-012` | integration | `TestProvisioning_RetryWindowExhausted` |
 | `AC-ORDER-013` | integration | `TestCancel_BeforeDispatchRefunds` |
-| `AC-ORDER-014` | integration | `TestCancel_AfterDispatchConflicts` |
+| `AC-ORDER-014` | integration | `TestCancel_AfterDispatchConflicts`, `TestCancel_LostRaceAnswersFromStoredRow` |
 | `AC-ORDER-015` | integration | `TestSessionStatus_CredentialOnlyForOwningSession` |
 | `AC-ORDER-016` | integration | `TestRebind_UpdatesCredentialBinding` |
 | `AC-ORDER-017` | integration | `TestSessionStatus_NoCredentialBeforeActive` |
