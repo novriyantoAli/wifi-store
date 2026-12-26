@@ -53,9 +53,6 @@ type Order struct {
 	// IdempotencyKey claims one checkout intent per Account. The second half of
 	// the unique index is in the tag above.
 	IdempotencyKey string `json:"idempotency_key" gorm:"size:128;not null;uniqueIndex:idx_orders_account_idempotency,priority:2"`
-	// FailureKind is written by the provisioning settlement path (T-008); checkout
-	// never sets it.
-	FailureKind string `json:"failure_kind,omitempty" gorm:"size:40"`
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
