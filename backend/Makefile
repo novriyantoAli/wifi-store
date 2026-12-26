@@ -1,4 +1,4 @@
-.PHONY: build build-migration build-all run run-migration \
+.PHONY: build build-migration build-all run run-migration verify \
         migrate-status migrate-apply migrate-rollback migrate-init migrate-diff \
         test test-coverage test-unit test-integration test-integration-pg test-repo test-service test-handler \
         test-user test-payment test-verbose clean deps lint lint-fix lint-verbose lint-new \
@@ -82,7 +82,20 @@ check:
 	./scripts/repo-map-check.sh
 	./scripts/agentic-docs-check.sh
 	./scripts/spec-tasks-check.sh
+	./scripts/glossary-check.sh
+	./scripts/adr-freeze-check.sh
 	./scripts/swagger-drift-check.sh
+
+# The gate a change has to pass before it is called done: what CI runs across its
+# jobs, in one command, so a completion claim cites this instead of a hand-written
+# list of eight commands. Migration drift needs a database, so it stays in CI.
+verify:
+	gofmt -l internal cmd | tee /tmp/gofmt.out
+	@test ! -s /tmp/gofmt.out || { echo "gofmt: files above need formatting"; exit 1; }
+	go vet ./...
+	golangci-lint run
+	go test -race -count=1 ./...
+	$(MAKE) check
 
 # PostgreSQL-backed: diffs the registered entities against the migrated schema.
 # MIGRATION_DEV_DSN optionally overrides the configured database.

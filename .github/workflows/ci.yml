@@ -63,6 +63,12 @@ jobs:
         run: ./scripts/agentic-docs-check.sh
       - name: Spec task evidence consistent
         run: ./scripts/spec-tasks-check.sh
+      - name: Glossary cross-references resolve
+        run: ./scripts/glossary-check.sh
+      - name: Accepted ADRs are immutable
+        run: |
+          git fetch origin main
+          ADR_BASE=origin/main ./scripts/adr-freeze-check.sh
       - name: Swagger docs up to date
         run: |
           go install github.com/swaggo/swag/cmd/swag@v1.16.4

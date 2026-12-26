@@ -206,6 +206,8 @@ rules). Mirror `internal/application/user/`. Or run `/deliver-domain <domain> <b
 
 `.claude/skills/golang-ddd-domain/SKILL.md` is the authoritative domain convention set.
 Architecture sections above are orientation, not a second implementation rubric.
+[`CODING_STANDARDS.md`](CODING_STANDARDS.md) holds the judgement rules code review enforces; the
+mechanical ones live in `make verify`.
 
 ## Agentic tooling (`.claude/`)
 

@@ -55,6 +55,24 @@ repos:
         files: ^backend/(docs/specs/.*/tasks\.md|scripts/spec-tasks-check\.sh)$
         pass_filenames: false
 
+      - id: glossary-check
+        name: Glossary cross-references resolve
+        entry: >-
+          bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
+          ./scripts/glossary-check.sh'
+        language: system
+        files: ^GLOSSARY\.md$
+        pass_filenames: false
+
+      - id: adr-freeze-check
+        name: Accepted ADRs are immutable
+        entry: >-
+          bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
+          ./scripts/adr-freeze-check.sh'
+        language: system
+        files: ^backend/docs/adr/
+        pass_filenames: false
+
       - id: swagger-drift-check
         name: Swagger docs up to date
         entry: >-

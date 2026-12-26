@@ -334,8 +334,10 @@ the block stays where it is; the graph below shows the real order.
       `TestCatalogUpdate_ProviderMarginForbiddenEndToEnd` through the composed route).
       A later round closed a defect this one introduced: a patch that carries facts together with a
       status change is one statement, so a lost race dropped both and was answered as a no-op; it is
-      now `409` (`TestCatalogRepository_FactsWithALostStatusRaceReportTheRace`), and the `404` mapping
-      for a deleted Product has its own proof (`TestProductUpdate_DeletedProductIsNotFound`). The review of this ticket fixed two defects rather than deferring them:
+      now `409` (`TestCatalogRepository_FactsWithALostStatusRaceReportTheRace`) and the `404` mapping
+      for a deleted Product has its own proof (`TestProductUpdate_DeletedProductIsNotFound`); the
+      create-route refusal is `TestCatalogCreate_ProviderMarginIsForbidden`. All three are `E-07`
+      (`6eadfe3`). The review of this ticket fixed two defects rather than deferring them:
       `CatalogRepository.Update` now names the columns a Provider owns, so a Provider edit can no
       longer rewrite `margin_override` from its earlier read and discard an Admin margin
       (`TestCatalogRepository_UpdateKeepsAdminMargin`), and `UpdateMarginOverride` writes that one
@@ -444,7 +446,8 @@ the block stays where it is; the graph below shows the real order.
     snapshot comes from `catalog.CatalogService.Price` (`T-003`), which reports base, margin, and
     final price plus the Provider; the availability refusals (`AC-CATALOG-004`'s `404`,
     `PRODUCT_UNAVAILABLE` for archived, unapproved, or suspended) are this ticket's.
-  - Verification: `go test ./internal/application/order/...`
+  - Verification: `go test ./internal/application/order/...` — including
+    `TestCheckout_UnapprovedProviderRejected`, the checkout half of `AC-PROV-002`
     Registers `Order`, `OrderEvent` in `internal/server/migration` and adds its Atlas migration.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
 

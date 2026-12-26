@@ -275,7 +275,8 @@ flowchart LR
     - Status: Complete
     - Command/test: `go test ./internal/application/auth/... ./internal/application/user/... ./internal/pkg/middleware/... ./test/integration/...`
     - Result: all packages `ok` — 19 new regression tests across service, repository, and integration
-    - Mutation check: with the `RowsAffected` guard removed, `TestRotateRefreshToken_ConcurrentCallsStoreOneSuccessor`
+    - Mutation check (these two landed in `2ea521b`, after `E-19`): with the `RowsAffected` guard
+      removed, `TestRotateRefreshToken_ConcurrentCallsStoreOneSuccessor`
       fails with 8 winners and 8 successors instead of 1; `TestRefresh_ConcurrentRotationYieldsOneSession`
       alone cannot detect it (the serialized read already sees the revoked row), which is why the
       repository-level concurrency test owns this evidence.

@@ -21,6 +21,11 @@ if not specs:
     sys.exit(1)
 
 TASK_HEADER = re.compile(r"^- \[([ x])\] `(T-\d{3})`")
+COVERAGE_ROW = re.compile(r"^\| `AC-[A-Z]+-\d{3}`")
+TEST_NAME = re.compile(r"\b(Test[A-Za-z0-9_]+)\b")
+# `TestProviderScope_*` names a family, and a trailing `*` is not part of any test's name.
+TEST_WILDCARD = re.compile(r"Test[A-Za-z0-9_]+\*")
+TASKS_PIN = re.compile(r"^- \*\*(Requirements|Contract|Design) revision\*\*:\s*(\d+)", re.MULTILINE)
 EVIDENCE_ROW = re.compile(r"^\| `(E-\d{2})` \|")
 EVIDENCE_REF = re.compile(r"\b(E-\d{2})\b")
 BACKTICKED_COMMIT = re.compile(r"`([0-9a-f]{7,40})`")
@@ -36,6 +41,68 @@ def fail(path: Path, message: str) -> None:
     global failed
     failed = True
     print(f"{path.relative_to(root)}: {message}", file=sys.stderr)
+
+
+_tests_at: dict[str, set[str]] = {}
+
+
+def tests_at(sha: str) -> set[str]:
+    """Every `func TestX(` the commit defines, so a cited test can be resolved to it."""
+    if sha not in _tests_at:
+        result = subprocess.run(
+            ["git", "grep", "-h", "-I", "-o", "-E", r"func (Test[A-Za-z0-9_]+)\(", sha, "--", "."],
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
+        names = set()
+        for line in result.stdout.splitlines():
+            match = re.match(r"func (Test[A-Za-z0-9_]+)\(", line.strip())
+            if match:
+                names.add(match.group(1))
+        _tests_at[sha] = names
+    return _tests_at[sha]
+
+
+def cited_test_names(text: str) -> set[str]:
+    """The test names a passage claims, with wildcard families removed."""
+    names = set(TEST_NAME.findall(TEST_WILDCARD.sub("", text)))
+    return {name for name in names if not name.endswith("_")}
+
+
+def check_cited_tests(
+    path: Path, where: str, text: str, commits: list[str], planned: set[str]
+) -> None:
+    """A cited test must exist at a commit the passage names.
+
+    The SHA check above only proves the commit is real; a task can cite a commit that
+    predates the tests it claims, or a name that no commit ever defined. A name a
+    later, unchecked task owns is skipped: the plan may name the test before it exists.
+    """
+    names = sorted(cited_test_names(text) - planned)
+    if not names or not commits:
+        return
+    known: set[str] = set()
+    for sha in commits:
+        known |= tests_at(sha)
+    for name in names:
+        if name not in known:
+            fail(
+                path,
+                f"{where} cites {name}, which no test defines at "
+                f"{', '.join(sorted(commits))}",
+            )
+
+
+def artifact_pins(path: Path) -> dict[str, str]:
+    """The revision a sibling artifact pins for itself in its own header."""
+    text = path.read_text()
+    pins = {}
+    for match in re.finditer(
+        r"^- \*\*(Requirements|Contract|Design) revision\*\*:\s*(\d+)", text, re.MULTILINE
+    ):
+        pins[match.group(1)] = match.group(2)
+    return pins
 
 
 def commit_exists(sha: str) -> bool:
@@ -81,6 +148,11 @@ for path in specs:
     if not tasks:
         fail(path, "no task blocks found")
         continue
+
+    planned: set[str] = set()
+    for task in tasks:
+        if not task["checked"]:
+            planned |= cited_test_names("\n".join(task["lines"]))
 
     for task in tasks:
         checked_tasks += 1
@@ -148,6 +220,66 @@ for path in specs:
         for sha in commits:
             if not commit_exists(sha):
                 fail(path, f"{evidence_id} cites unknown commit {sha}")
+        check_cited_tests(path, f"{evidence_id}", line, commits, planned)
+
+    row_commits = {}
+    for evidence_id, line in defined.items():
+        columns = [column.strip() for column in line.strip().strip("|").split("|")]
+        if len(columns) >= 4:
+            row_commits[evidence_id] = BACKTICKED_COMMIT.findall(columns[2])
+
+    # A coverage row with no evidence record is a plan, so the test it names may not
+    # exist yet; the same goes for a test an unchecked task names.
+    for line in lines:
+        if COVERAGE_ROW.match(line) and not EVIDENCE_REF.search(line):
+            planned |= cited_test_names(line)
+
+    # A completed task's own prose cites tests too: resolve them against the evidence
+    # it points at, so a renamed or deleted test cannot survive in the note.
+    for task in tasks:
+        if not task["checked"]:
+            continue
+        block = "\n".join(task["lines"])
+        commits: list[str] = []
+        for reference in set(EVIDENCE_REF.findall(block)):
+            commits.extend(row_commits.get(reference, []))
+        # A block may cite a commit inline ("landed in `abc1234`"); a name it claims
+        # has to resolve against one of them.
+        for sha in BACKTICKED_COMMIT.findall(block):
+            if commit_exists(sha):
+                commits.append(sha)
+        check_cited_tests(path, task["id"], block, commits, planned)
+
+    # The Coverage table's Verification column names the tests that prove an AC. Its
+    # Evidence record column names the rows that contain them.
+    for line in lines:
+        if not COVERAGE_ROW.match(line):
+            continue
+        commits = []
+        for reference in set(EVIDENCE_REF.findall(line)):
+            commits.extend(row_commits.get(reference, []))
+        if commits:
+            criterion = line.split("`")[1]
+            check_cited_tests(path, f"coverage row {criterion}", line, commits, planned)
+
+    # tasks.md pins the revisions it was drafted from; the artifacts pin their own.
+    pins = dict(TASKS_PIN.findall(text))
+    siblings = {
+        "Requirements": path.parent / "requirements.md",
+        "Contract": path.parent / "api-contract.md",
+        "Design": path.parent / "design.md",
+    }
+    for name, pinned in pins.items():
+        sibling = siblings[name]
+        if not sibling.exists():
+            continue
+        theirs = artifact_pins(sibling).get(name)
+        if theirs is not None and theirs != pinned:
+            fail(
+                path,
+                f"pins {name} revision {pinned} but {sibling.name} is at {theirs}; "
+                f"re-draft the tasks against the approved revision",
+            )
 
 print(
     f"spec-tasks-check: {checked_tasks} task(s) and {checked_evidence} evidence row(s) "
