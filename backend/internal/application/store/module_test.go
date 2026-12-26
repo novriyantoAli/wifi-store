@@ -6,6 +6,7 @@ import (
 
 	providerRepository "vibe-ddd-golang/internal/application/provider/repository"
 	"vibe-ddd-golang/internal/application/store"
+	"vibe-ddd-golang/internal/application/store/handler"
 	"vibe-ddd-golang/internal/application/store/service"
 	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
@@ -42,7 +43,7 @@ func TestStoreModule_BuildsGraph(t *testing.T) {
 			func() *rabbitmq.ConnectionManager { return nil },
 			func() *rabbitmq.Publisher { return nil },
 		),
-		fx.Invoke(func(service.StoreService) {}),
+		fx.Invoke(func(service.StoreService, *handler.StoreHandler) {}),
 		fx.NopLogger,
 	)
 

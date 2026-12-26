@@ -5,6 +5,7 @@
 package store
 
 import (
+	"vibe-ddd-golang/internal/application/store/handler"
 	"vibe-ddd-golang/internal/application/store/repository"
 	"vibe-ddd-golang/internal/application/store/service"
 
@@ -17,5 +18,6 @@ var Module = fx.Options(
 		repository.NewCaptiveSessionRepository,
 		service.NewProviderLookup,
 		service.NewStoreService,
+		handler.NewStoreHandler,
 	),
 )

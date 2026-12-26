@@ -661,6 +661,158 @@
                 }
             }
         },
+        "/captive-sessions": {
+            "post": {
+                "description": "Public. Classifies the User-Agent into portal_runtime, stores the client address, and mints the opaque session id.\nThe response never echoes the address or the User-Agent.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "store"
+                ],
+                "summary": "Open a captive session",
+                "parameters": [
+                    {
+                        "description": "Provider key and the address the router reported",
+                        "name": "session",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.OpenSessionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "session_id, portal_runtime, handoff_allowed, expires_at",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid payload, including a client address that is not a MAC or an IP",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown Provider key",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
+        "/captive-sessions/{id}": {
+            "get": {
+                "description": "Public, by opaque session id. Reports the runtime, whether the page may hand off to the app,\nand the Order once checkout attached one.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "store"
+                ],
+                "summary": "Read a captive session",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Opaque session id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Session with order null while no Order exists",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown session",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "410": {
+                        "description": "Session past expires_at",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
+        "/captive-sessions/{id}/rebind": {
+            "post": {
+                "description": "Public, by opaque session id. Spends one re-bind from the budget and reports what is left.\nRepeating the stored address spends nothing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "store"
+                ],
+                "summary": "Re-bind a captive session to a new client address",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Opaque session id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New address the router reported",
+                        "name": "client",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.RebindRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "session_id and rebinds_remaining",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid payload, including a client address that is not a MAC or an IP",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown session",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "409": {
+                        "description": "Re-bind budget exhausted",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "410": {
+                        "description": "Session past expires_at",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
         "/healthz": {
             "get": {
                 "produces": [
@@ -1646,6 +1798,23 @@
                 }
             }
         },
+        "dto.ClientAddress": {
+            "type": "object",
+            "required": [
+                "ip",
+                "mac"
+            ],
+            "properties": {
+                "ip": {
+                    "type": "string",
+                    "maxLength": 45
+                },
+                "mac": {
+                    "type": "string",
+                    "maxLength": 17
+                }
+            }
+        },
         "dto.CreatePaymentRequest": {
             "type": "object",
             "required": [
@@ -1748,6 +1917,34 @@
             "properties": {
                 "refresh_token": {
                     "type": "string"
+                }
+            }
+        },
+        "dto.OpenSessionRequest": {
+            "type": "object",
+            "required": [
+                "client",
+                "provider_key"
+            ],
+            "properties": {
+                "client": {
+                    "$ref": "#/definitions/dto.ClientAddress"
+                },
+                "provider_key": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "minLength": 6
+                }
+            }
+        },
+        "dto.RebindRequest": {
+            "type": "object",
+            "required": [
+                "client"
+            ],
+            "properties": {
+                "client": {
+                    "$ref": "#/definitions/dto.ClientAddress"
                 }
             }
         },
