@@ -84,6 +84,7 @@ internal/pkg/logger        | zap setup                                          
 internal/pkg/validation    | validator setup + map validators                   | Setup, Validate
 internal/pkg/migration     | Atlas engine driving cmd/migration                 | service.migration.go
 internal/pkg/grpcstatus    | AppError → gRPC status mapping                     | grpcstatus.go
+internal/pkg/portals       | captive-browser classification (wifi-2)            | Runtime, Classify, HandoffAllowed
 internal/pkg/helper/*      | small utils                                        | apperror, convert, crypto, env, ginctx, hmac, httpclient, idgen, phone (E.164), pointer, response (BuildResponse), time
 internal/pkg/testutil      | test harness                                       | router.go, database.go, mocks.go, fixtures.go, schema.go (DeclaredColumns)
 internal/application/auth  | phone auth — registration/OTP, login, sessions     | entity, dto, repository, service, handler (+tests), module.go
