@@ -88,6 +88,14 @@ ADR. Evidence rows cite the commit that contains the thing they claim, and their
 number, so a document that restates it is wrong the next time a check is added; `tasks.md` claimed
 "all four repo checks" while `make check` ran six.
 
+**A test is evidence only once it can fail.** Remove the rule the test covers and the test must go
+red; until that has been seen, the test is a description of the code beside it. A round's `make
+verify`, its CI, and the ticket's own verification command were all green over two tests that could
+not fail: one compared two responses built from a single canned payload, the other asserted a count
+on a table nothing in the diff could write. The reviewer asks which mutant turned each declared test
+red, and the evidence row's Result names it — `T-013` plans the same move for the concurrency claims,
+and `E-19` in `wifi-1-phone-auth` already records one.
+
 **Drift a new check finds is its own commit.** When a guardrail turns up a pre-existing defect in
 another spec or domain, fix it in a commit of its own and name it in the PR body, so the guardrail's
 commit stays a guardrail. The first round of these checks caught a stale evidence citation in

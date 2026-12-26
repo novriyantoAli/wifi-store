@@ -24,7 +24,8 @@ skills define **what correct code is**; this skill defines **how work progresses
    Do not add dependencies, abstractions, configuration, transports, or compatibility layers
    unless the request requires them.
 5. **Format and test narrowly** — format touched Go files, then run the closest package tests.
-   Fix failures caused by the change before broad validation.
+   Fix failures caused by the change before broad validation. A test that has never been seen to
+   fail is not yet evidence of anything: see `CODING_STANDARDS.md` § Records.
 6. **Validate broadly** — run build, race tests, new-code lint, and generated-file drift checks
    that apply to the diff. Generated output must be reviewed before it is kept.
 7. **Independent review** — delegate a read-only review to the narrowest matching reviewer.

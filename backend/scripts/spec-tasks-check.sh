@@ -91,17 +91,31 @@ def cited_test_names(text: str) -> set[str]:
     return {name for name in names if not name.endswith("_")}
 
 
+def is_ancestor(sha: str) -> bool:
+    """Whether HEAD contains the commit, so evidence cannot point at a branch."""
+    result = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", sha, "HEAD"],
+        cwd=root,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return result.returncode == 0
+
+
 def check_cited_tests(
     path: Path, where: str, text: str, commits: list[str], planned: set[str]
 ) -> None:
-    """A cited test must exist at a commit the passage names.
+    """A cited test must exist at the commit the passage names, and still at HEAD.
 
     The SHA check above only proves the commit is real; a task can cite a commit that
     predates the tests it claims, or a name that no commit ever defined. A name a
     later, unchecked task owns is skipped: the plan may name the test before it exists.
+    HEAD is checked as well, because a name that resolves at its own evidence commit
+    proves nothing once a later commit renames or deletes it: the evidence row would
+    keep citing a test the branch no longer has.
     """
     names = sorted(cited_test_names(text) - planned)
-    if not names or not commits:
+    if not names:
         return
     # The same commit arrives from an evidence row, an inline mention, and the
     # row's PR line; print each one once.
@@ -109,12 +123,19 @@ def check_cited_tests(
     known: set[str] = set()
     for sha in commits:
         known |= tests_at(sha)
+    live = tests_at("HEAD")
     for name in names:
-        if name not in known:
+        if commits and name not in known:
             fail(
                 path,
                 f"{where} cites {name}, which no test defines at "
-                f"{', '.join(sorted(commits))}",
+                f"{', '.join(commits)}",
+            )
+        elif name not in live:
+            fail(
+                path,
+                f"{where} cites {name}, which no test defines at HEAD "
+                f"(renamed or deleted after its evidence)",
             )
 
 
@@ -200,6 +221,11 @@ for path in specs:
             for sha in BACKTICKED_COMMIT.findall(pr_line.group(1)):
                 if not commit_exists(sha):
                     fail(path, f"{task['id']} cites unknown commit {sha}")
+                elif not is_ancestor(sha):
+                    fail(
+                        path,
+                        f"{task['id']} cites {sha}, which HEAD does not contain",
+                    )
 
     evidence_start = None
     for i, line in enumerate(lines):
@@ -244,6 +270,12 @@ for path in specs:
         for sha in commits:
             if not commit_exists(sha):
                 fail(path, f"{evidence_id} cites unknown commit {sha}")
+            elif not is_ancestor(sha):
+                fail(
+                    path,
+                    f"{evidence_id} cites {sha}, which HEAD does not contain: evidence "
+                    f"must be on this branch, not on another",
+                )
         check_cited_tests(path, f"{evidence_id}", line, commits, planned)
 
     row_commits = {}
@@ -259,7 +291,9 @@ for path in specs:
             planned |= cited_test_names(line)
 
     # A completed task's own prose cites tests too: resolve them against the evidence
-    # it points at, so a renamed or deleted test cannot survive in the note.
+    # it points at, so a name no commit ever defined cannot survive in the note. That
+    # check reads the cited commit only; `check_cited_tests` also reads HEAD, which is
+    # what catches a rename made after the evidence was recorded.
     for task in tasks:
         if not task["checked"]:
             continue
