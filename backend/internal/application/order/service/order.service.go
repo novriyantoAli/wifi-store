@@ -308,7 +308,7 @@ func (s *orderService) Cancel(
 		return s.canceledResponse(ctx, order, false)
 	}
 	if order.Status != entity.OrderStatusPaid {
-		return nil, response.NewConflictException("order cannot be canceled after dispatch")
+		return nil, cancelWindowClosed()
 	}
 
 	quote, err := s.catalog.Price(ctx, order.ProductID)
@@ -398,7 +398,7 @@ func (s *orderService) canceledElsewhere(
 		return nil, response.NewInternalServerException("failed to read order").WithCause(err)
 	}
 	if current.Status != entity.OrderStatusCanceled {
-		return nil, response.NewConflictException("order cannot be canceled after dispatch")
+		return nil, cancelWindowClosed()
 	}
 	return s.canceledResponse(ctx, current, false)
 }
@@ -476,6 +476,13 @@ func mapServiceError(err error, failure string) error {
 		return appErr
 	}
 	return response.NewInternalServerException(failure).WithCause(err)
+}
+
+// cancelWindowClosed is the one refusal for an Order that moved past paid. The
+// pre-transaction check and the lost-race resolution answer it identically, so a
+// caller cannot tell which place noticed.
+func cancelWindowClosed() *response.AppError {
+	return response.NewConflictException("order cannot be canceled after dispatch")
 }
 
 func mapCancelError(err error) error {

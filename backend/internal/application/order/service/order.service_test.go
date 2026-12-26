@@ -26,6 +26,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 const (
@@ -338,6 +339,130 @@ func TestCheckout_IdempotencyConflict(t *testing.T) {
 }
 
 // AC-CATALOG-004: an unknown Product is NOT_FOUND before anything is written.
+// racingKeyRepo stages the unique-index race: the loser's read misses because the
+// winner committed after it, and the insert then reports the key as taken. The
+// winner's row is visible again by the resolution read, which is what makes the
+// stored Order the answer.
+type racingKeyRepo struct {
+	repository.OrderRepository
+	hideNextRead bool
+	taken        bool
+}
+
+func (r *racingKeyRepo) Create(ctx context.Context, order *entity.Order) error {
+	if r.taken {
+		return repository.ErrIdempotencyKeyTaken
+	}
+	return r.OrderRepository.Create(ctx, order)
+}
+
+func (r *racingKeyRepo) FindByAccountAndKey(
+	ctx context.Context, accountID uint, key string,
+) (*entity.Order, error) {
+	if r.hideNextRead {
+		r.hideNextRead = false
+		return nil, gorm.ErrRecordNotFound
+	}
+	return r.OrderRepository.FindByAccountAndKey(ctx, accountID, key)
+}
+
+// AC-ORDER-003/004 at the race: a checkout that loses the unique index answers from
+// the stored Order — a replay for the same intent, IDEMPOTENCY_CONFLICT for a
+// different one — and never debits twice. The PostgreSQL proof is `T-013`'s; this
+// pins the resolution the loser runs on any driver.
+func TestCheckout_LostKeyRaceResolvesTheStoredOrder(t *testing.T) {
+	cases := []struct {
+		name       string
+		request    *dto.CheckoutRequest
+		replayed   bool
+		wantCode   enum.ResultCode
+		why        string
+		wantOrders int64
+	}{
+		{
+			name:       "same intent replays the winner",
+			request:    &dto.CheckoutRequest{ProductID: testProductID, CaptiveSessionID: testSessionID},
+			replayed:   true,
+			why:        "the key names one intent, so the stored Order is the answer",
+			wantOrders: 1,
+		},
+		{
+			name:       "different session conflicts",
+			request:    &dto.CheckoutRequest{ProductID: testProductID, CaptiveSessionID: "cs_01J8Z8Q4"},
+			wantCode:   enum.CodeIdempotencyConflict,
+			why:        "the same key cannot buy a second intent",
+			wantOrders: 1,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			trace := &racingKeyRepo{}
+			h := newHarnessWithOrders(t, func(inner repository.OrderRepository) repository.OrderRepository {
+				trace.OrderRepository = inner
+				return trace
+			})
+			h.credit(t, testAccount, 50000)
+
+			// The winner commits first, with its own debit, outside the loser's
+			// transaction.
+			winner := &entity.Order{
+				AccountID:        testAccount,
+				ProviderID:       testProviderID,
+				ProductID:        testProductID,
+				CaptiveSessionID: testSessionID,
+				BasePrice:        5000,
+				Margin:           1500,
+				FinalPrice:       6500,
+				Status:           entity.OrderStatusPaid,
+				IdempotencyKey:   "checkout-key-1",
+			}
+			require.NoError(t, h.orders.Create(ctx, winner))
+			require.NoError(t, h.orders.AppendEvent(ctx, &entity.OrderEvent{
+				OrderID: winner.ID, Status: entity.OrderStatusPaid, Note: "order paid", At: time.Now().UTC(),
+			}))
+			require.NoError(t, h.ledger.Create(ctx, &walletEntity.LedgerEntry{
+				OwnerType:     walletEntity.OwnerTypeAccount,
+				OwnerID:       testAccount,
+				Kind:          walletEntity.KindCheckout,
+				Amount:        -6500,
+				Currency:      walletEntity.CurrencyIDR,
+				ReferenceType: walletEntity.ReferenceTypeOrder,
+				ReferenceID:   winner.ID,
+			}))
+
+			// Our read misses the winner, and our insert collides with it: the
+			// window the unique index exists for.
+			trace.hideNextRead = true
+			trace.taken = true
+
+			res, err := h.svc.Checkout(ctx, testAccount, "checkout-key-1", tc.request)
+			if tc.wantCode != "" {
+				assert.Nil(t, res)
+				assertCode(t, err, tc.wantCode)
+			} else {
+				require.NoError(t, err, tc.why)
+				require.NotNil(t, res)
+				assert.Equal(t, tc.replayed, res.Replayed, tc.why)
+				assert.Equal(t, winner.ID, res.Order.ID, tc.why)
+			}
+
+			assert.Equal(t, tc.wantOrders, h.count(t, &entity.Order{}))
+			checkouts := 0
+			balance := int64(0)
+			for _, entry := range h.entries(t, testAccount) {
+				balance += entry.Amount
+				if entry.Kind == walletEntity.KindCheckout {
+					checkouts++
+				}
+			}
+			assert.Equal(t, 1, checkouts, "the loser never debits")
+			assert.Equal(t, int64(43500), balance, "one debit for one Order")
+		})
+	}
+}
+
 func TestCheckout_UnknownProductNotFound(t *testing.T) {
 	h := newHarness(t)
 	h.credit(t, testAccount, 50000)
