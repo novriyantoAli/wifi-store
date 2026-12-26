@@ -18,7 +18,9 @@ reference for authenticated flows.
 Run inside `backend/`; `make help` lists the targets. Three carry a precondition it cannot state:
 
 - `make verify` is the gate a change must pass — formatting, vet, lint at CI's scope, the race suite,
-  and every drift check.
+  and every drift check. It is the gate, not the inner loop: while iterating, `make check` plus the
+  touched package's `go test` is enough, and `make verify` runs once, after the last code change. A
+  docs-only edit needs only `make check`.
 - `make test-integration-pg` needs `TEST_POSTGRES_DSN` pointing at a disposable, already-migrated
   database.
 - `make check-migrations` needs a database too (`MIGRATION_DEV_DSN` overrides the configured one).
