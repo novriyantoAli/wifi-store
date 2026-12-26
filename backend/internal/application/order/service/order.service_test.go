@@ -13,8 +13,6 @@ import (
 	"vibe-ddd-golang/internal/application/order/entity"
 	"vibe-ddd-golang/internal/application/order/repository"
 	"vibe-ddd-golang/internal/application/order/service"
-	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
-	storeEntity "vibe-ddd-golang/internal/application/store/entity"
 	walletEntity "vibe-ddd-golang/internal/application/wallet/entity"
 	walletRepository "vibe-ddd-golang/internal/application/wallet/repository"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
@@ -52,9 +50,8 @@ func (f *fakeCatalog) Price(_ context.Context, _ uint) (*catalogDto.PriceQuote, 
 }
 
 type fakeProviders struct {
-	provider *providerEntity.Provider
-	err      error
-	calls    int
+	err   error
+	calls int
 }
 
 func (f *fakeProviders) Sellable(_ context.Context, _ uint) error {
@@ -63,9 +60,8 @@ func (f *fakeProviders) Sellable(_ context.Context, _ uint) error {
 }
 
 type fakeSessions struct {
-	session *storeEntity.CaptiveSession
-	err     error
-	calls   int
+	err   error
+	calls int
 }
 
 func (f *fakeSessions) RequireLiveForCheckout(_ context.Context, _ string, _ uint) error {
@@ -107,8 +103,8 @@ func newHarnessWithOrders(
 	wallets := walletService.NewWalletService(ledger, db, logger)
 
 	catalog := &fakeCatalog{quote: defaultQuote()}
-	providers := &fakeProviders{provider: defaultProvider()}
-	sessions := &fakeSessions{session: defaultSession()}
+	providers := &fakeProviders{}
+	sessions := &fakeSessions{}
 	serviceOrders := repository.OrderRepository(orders)
 	if wrap != nil {
 		serviceOrders = wrap(orders)
@@ -151,23 +147,6 @@ func defaultQuote() *catalogDto.PriceQuote {
 		ProductStatus: catalogEntity.ProductStatusPublished.String(),
 		ProviderKey:   "kopi-net",
 		ProviderName:  "Kopi Net",
-	}
-}
-
-func defaultProvider() *providerEntity.Provider {
-	return &providerEntity.Provider{
-		ID:     testProviderID,
-		Key:    "kopi-net",
-		Name:   "Kopi Net",
-		Status: providerEntity.ProviderStatusApproved,
-	}
-}
-
-func defaultSession() *storeEntity.CaptiveSession {
-	return &storeEntity.CaptiveSession{
-		ID:         testSessionID,
-		ProviderID: testProviderID,
-		ExpiresAt:  time.Now().Add(time.Hour),
 	}
 }
 
@@ -773,21 +752,39 @@ func TestCancel_AfterDispatchConflicts(t *testing.T) {
 	}
 }
 
-// The repeat is a success that refunded nothing: the first cancel already returned
-// the money, so the body says refunded: false. This call short-circuits on the
-// stored status, which is why it neither refunds nor appends a row; the ledger key
-// that would also refuse a second refund is proved by
-// TestWalletRefund_WithoutCheckoutEntryWritesNothing.
+// The repeat is a success that refunded nothing, and it is answered without a second
+// conditional move: the caller short-circuits on the stored status. The counting
+// wrapper is what pins that: removing the short-circuit still answers 200 (the move
+// matches nothing, the resolve path reads the stored Order) but asks the repository
+// twice, which turns this test red.
+type cancelCountingRepo struct {
+	repository.OrderRepository
+	moves int
+}
+
+func (r *cancelCountingRepo) CancelIfPaid(
+	ctx context.Context, orderID, accountID uint, from entity.OrderStatus, at time.Time,
+) error {
+	r.moves++
+	return r.OrderRepository.CancelIfPaid(ctx, orderID, accountID, from, at)
+}
+
 func TestCancel_IsIdempotent(t *testing.T) {
 	ctx := context.Background()
-	h := newHarness(t)
+	counts := &cancelCountingRepo{}
+	h := newHarnessWithOrders(t, func(inner repository.OrderRepository) repository.OrderRepository {
+		counts.OrderRepository = inner
+		return counts
+	})
 	h.credit(t, testAccount, 50000)
 	order := h.checkout(t, testAccount, "cancel-key-1")
 
 	first, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{Reason: "once"})
 	require.NoError(t, err)
+	assert.Equal(t, 1, counts.moves)
 	second, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{Reason: "again"})
 	require.NoError(t, err)
+	assert.Equal(t, 1, counts.moves, "the repeat asks for no second conditional move")
 	assert.True(t, first.Refunded)
 	assert.False(t, second.Refunded, "the repeat refunds nothing")
 	assert.Equal(t, entity.OrderStatusCanceled.String(), second.Status)
@@ -809,16 +806,66 @@ func TestCancel_IsIdempotent(t *testing.T) {
 // inside this transaction would roll back with it.
 type lostRaceRepo struct {
 	repository.OrderRepository
-	armed bool
+	armed   bool
+	outcome error
 }
 
 func (r *lostRaceRepo) CancelIfPaid(
 	ctx context.Context, orderID, accountID uint, from entity.OrderStatus, at time.Time,
 ) error {
 	if r.armed {
-		return repository.ErrOrderCancelled
+		return r.outcome
 	}
 	return r.OrderRepository.CancelIfPaid(ctx, orderID, accountID, from, at)
+}
+
+// staleReadRepo hands the service one Order as it was before a dispatch committed,
+// then the real row. It is the window between the pre-transaction read and the
+// conditional move, without needing a second connection.
+type staleReadRepo struct {
+	repository.OrderRepository
+	stale *entity.Order
+	once  bool
+}
+
+func (r *staleReadRepo) GetByAccountAndID(
+	ctx context.Context, accountID, id uint,
+) (*entity.Order, error) {
+	if !r.once {
+		r.once = true
+		if r.stale != nil {
+			return r.stale, nil
+		}
+	}
+	return r.OrderRepository.GetByAccountAndID(ctx, accountID, id)
+}
+
+// AC-ORDER-014: a cancel whose conditional move loses to a dispatch answers 409 from
+// the row, writing nothing. The stale read is what lets the dispatch land between the
+// service's read and its move — the race the conditional update exists for.
+func TestCancel_LostRaceToDispatchConflicts(t *testing.T) {
+	ctx := context.Background()
+	reads := &staleReadRepo{}
+	h := newHarnessWithOrders(t, func(inner repository.OrderRepository) repository.OrderRepository {
+		reads.OrderRepository = inner
+		return reads
+	})
+	h.credit(t, testAccount, 50000)
+	order := h.checkout(t, testAccount, "cancel-key-1")
+
+	stale, err := h.orders.GetByAccountAndID(ctx, testAccount, order.ID)
+	require.NoError(t, err)
+	reads.stale = stale
+	require.NoError(t, h.db.DB.Model(&entity.Order{}).
+		Where("id = ?", order.ID).Update("status", entity.OrderStatusProvisioning).Error)
+
+	res, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{})
+	assert.Nil(t, res)
+	assertCode(t, err, enum.CodeConflict)
+
+	for _, entry := range h.entries(t, testAccount) {
+		assert.NotEqual(t, walletEntity.KindRefund, entry.Kind, "the loser refunds nothing")
+	}
 }
 
 // AC-ORDER-014's race half: a cancel that loses the conditional move answers 200

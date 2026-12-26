@@ -11,6 +11,7 @@ import (
 	"vibe-ddd-golang/internal/application/order/dto"
 	"vibe-ddd-golang/internal/application/order/entity"
 	"vibe-ddd-golang/internal/application/order/handler"
+	"vibe-ddd-golang/internal/application/order/ordertest"
 	"vibe-ddd-golang/internal/application/order/service"
 	"vibe-ddd-golang/internal/common/enum"
 	types "vibe-ddd-golang/internal/common/type"
@@ -80,7 +81,7 @@ func paidOrder() *dto.OrderResponse {
 }
 
 func TestCheckout_ReturnsCreated(t *testing.T) {
-	svc := new(testutil.MockOrderService)
+	svc := new(ordertest.MockOrderService)
 	svc.On("Checkout", mock.Anything, uint(5), "checkout-key-1", mock.MatchedBy(
 		func(req *dto.CheckoutRequest) bool {
 			return req.ProductID == 12 && req.CaptiveSessionID == "cs_01J8Z8Q3"
@@ -102,7 +103,7 @@ func TestCheckout_ReturnsCreated(t *testing.T) {
 }
 
 func TestCheckout_ReplayReturnsOK(t *testing.T) {
-	svc := new(testutil.MockOrderService)
+	svc := new(ordertest.MockOrderService)
 	svc.On("Checkout", mock.Anything, uint(5), "checkout-key-1", mock.Anything).
 		Return(&service.CheckoutResult{Order: paidOrder(), Replayed: true}, nil)
 
@@ -117,7 +118,7 @@ func TestCheckout_ReplayReturnsOK(t *testing.T) {
 // AC-ORDER-002: no principal means no service call, so nothing can be debited
 // before authentication is answered.
 func TestCheckout_RequiresAccessToken(t *testing.T) {
-	svc := new(testutil.MockOrderService)
+	svc := new(ordertest.MockOrderService)
 	w := do(setup(svc, nil), "/api/v1/orders", validCheckoutBody,
 		map[string]string{"Idempotency-Key": "checkout-key-1"})
 
@@ -126,27 +127,10 @@ func TestCheckout_RequiresAccessToken(t *testing.T) {
 	svc.AssertNumberOfCalls(t, "Checkout", 0)
 }
 
-// The handler does not decide the key's spelling or bounds; it forwards the header
-// and reports what the service answers. The expectation names the header's value, so
-// a handler that stopped forwarding it would call with "" and fail here.
-func TestCheckout_ForwardsIdempotencyKeyToTheService(t *testing.T) {
-	svc := new(testutil.MockOrderService)
-	svc.On("Checkout", mock.Anything, uint(5), "checkout-key-1", mock.Anything).
-		Return(&service.CheckoutResult{Order: paidOrder()}, nil)
-
-	userID := uint(5)
-	w := do(setup(svc, &userID), "/api/v1/orders", validCheckoutBody,
-		map[string]string{"Idempotency-Key": "checkout-key-1"})
-
-	assert.Equal(t, http.StatusCreated, w.Code)
-	svc.AssertNumberOfCalls(t, "Checkout", 1)
-	svc.AssertCalled(t, "Checkout", mock.Anything, uint(5), "checkout-key-1", mock.Anything)
-}
-
 // A missing header reaches the service as an empty key, and its 400 is what the
 // portal sees: the bound lives with the rule that can refuse an unkeyed Order.
 func TestCheckout_MissingIdempotencyKeyIsBadRequest(t *testing.T) {
-	svc := new(testutil.MockOrderService)
+	svc := new(ordertest.MockOrderService)
 	svc.On("Checkout", mock.Anything, uint(5), "", mock.Anything).
 		Return(nil, response.NewBadRequestException("Idempotency-Key must be 8 to 128 characters"))
 
@@ -159,7 +143,7 @@ func TestCheckout_MissingIdempotencyKeyIsBadRequest(t *testing.T) {
 }
 
 func TestCancel_ReturnsRefundedOrder(t *testing.T) {
-	svc := new(testutil.MockOrderService)
+	svc := new(ordertest.MockOrderService)
 	canceled := paidOrder()
 	canceled.Status = entity.OrderStatusCanceled.String()
 	svc.On("Cancel", mock.Anything, uint(5), uint(42), mock.MatchedBy(
@@ -181,7 +165,7 @@ func TestCancel_ReturnsRefundedOrder(t *testing.T) {
 }
 
 func TestCancel_ForeignAccountIsNotFound(t *testing.T) {
-	svc := new(testutil.MockOrderService)
+	svc := new(ordertest.MockOrderService)
 	svc.On("Cancel", mock.Anything, uint(6), uint(42), mock.Anything).
 		Return(nil, response.NewNotFoundException("order not found"))
 
@@ -195,7 +179,7 @@ func TestCancel_ForeignAccountIsNotFound(t *testing.T) {
 
 // The cancel body is optional: no body reaches the service as an empty reason.
 func TestCancel_EmptyBodyIsAccepted(t *testing.T) {
-	svc := new(testutil.MockOrderService)
+	svc := new(ordertest.MockOrderService)
 	canceled := paidOrder()
 	canceled.Status = entity.OrderStatusCanceled.String()
 	svc.On("Cancel", mock.Anything, uint(5), uint(42), &dto.CancelRequest{}).

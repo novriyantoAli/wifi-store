@@ -5,7 +5,7 @@
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Design**: [design.md](design.md)
 - **Requirements revision**: 2
-- **Contract revision**: 8
+- **Contract revision**: 9
 - **Design revision**: 2
 - **Requirements status**: Approved
 - **Contract status**: Approved
@@ -366,7 +366,8 @@ the block stays where it is; the graph below shows the real order.
       (`TestMargin_ProviderRoleForbidden`) now exists on both margin routes instead of being cited
       before it did, and `API-CATALOG-004`'s `margin` is published as `x-nullable` so a generated client
       can express "clear the override". The price rule is one named value (`priceOf`) plus
-      `CatalogService.Price`, which reports the three numbers an Order stores, so T-007 snapshots a
+      `CatalogService.Price`, which reports the `PriceQuote` - the three numbers an Order stores
+      beside the live facts checkout gates on - so T-007 snapshots a
       computed price instead of duplicating the rule (`AC-CATALOG-009`); what it deliberately leaves
       to T-007 is whether a Customer may buy at all — archived, unapproved, and suspended are
       checkout's refusals.
@@ -496,7 +497,7 @@ the block stays where it is; the graph below shows the real order.
 - [x] `T-007` Build `order` checkout, snapshotting, idempotency, and cancellation
   - Jira: [#33](https://github.com/novriyantoAli/wifi-store/issues/33)
   - Depends on: `T-003`, `T-004`, `T-006`
-  - Requirements: `REQ-ORDER-001`, `REQ-STORE-003`
+  - Requirements: `REQ-ORDER-001`, `REQ-ORDER-002`, `REQ-STORE-003`
   - Acceptance criteria: `AC-ORDER-001`–`AC-ORDER-005`, `AC-ORDER-013`, `AC-ORDER-014`,
     `AC-STORE-010`, `AC-STORE-011`, `AC-CATALOG-004`, `AC-CATALOG-008`, `AC-CATALOG-009`,
     `AC-WALLET-002`, `AC-PROV-002` (its checkout half)
@@ -549,7 +550,8 @@ the block stays where it is; the graph below shows the real order.
   - Scope: `internal/pkg/secretbox`; one credential per Order with encrypted password;
     `Adapter` port with gRPC and pull implementations; RouterOS `.rsc` and JSON documents with
     golden files; acknowledgement port implemented by `order`; retry schedule and window;
-    credential returned only to the owning session.
+    credential returned only to the owning session; the `orders.failure_kind` column and the
+    rejection write that sets it (removed from `T-007`'s schema until then).
   - Verification: `go test ./internal/pkg/secretbox/... ./internal/application/provisioning/...`
     Registers `Credential` in `internal/server/migration` and adds its Atlas migration.
   - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —

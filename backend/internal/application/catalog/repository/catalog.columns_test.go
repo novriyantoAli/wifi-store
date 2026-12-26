@@ -21,7 +21,8 @@ var readOnlyProductColumns = []string{"id", "provider_id", "created_at", "update
 // never match. It cannot prove a column has only one writer: two patch fields
 // naming the same column would still pass.
 func TestCatalogRepository_EveryColumnHasAWriter(t *testing.T) {
-	declared := productColumns(t)
+	declared, err := database.DeclaredColumns(&entity.Product{})
+	require.NoError(t, err)
 
 	// Every column the patch type can name, plus the Admin-owned margin column.
 	writers := ProductPatch{
@@ -44,11 +45,4 @@ func TestCatalogRepository_EveryColumnHasAWriter(t *testing.T) {
 		assert.Contains(t, declared, column,
 			"%s is written but the Product has no such column", column)
 	}
-}
-
-func productColumns(t *testing.T) []string {
-	t.Helper()
-	columns, err := database.DeclaredColumns(&entity.Product{})
-	require.NoError(t, err)
-	return columns
 }

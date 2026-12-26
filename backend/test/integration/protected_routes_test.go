@@ -6,6 +6,7 @@ import (
 	"time"
 
 	orderHandler "vibe-ddd-golang/internal/application/order/handler"
+	"vibe-ddd-golang/internal/application/order/ordertest"
 	paymentHandler "vibe-ddd-golang/internal/application/payment/handler"
 	userDto "vibe-ddd-golang/internal/application/user/dto"
 	userHandler "vibe-ddd-golang/internal/application/user/handler"
@@ -26,7 +27,7 @@ func TestProtectedRoutesRejectAnonymous(t *testing.T) {
 	log := testutil.NewSilentLogger()
 	users := new(testutil.MockUserService)
 	payments := new(testutil.MockPaymentService)
-	orders := new(testutil.MockOrderService)
+	orders := new(ordertest.MockOrderService)
 
 	tokens := jwt.NewManager("integration-secret-enough-length", "wifi-store-test", time.Minute)
 	r := testutil.NewTestRouter()

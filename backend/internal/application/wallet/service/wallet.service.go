@@ -116,7 +116,7 @@ func (s *walletService) Debit(
 
 	owner := account(entity.OwnerTypeAccount, req.AccountID)
 	entry, balance, err := s.move(ctx, owner, "debit",
-		func(context.Context, int64) (*entity.LedgerEntry, error) {
+		func(context.Context) (*entity.LedgerEntry, error) {
 			return &entity.LedgerEntry{
 				OwnerType:     owner.Type,
 				OwnerID:       owner.ID,
@@ -151,7 +151,7 @@ func (s *walletService) Refund(
 
 	owner := account(entity.OwnerTypeAccount, req.AccountID)
 	entry, balance, err := s.move(ctx, owner, "refund",
-		func(ctx context.Context, _ int64) (*entity.LedgerEntry, error) {
+		func(ctx context.Context) (*entity.LedgerEntry, error) {
 			debited, err := s.repo.EntryByReference(ctx, owner,
 				entity.ReferenceTypeOrder, entity.KindCheckout, req.ReferenceID)
 			if err != nil {
@@ -209,7 +209,7 @@ func validateMovementSource(noun string, accountID, referenceID uint) error {
 // same statement sequence that writes its counterpart.
 func (s *walletService) move(
 	ctx context.Context, owner entity.LedgerOwner, noun string,
-	prepare func(ctx context.Context, current int64) (*entity.LedgerEntry, error),
+	prepare func(ctx context.Context) (*entity.LedgerEntry, error),
 ) (*entity.LedgerEntry, int64, error) {
 	var entry *entity.LedgerEntry
 	var balance int64
@@ -221,7 +221,7 @@ func (s *walletService) move(
 		if err != nil {
 			return err
 		}
-		entry, err = prepare(ctx, current)
+		entry, err = prepare(ctx)
 		if err != nil {
 			return err
 		}

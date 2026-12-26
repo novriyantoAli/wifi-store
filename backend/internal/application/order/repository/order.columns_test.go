@@ -20,7 +20,8 @@ var readOnlyOrderColumns = []string{"id", "created_at", "updated_at"}
 // while the whole suite stays green, and a renamed column keeps a write that can
 // never match.
 func TestOrderRepository_EveryOrderColumnHasAWriter(t *testing.T) {
-	declared := declaredColumns(t, &entity.Order{})
+	declared, err := database.DeclaredColumns(&entity.Order{})
+	require.NoError(t, err)
 
 	writers := []string{
 		"account_id", "provider_id", "product_id", "captive_session_id",
@@ -48,7 +49,8 @@ func TestOrderRepository_EveryOrderColumnHasAWriter(t *testing.T) {
 }
 
 func TestOrderRepository_EveryEventColumnHasAWriter(t *testing.T) {
-	declared := declaredColumns(t, &entity.OrderEvent{})
+	declared, err := database.DeclaredColumns(&entity.OrderEvent{})
+	require.NoError(t, err)
 
 	writers := []string{"order_id", "status", "note", "at"}
 	unowned := make(map[string]bool, len(declared))
@@ -64,11 +66,4 @@ func TestOrderRepository_EveryEventColumnHasAWriter(t *testing.T) {
 		assert.Contains(t, declared, column,
 			"%s is written but OrderEvent has no such column", column)
 	}
-}
-
-func declaredColumns(t *testing.T, model any) []string {
-	t.Helper()
-	columns, err := database.DeclaredColumns(model)
-	require.NoError(t, err)
-	return columns
 }

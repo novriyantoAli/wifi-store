@@ -329,7 +329,7 @@ func (s *orderService) Cancel(
 	if order.Status == entity.OrderStatusCanceled {
 		// A repeated cancel is a success and writes nothing (API-ORDER-002). The
 		// refund already happened, so this answer reports refunded: false.
-		return s.canceledResponse(ctx, order, false)
+		return s.canceledResponse(ctx, order)
 	}
 	if order.Status != entity.OrderStatusPaid {
 		return nil, cancelWindowClosed()
@@ -424,17 +424,19 @@ func (s *orderService) canceledElsewhere(
 	if current.Status != entity.OrderStatusCanceled {
 		return nil, cancelWindowClosed()
 	}
-	return s.canceledResponse(ctx, current, false)
+	return s.canceledResponse(ctx, current)
 }
 
+// canceledResponse answers a cancel this call did not perform: the stored Order,
+// refunded false because the money moved in the call that did.
 func (s *orderService) canceledResponse(
-	ctx context.Context, order *entity.Order, refunded bool,
+	ctx context.Context, order *entity.Order,
 ) (*dto.CancelResponse, error) {
 	res, err := s.renderStored(ctx, order)
 	if err != nil {
 		return nil, err
 	}
-	return &dto.CancelResponse{OrderResponse: *res, Refunded: refunded}, nil
+	return &dto.CancelResponse{OrderResponse: *res, Refunded: false}, nil
 }
 
 // renderStored reads the timeline and the current price quote of a stored Order, for

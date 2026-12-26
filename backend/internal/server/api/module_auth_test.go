@@ -13,6 +13,7 @@ import (
 	catalogHandler "vibe-ddd-golang/internal/application/catalog/handler"
 	orderDto "vibe-ddd-golang/internal/application/order/dto"
 	orderHandler "vibe-ddd-golang/internal/application/order/handler"
+	"vibe-ddd-golang/internal/application/order/ordertest"
 	orderService "vibe-ddd-golang/internal/application/order/service"
 	paymentHandler "vibe-ddd-golang/internal/application/payment/handler"
 	providerHandler "vibe-ddd-golang/internal/application/provider/handler"
@@ -49,9 +50,19 @@ func tokenFor(t *testing.T, tokens *jwt.Manager, userID uint, role userEntity.Us
 	return token
 }
 
-func setupServer(t *testing.T) (*gin.Engine, *jwt.Manager) {
+// setupServer composes the real server. Tests that need a domain handler behind the
+// gate pass one, so they exercise the same composition instead of rebuilding it; the
+// rest get the empty value, which answers 401/403 without touching a service.
+func setupServer(
+	t *testing.T, orderRoute ...*orderHandler.OrderHandler,
+) (*gin.Engine, *jwt.Manager) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
+
+	order := &orderHandler.OrderHandler{}
+	if len(orderRoute) > 0 {
+		order = orderRoute[0]
+	}
 
 	tokens := jwt.NewManager("test-secret-with-enough-length", "wifi-store-test", time.Minute)
 	server := api.NewServer(
@@ -62,7 +73,7 @@ func setupServer(t *testing.T) (*gin.Engine, *jwt.Manager) {
 		&catalogHandler.CatalogHandler{},
 		&storeHandler.StoreHandler{},
 		&walletHandler.WalletHandler{},
-		&orderHandler.OrderHandler{},
+		order,
 		roleOnlyResolver{},
 		tokens,
 		testutil.NewSilentLogger(),
@@ -96,30 +107,14 @@ func envelopeCode(t *testing.T, w *httptest.ResponseRecorder) string {
 // the groups apart; a caller WITH a token can: on `public` no principal is installed
 // and the handler refuses, on `protected` the service is reached and answers.
 func TestOrderRoutes_AreOnTheAuthenticatedGroup(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	log := testutil.NewSilentLogger()
-	tokens := jwt.NewManager("test-secret-with-enough-length", "wifi-store-test", time.Minute)
-	orders := new(testutil.MockOrderService)
+	orders := new(ordertest.MockOrderService)
 	orders.On("Checkout", mock.Anything, uint(9), "checkout-key-1", mock.Anything).
 		Return(&orderService.CheckoutResult{Order: &orderDto.OrderResponse{
 			ID: 42, Status: "paid",
 		}}, nil).Once()
 
-	server := api.NewServer(
-		&authHandler.AuthHandler{},
-		&userHandler.UserHandler{},
-		&paymentHandler.PaymentHandler{},
-		&providerHandler.ProviderHandler{},
-		&catalogHandler.CatalogHandler{},
-		&storeHandler.StoreHandler{},
-		&walletHandler.WalletHandler{},
-		orderHandler.NewOrderHandler(orders, log),
-		roleOnlyResolver{},
-		tokens,
-		log,
-	)
-	router := gin.New()
-	server.SetupRoutes(router)
+	router, tokens := setupServer(t,
+		orderHandler.NewOrderHandler(orders, testutil.NewSilentLogger()))
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/orders",
 		strings.NewReader(`{"product_id":12,"captive_session_id":"cs_01J8Z8Q3"}`))

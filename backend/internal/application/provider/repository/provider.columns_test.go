@@ -31,7 +31,8 @@ var readOnlyProviderColumns = []string{
 // switchColumns fails nothing at all. It cannot prove a column has only one
 // writer: two write lists naming the same column would still pass.
 func TestProviderRepository_EveryColumnHasAWriter(t *testing.T) {
-	declared := providerColumns(t)
+	declared, err := database.DeclaredColumns(&entity.Provider{})
+	require.NoError(t, err)
 
 	writers := slices.Concat(decisionColumns, switchColumns, []string{marginColumn})
 
@@ -50,11 +51,4 @@ func TestProviderRepository_EveryColumnHasAWriter(t *testing.T) {
 		assert.Contains(t, declared, column,
 			"%s is written but the Provider has no such column", column)
 	}
-}
-
-func providerColumns(t *testing.T) []string {
-	t.Helper()
-	columns, err := database.DeclaredColumns(&entity.Provider{})
-	require.NoError(t, err)
-	return columns
 }

@@ -144,6 +144,11 @@ An **Order**'s final price returned to the paying **Wallet** when the Order is c
 dispatch. A **Ledger Entry** of kind `refund`, signed positive.
 _Avoid_: Reversal (a Provider earning's counterpart), chargeback, cashback
 
+**Order Status**:
+The closed set an **Order** moves through: `paid`, `provisioning`, `active`, `expired`, `rejected`,
+`cancelled`, `manual_review`. Checkout writes `paid`; provisioning writes the rest.
+_Avoid_: Order state, phase, status code
+
 **Transfer**:
 Money moved from one **Wallet** to another.
 _Avoid_: P2P, send money, remittance

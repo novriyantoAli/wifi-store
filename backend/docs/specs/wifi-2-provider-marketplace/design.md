@@ -4,7 +4,7 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Requirements revision**: 2
-- **Contract revision**: 8
+- **Contract revision**: 9
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Design revision**: 2
@@ -181,7 +181,7 @@ Tables (all with `created_at`/`updated_at`; soft delete only where history is re
 | `captive_sessions` | opaque id (`ulid`); `provider_id`; `portal_runtime`; `user_agent`; `client_mac`; `client_ip`; `rebinds`; `expires_at` |
 | `ledger_entries` | `owner_type` (`account`/`provider`), `owner_id`, `kind`, `amount`, `currency`, `reference_type`, `reference_id`, `available_at`, `actor_id`, `memo`; unique `(owner_type, owner_id, reference_type, reference_id, kind)` for idempotent money |
 | `topups` | `reference` unique; `account_id`; `amount`; `status`; `qr_string`; `expires_at`; `paid_at`; `gateway_reference` unique nullable; `raw_payload` jsonb |
-| `orders` | `account_id`; `provider_id`; `product_id`; `captive_session_id`; `base_price`; `margin`; `final_price`; `status`; `idempotency_key`; unique `(account_id, idempotency_key)`; `failure_kind` |
+| `orders` | `account_id`; `provider_id`; `product_id`; `captive_session_id`; `base_price`; `margin`; `final_price`; `status`; `idempotency_key`; unique `(account_id, idempotency_key)`; `failure_kind` (added by `T-008` with the rejection path that writes it) |
 | `order_events` | `order_id`; `status`; `note`; `at` |
 | `credentials` | `order_id` unique; `username` unique; `password_ciphertext`; `provider_id`; `bound_mac`; `acknowledged_at`; `attempts`; `last_error` |
 | `withdrawals` | `provider_id`; `amount`; `status`; `requested_by`; `decided_by`; `decided_at`; `idempotency_key` unique per Provider |
@@ -234,9 +234,10 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 
 - **Checkout** — `orders(account_id, idempotency_key)` is unique, so a duplicate key never inserts a
   second Order. The Wallet debit locks the owner's ledger rows (`SELECT … FOR UPDATE`) so two
-  simultaneous checkouts cannot both pass the balance check. Proved by
-  `TestWallet_DebitConcurrentPostgres` and `TestCheckout_ConcurrentIdempotencyPostgres` on
-  `TEST_POSTGRES_DSN`; row locks are invisible on SQLite.
+  simultaneous checkouts cannot both pass the balance check. `T-013` owns both PostgreSQL proofs
+  (`TestWallet_DebitConcurrentPostgres`, `TestCheckout_ConcurrentIdempotencyPostgres`) on
+  `TEST_POSTGRES_DSN`; until then they are planned, not evidence, and row locks are invisible on
+  SQLite.
 - **Provisioning** — one credential per Order (`credentials.order_id` unique). Retries read it and
   re-dispatch the same username/password, so duplicate router users are impossible for a correct
   upsert-by-username adapter (`AC-ORDER-009`).
@@ -338,7 +339,7 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-PROV-013` | integration | `TestProviderScope_ProviderCannotDecide` |
 | `AC-CATALOG-001` | unit | `TestProductCreate_RequiresDeclaredFacts` |
 | `AC-CATALOG-002` | integration | `TestProductPublish_RequiresApprovedProvider` |
-| `AC-CATALOG-003` | integration | `TestProductArchive_HidesFromStorefront` for the Storefront half; the accepted-Order half needs the `orders` table (`T-007`) |
+| `AC-CATALOG-003` | integration | `TestProductArchive_HidesFromStorefront`, `TestProductStatus_OnlyListedTransitions` for the Storefront half; `TestCheckout_ReplayAfterProductArchived` for an accepted Order |
 | `AC-CATALOG-004` | integration | `TestCheckout_UnknownProductNotFound` |
 | `AC-CATALOG-005` | unit | `TestPrice_ProviderMarginDefault`, `TestPrice_ProviderMarginChangeRepricesTheStorefront` |
 | `AC-CATALOG-006` | unit | `TestPrice_ProductOverrideWins` |
@@ -376,7 +377,7 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-ORDER-002` | middleware | `TestCheckout_RequiresAccessToken` |
 | `AC-ORDER-003` | integration | `TestCheckout_IdempotentReplay` |
 | `AC-ORDER-004` | unit | `TestCheckout_IdempotencyConflict` |
-| `AC-ORDER-005` | PostgreSQL | `TestCheckout_ConcurrentIdempotencyPostgres` |
+| `AC-ORDER-005` | PostgreSQL (`T-013`) | `TestCheckout_ConcurrentIdempotencyPostgres` |
 | `AC-ORDER-006` | unit + repository | `TestCheckout_CredentialStoredEncrypted` |
 | `AC-ORDER-007` | integration | `TestCheckout_GrpcAdapterReturnsActive` |
 | `AC-ORDER-008` | integration | `TestCheckout_PullAdapterReturnsProvisioning` |
@@ -454,7 +455,7 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
   would mean the first `dto → entity` import in the tree, a repository-wide convention change this
   ticket does not make. If one is wanted, it changes every domain's `dto` together.
 - **Two ports are named `ProviderGateway`.** `catalog` has the repository-backed one its writes read;
-  `order` has the service-backed `Sellable` one checkout gates on. They are different narrow views of
+  `order` has the service-backed one whose `Sellable` method checkout gates on. They are different narrow views of
   the same concept, kept per consumer so neither drags the other's dependencies in; the package
   qualifies the name.
 - **`payment` stays a stub.** This feature deliberately adds `wallet` rather than retrofitting the
