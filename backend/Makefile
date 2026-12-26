@@ -239,4 +239,5 @@ help:
 	@echo "Quality:    quality pre-commit ci agentic-check"
 	@echo "Docker:     docker-build docker-run"
 	@echo "Check:      check check-migrations"
+	@echo "Verify:     verify   (format + vet + lint@CI-scope + race tests + check; the done gate)"
 	@echo "Other:      clean deps tools dev-setup help"

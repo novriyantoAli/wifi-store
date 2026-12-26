@@ -15,24 +15,13 @@ reference for authenticated flows.
 
 ## Common commands
 
-Run inside `backend/`:
+Run inside `backend/`; `make help` lists the targets. Three carry a precondition it cannot state:
 
-| Target | Purpose |
-|--------|---------|
-| `make run` | Run the API (`go run ./cmd/api`), default port `8080` |
-| `make build` | Build `bin/vibe-ddd-golang` (CGO disabled) |
-| `make test` | `go test -race -cover ./...` |
-| `make test-unit` / `test-integration` | scoped test runs |
-| `make test-integration-pg` | the same suite on PostgreSQL (`TEST_POSTGRES_DSN` required) |
-| `make lint` / `lint-fix` | golangci-lint |
-| `make format` | gofmt + gofumpt + goimports |
-| `make swagger-gen` | Regenerate Swagger into `internal/server/api/docs/` (`swag init`) |
-| `make check` | Local CI drift mirror: repo map, agentic docs, spec tasks, Swagger |
-| `make check-migrations` | Compare committed migrations with registered entities (needs a migrated DB; `MIGRATION_DEV_DSN` overrides config) |
-| `make proto` | Regenerate gRPC stubs under `internal/server/grpc/proto` |
-| `make deps` | `go mod download && go mod tidy` |
-
-Single test: `go test -race -run TestName ./internal/application/<domain>/...`
+- `make verify` is the gate a change must pass — formatting, vet, lint at CI's scope, the race suite,
+  and every drift check.
+- `make test-integration-pg` needs `TEST_POSTGRES_DSN` pointing at a disposable, already-migrated
+  database.
+- `make check-migrations` needs a database too (`MIGRATION_DEV_DSN` overrides the configured one).
 
 `TEST_POSTGRES_DSN` moves the **whole** harness onto PostgreSQL: `testutil.SetupTestDatabase` opens
 that database instead of in-memory SQLite, expects the committed migrations to be applied

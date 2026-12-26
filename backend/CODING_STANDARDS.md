@@ -83,6 +83,16 @@ a cross-link. `scripts/adr-freeze-check.sh` enforces it.
 ADR. Evidence rows cite the commit that contains the thing they claim, and their Command is
 `make verify` plus whatever else the round actually ran.
 
+**A result names outcomes, not a count.** An evidence row says what passed — "`make check` passes",
+"`go test -race ./...` ok" — and leaves out how many checks a target runs. The target owns that
+number, so a document that restates it is wrong the next time a check is added; `tasks.md` claimed
+"all four repo checks" while `make check` ran six.
+
+**Drift a new check finds is its own commit.** When a guardrail turns up a pre-existing defect in
+another spec or domain, fix it in a commit of its own and name it in the PR body, so the guardrail's
+commit stays a guardrail. The first round of these checks caught a stale evidence citation in
+`wifi-1-phone-auth` and folded the fix into a `chore` commit, where a reader would not look.
+
 ## Index upkeep
 
 **Touch a package, check its REPO-MAP row.** `scripts/repo-map-check.sh` compares directories, so a
