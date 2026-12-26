@@ -253,17 +253,20 @@ func TestCaptiveSession_DoesNotEchoClientValues(t *testing.T) {
 	}
 }
 
-// AC-STORE-007, proved where the guard lives: `order.Checkout` calls RequireLive
-// before its transaction (T-007 owns the checkout half and its wallet
-// transaction). This test proves the refusal that guard gives — 410
-// CAPTIVE_SESSION_EXPIRED — and that the session row is untouched and no ledger
-// entry can precede it, which is the "nothing is debited" the criterion asks for.
+// AC-STORE-007's refusal half, proved where the guard lives. The criterion asks for
+// two things a checkout does — `410 CAPTIVE_SESSION_EXPIRED` on an expired session,
+// and no debit — but only the first is reachable from this package: no ledger
+// writer exists here until `order.Checkout` lands in T-007, so a `ledger_entries`
+// count of zero would be vacuous rather than evidence. What this test does prove,
+// falsifiably, is that the guard refuses without writing: the row is byte-identical
+// afterwards. T-007 owns the debit half, exactly as `tasks.md` splits AC-WALLET-003's
+// checkout half away from T-004.
 func TestCaptiveSession_ExpiredRejectsCheckout(t *testing.T) {
 	h := newHarness(t)
 	provider := h.seedProvider(t, "kopinet-harian", "Kopinet")
 	session := h.seedExpiredSession(t, provider.ID)
 
-	_, err := h.svc.RequireLive(context.Background(), session.ID)
+	_, err := h.svc.RequireLiveForCheckout(context.Background(), session.ID, provider.ID)
 	assertCode(t, err, enum.CodeCaptiveSessionExpired)
 
 	stored := h.stored(t, session.ID)
@@ -271,7 +274,29 @@ func TestCaptiveSession_ExpiredRejectsCheckout(t *testing.T) {
 	assert.Equal(t, session.ClientIP, stored.ClientIP)
 	assert.Zero(t, stored.Rebinds)
 	assert.True(t, session.ExpiresAt.Equal(stored.ExpiresAt))
-	assert.Zero(t, h.ledgerCount(t), "no money movement can precede the expiry refusal")
+	assert.True(t, session.UpdatedAt.Equal(stored.UpdatedAt),
+		"a refused checkout writes nothing, not even a timestamp")
+}
+
+// Design checkout step 3: "reject when expired or owned by another Provider".
+// A session opened at one Storefront must not carry a checkout at another, or a
+// credential would be issued onto a router the customer never paid for. The
+// refusal is NOT_FOUND, matching how the contract answers a Product that belongs
+// to another Provider, so a foreign session id is not confirmed to exist.
+func TestCaptiveSession_CheckoutRejectsAnotherProvidersSession(t *testing.T) {
+	h := newHarness(t)
+	mine := h.seedProvider(t, "kopinet-harian", "Kopinet")
+	other := h.seedProvider(t, "kopinet-malam", "Kopinet Malam")
+	session := h.openBrowser(t, other.Key)
+
+	_, err := h.svc.RequireLiveForCheckout(context.Background(), session.SessionID, mine.ID)
+	assertCode(t, err, enum.CodeNotFound)
+
+	// The same session passes for the Provider that opened it: the rule is the
+	// ownership comparison, not a blanket refusal.
+	live, err := h.svc.RequireLiveForCheckout(context.Background(), session.SessionID, other.ID)
+	require.NoError(t, err)
+	assert.Equal(t, other.ID, live.ProviderID)
 }
 
 // AC-STORE-008: the budget is spent by successful re-binds only, and the third

@@ -1,6 +1,7 @@
 package handler_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"vibe-ddd-golang/internal/application/store/dto"
+	storeEntity "vibe-ddd-golang/internal/application/store/entity"
 	"vibe-ddd-golang/internal/application/store/handler"
 	"vibe-ddd-golang/internal/application/store/service"
 	"vibe-ddd-golang/internal/common/enum"
@@ -189,10 +191,12 @@ func TestCaptiveSessionRebind_BudgetExhaustedIsConflict(t *testing.T) {
 }
 
 // AC-STORE-012, proved for the portal-facing half this domain owns: a session
-// endpoint called with only its path identity answers the same as one called with
-// stale cookies, and it sets none of its own. The API-ORDER-001 half of the
-// criterion is T-007's checkout, and T-012 repeats the whole criterion end to end
-// against the booted API.
+// endpoint called with only its path identity behaves the same as one called with
+// stale cookies. The evidence is the argument the handler hands the service — a
+// handler that read a cookie would hand over something else — so the assertion is
+// falsifiable, unlike comparing two responses built from one canned payload. The
+// API-ORDER-001 half of the criterion is T-007's checkout, and T-012 repeats the
+// whole criterion end to end against the booted API.
 func TestCheckout_IgnoresCookies(t *testing.T) {
 	stale := map[string]string{"Cookie": "session=stale-session; token=stale-token; provider=other"}
 	cases := []struct {
@@ -206,34 +210,76 @@ func TestCheckout_IgnoresCookies(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			svc := new(testutil.MockStoreService)
-			switch tc.name {
-			case "status":
-				svc.On("SessionStatus", mock.Anything, "cs_01J8Z8Q3").Return(
-					&dto.SessionStatusResponse{SessionID: "cs_01J8Z8Q3", PortalRuntime: "browser"}, nil)
-			case "rebind":
-				svc.On("Rebind", mock.Anything, "cs_01J8Z8Q3", mock.Anything).Return(
-					&dto.RebindResponse{SessionID: "cs_01J8Z8Q3", RebindsRemaining: 1}, nil)
-			case "create":
-				svc.On("OpenSession", mock.Anything, mock.Anything, mock.Anything).
-					Return(createdResponse(), nil)
-			}
-			router := setupStore(svc)
+			// A separate recorder per request, so each side proves exactly one call.
+			clean := newRecordingStore()
+			without := doStore(setupStore(clean), tc.method, tc.path, tc.body, nil)
 
-			without := doStore(router, tc.method, tc.path, tc.body, nil)
-			with := doStore(router, tc.method, tc.path, tc.body, stale)
+			cookied := newRecordingStore()
+			with := doStore(setupStore(cookied), tc.method, tc.path, tc.body, stale)
 
-			// The envelope carries a per-request id and timing, so the comparison is
-			// the part a cookie could change: the code and the business payload.
+			require.Len(t, clean.calls, 1)
+			require.Len(t, cookied.calls, 1)
+			require.Equal(t, clean.calls[0], cookied.calls[0],
+				"a stale cookie must not change one argument the handler passes the service")
+
 			assert.Equal(t, without.Code, with.Code)
 			assert.Equal(t, decodeStore(t, without).Code, decodeStore(t, with).Code)
-			assert.Equal(t, mustJSON(t, decodeStore(t, without).Data),
-				mustJSON(t, decodeStore(t, with).Data),
-				"a stale cookie must not change a session response")
 			assert.Empty(t, with.Header().Get("Set-Cookie"),
 				"the portal stores nothing on the device (ADR 0003)")
 		})
 	}
+}
+
+// recordedCall is one handler invocation as the service saw it. Every argument the
+// handler controls is in here, which is what makes the cookie comparison above
+// able to fail.
+type recordedCall struct {
+	op          string
+	sessionID   string
+	request     any
+	userAgent   string
+	forProvider uint
+}
+
+// recordingStore answers with fixed payloads and keeps the calls. It is not a
+// mock: no expectation is set, so the test asserts on what was handed over rather
+// than on whether a call happened.
+type recordingStore struct {
+	calls []recordedCall
+}
+
+func newRecordingStore() *recordingStore { return &recordingStore{} }
+
+func (r *recordingStore) OpenSession(
+	_ context.Context, req *dto.OpenSessionRequest, userAgent string,
+) (*dto.SessionCreatedResponse, error) {
+	r.calls = append(r.calls, recordedCall{op: "OpenSession", request: *req, userAgent: userAgent})
+	return createdResponse(), nil
+}
+
+func (r *recordingStore) SessionStatus(
+	_ context.Context, sessionID string,
+) (*dto.SessionStatusResponse, error) {
+	r.calls = append(r.calls, recordedCall{op: "SessionStatus", sessionID: sessionID})
+	return &dto.SessionStatusResponse{
+		SessionID: "cs_01J8Z8Q3", PortalRuntime: "browser",
+		ExpiresAt: time.Now().Add(30 * time.Minute),
+	}, nil
+}
+
+func (r *recordingStore) Rebind(
+	_ context.Context, sessionID string, req *dto.RebindRequest,
+) (*dto.RebindResponse, error) {
+	r.calls = append(r.calls, recordedCall{op: "Rebind", sessionID: sessionID, request: *req})
+	return &dto.RebindResponse{SessionID: "cs_01J8Z8Q3", RebindsRemaining: 1}, nil
+}
+
+func (r *recordingStore) RequireLiveForCheckout(
+	_ context.Context, sessionID string, providerID uint,
+) (*storeEntity.CaptiveSession, error) {
+	r.calls = append(r.calls, recordedCall{
+		op: "RequireLiveForCheckout", sessionID: sessionID, forProvider: providerID})
+	return &storeEntity.CaptiveSession{ID: sessionID, ProviderID: providerID}, nil
 }
 
 func mustJSON(t *testing.T, value any) []byte {

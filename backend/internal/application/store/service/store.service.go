@@ -48,11 +48,12 @@ type StoreService interface {
 	SessionStatus(ctx context.Context, sessionID string) (*dto.SessionStatusResponse, error)
 	// Rebind is API-STORE-004, public by opaque id.
 	Rebind(ctx context.Context, sessionID string, req *dto.RebindRequest) (*dto.RebindResponse, error)
-	// RequireLive is the guard order.Checkout runs before it debits (design
-	// checkout step 3, AC-STORE-007): it answers 410 past expires_at and writes
-	// nothing. SessionStatus answers through it, so the expiry rule has one home
-	// and a checkout cannot age the session differently from a status read.
-	RequireLive(ctx context.Context, sessionID string) (*entity.CaptiveSession, error)
+	// RequireLiveForCheckout is the guard order.Checkout runs before it debits
+	// (design checkout step 3, AC-STORE-007): it answers 410 past expires_at, 404
+	// when the session was opened for another Provider, and writes nothing. The
+	// Provider is a parameter because owning the session is the checkout's rule,
+	// not the session's: SessionStatus knows no Provider and must not need one.
+	RequireLiveForCheckout(ctx context.Context, sessionID string, providerID uint) (*entity.CaptiveSession, error)
 }
 
 type storeService struct {
@@ -125,7 +126,7 @@ func (s *storeService) OpenSession(
 func (s *storeService) SessionStatus(
 	ctx context.Context, sessionID string,
 ) (*dto.SessionStatusResponse, error) {
-	session, err := s.RequireLive(ctx, sessionID)
+	session, err := s.liveSession(ctx, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +171,28 @@ func (s *storeService) Rebind(
 	return &dto.RebindResponse{SessionID: sessionID, RebindsRemaining: remaining}, nil
 }
 
-func (s *storeService) RequireLive(
+// RequireLiveForCheckout answers the session order.Checkout will charge, or the
+// refusal that keeps it from charging anything. A session opened at another
+// Provider's Storefront is NOT_FOUND rather than FORBIDDEN, the same answer
+// api-contract.md gives a Product that belongs to another Provider: the checkout
+// is not told that someone else's session id exists.
+func (s *storeService) RequireLiveForCheckout(
+	ctx context.Context, sessionID string, providerID uint,
+) (*entity.CaptiveSession, error) {
+	session, err := s.liveSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if session.ProviderID != providerID {
+		return nil, response.NewNotFoundException("captive session not found")
+	}
+	return session, nil
+}
+
+// liveSession is the expiry rule's one home: every caller that must know a
+// session is still usable answers through it, so a checkout cannot age the
+// session differently from a status read.
+func (s *storeService) liveSession(
 	ctx context.Context, sessionID string,
 ) (*entity.CaptiveSession, error) {
 	session, err := s.repo.GetByID(ctx, sessionID)
@@ -180,12 +202,17 @@ func (s *storeService) RequireLive(
 		}
 		return nil, response.NewInternalServerException("failed to read captive session").WithCause(err)
 	}
-	// API-STORE-003 and checkout answer the same instant with the same code, so the
-	// comparison is written once, here.
 	if !time.Now().Before(session.ExpiresAt) {
-		return nil, response.NewCaptiveSessionExpiredException("captive session expired")
+		return nil, expiredSession()
 	}
 	return session, nil
+}
+
+// expiredSession is the one CAPTIVE_SESSION_EXPIRED constructor: a status read and
+// a re-bind learn the instant from different places (a read and a zero row count),
+// and must still answer the same code and message.
+func expiredSession() error {
+	return response.NewCaptiveSessionExpiredException("captive session expired")
 }
 
 // providerByKey resolves the Storefront the session belongs to. Approval and the
@@ -229,7 +256,7 @@ func normalizeClient(client dto.ClientAddress) (string, string, error) {
 }
 
 // mapRebindError turns the four re-bind outcomes into the envelope codes
-// API-STORE-004 defines. Expiry is answered with the same constructor RequireLive
+// API-STORE-004 defines. Expiry goes through the same constructor liveSession
 // uses, so a re-bind and a status read cannot disagree about an expired session —
 // even though the re-bind learned it from a zero row count rather than a read.
 func mapRebindError(err error) error {
@@ -237,7 +264,7 @@ func mapRebindError(err error) error {
 	case errors.Is(err, repository.ErrSessionGone):
 		return response.NewNotFoundException("captive session not found")
 	case errors.Is(err, repository.ErrSessionExpired):
-		return response.NewCaptiveSessionExpiredException("captive session expired")
+		return expiredSession()
 	case errors.Is(err, repository.ErrRebindBudgetExhausted):
 		return response.NewConflictException("rebind budget exhausted")
 	default:

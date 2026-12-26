@@ -609,10 +609,10 @@ func (m *MockStoreService) Rebind(
 	return args.Get(0).(*storeDto.RebindResponse), args.Error(1)
 }
 
-func (m *MockStoreService) RequireLive(
-	ctx context.Context, sessionID string,
+func (m *MockStoreService) RequireLiveForCheckout(
+	ctx context.Context, sessionID string, providerID uint,
 ) (*storeEntity.CaptiveSession, error) {
-	args := m.Called(ctx, sessionID)
+	args := m.Called(ctx, sessionID, providerID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
