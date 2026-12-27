@@ -112,7 +112,7 @@ func (s *walletService) Get(
 		return nil, response.NewNotFoundException("wallet not found")
 	}
 
-	entries, err := s.repo.ListEntries(ctx, account(entity.OwnerTypeAccount, accountID))
+	entries, err := s.repo.ListEntries(ctx, entity.AccountOwner(accountID))
 	if err != nil {
 		return nil, response.NewInternalServerException("failed to read wallet entries").WithCause(err)
 	}
@@ -142,7 +142,7 @@ func (s *walletService) Debit(
 		return nil, response.NewBadRequestException("debit amount must be positive")
 	}
 
-	owner := account(entity.OwnerTypeAccount, req.AccountID)
+	owner := entity.AccountOwner(req.AccountID)
 	entry, balance, err := s.move(ctx, owner, "debit",
 		func(context.Context) (*entity.LedgerEntry, error) {
 			return &entity.LedgerEntry{
@@ -177,7 +177,7 @@ func (s *walletService) Refund(
 		return nil, err
 	}
 
-	owner := account(entity.OwnerTypeAccount, req.AccountID)
+	owner := entity.AccountOwner(req.AccountID)
 	entry, balance, err := s.move(ctx, owner, "refund",
 		func(ctx context.Context) (*entity.LedgerEntry, error) {
 			debited, err := s.repo.EntryByReference(ctx, owner,
@@ -232,7 +232,7 @@ func (s *walletService) Credit(
 		return nil, response.NewBadRequestException("credit amount must be positive")
 	}
 
-	owner := account(entity.OwnerTypeProvider, req.ProviderID)
+	owner := entity.ProviderOwner(req.ProviderID)
 	availableAt := s.holdUntil()
 	entry, balance, err := s.move(ctx, owner, "credit",
 		func(context.Context) (*entity.LedgerEntry, error) {
@@ -324,10 +324,6 @@ func (s *walletService) move(
 		return nil, 0, response.NewInternalServerException("failed to " + noun + " ledger").WithCause(err)
 	}
 	return entry, balance, nil
-}
-
-func account(ownerType entity.OwnerType, id uint) entity.LedgerOwner {
-	return entity.LedgerOwner{Type: ownerType, ID: id}
 }
 
 func entryResponse(entry *entity.LedgerEntry) dto.WalletEntry {

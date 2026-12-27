@@ -16,6 +16,11 @@ import (
 // (Provider, idempotency key). The service answers it from the stored row.
 var ErrWithdrawalKeyTaken = errors.New("withdrawal idempotency key taken")
 
+// ErrWithdrawalClaimTaken reports that another withdrawal already reserved one of
+// the entries this request picked. The reservation stops the transaction instead
+// of retrying, because a second pick would be a different policy decision.
+var ErrWithdrawalClaimTaken = errors.New("withdrawal claim already taken")
+
 // ErrWithdrawalGone reports that the Withdrawal does not exist.
 var ErrWithdrawalGone = errors.New("withdrawal is gone")
 
@@ -69,6 +74,9 @@ func (r *withdrawalRepository) Create(
 		zap.Int64("amount", withdrawal.Amount),
 		zap.Int("claims", len(entryIDs)))
 	if err := r.db.WithContext(ctx).Create(withdrawal).Error; err != nil {
+		if database.IsDuplicateKey(err) {
+			return ErrWithdrawalKeyTaken
+		}
 		return err
 	}
 	claims := make([]entity.WithdrawalClaim, 0, len(entryIDs))
@@ -81,7 +89,16 @@ func (r *withdrawalRepository) Create(
 	if len(claims) == 0 {
 		return nil
 	}
-	return r.db.WithContext(ctx).Create(&claims).Error
+	if err := r.db.WithContext(ctx).Create(&claims).Error; err != nil {
+		if database.IsDuplicateKey(err) {
+			// The claim index is the AC-SETTLE-010 backstop: the earning was
+			// reserved by another withdrawal between this request's read and its
+			// write, and this request reserves nothing.
+			return ErrWithdrawalClaimTaken
+		}
+		return err
+	}
+	return nil
 }
 
 func (r *withdrawalRepository) FindByProviderAndKey(

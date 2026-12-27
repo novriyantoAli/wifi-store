@@ -7,6 +7,7 @@ import (
 
 	settlementDto "vibe-ddd-golang/internal/application/settlement/dto"
 	settlementEntity "vibe-ddd-golang/internal/application/settlement/entity"
+	settlementRepository "vibe-ddd-golang/internal/application/settlement/repository"
 	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/pkg/response"
 
@@ -26,11 +27,12 @@ func TestWithdrawal_RequestWithinPolicy(t *testing.T) {
 	h.seedEarning(101, 100000, availableAt())
 	h.seedEarning(102, 50000, availableAt())
 
-	res, replayed, err := h.settlement.RequestWithdrawal(
+	result, err := h.settlement.RequestWithdrawal(
 		context.Background(), testProviderID, testAccountID, "withdraw-key-1",
 		&settlementDto.WithdrawRequest{Amount: 150000})
 	require.NoError(t, err)
-	assert.False(t, replayed)
+	assert.False(t, result.Replayed)
+	res := result.Withdrawal
 	assert.Equal(t, string(settlementEntity.WithdrawalStatusRequested), res.Status)
 	assert.Equal(t, int64(150000), res.Amount)
 	assert.Equal(t, testProviderID, res.ProviderID)
@@ -59,10 +61,10 @@ func TestWithdrawal_HoldAndThresholdBlock(t *testing.T) {
 		h := newHarness(t, testHold)
 		h.seedEarning(101, 150000, time.Now().UTC().Add(testHold))
 
-		_, _, err := h.settlement.RequestWithdrawal(
+		_, err := h.settlement.RequestWithdrawal(
 			context.Background(), testProviderID, testAccountID, "withdraw-key-1",
 			&settlementDto.WithdrawRequest{Amount: 150000})
-		assertCode(t, err, enum.CodeSettlementBlocked)
+		requireCode(t, err, enum.CodeSettlementBlocked)
 		assert.Zero(t, h.withdrawalCount())
 		assert.Zero(t, h.claimCount())
 
@@ -78,10 +80,10 @@ func TestWithdrawal_HoldAndThresholdBlock(t *testing.T) {
 		h := newHarness(t, testHold)
 		h.seedEarning(101, 50000, availableAt())
 
-		_, _, err := h.settlement.RequestWithdrawal(
+		_, err := h.settlement.RequestWithdrawal(
 			context.Background(), testProviderID, testAccountID, "withdraw-key-1",
 			&settlementDto.WithdrawRequest{Amount: 50000})
-		assertCode(t, err, enum.CodeSettlementBlocked)
+		requireCode(t, err, enum.CodeSettlementBlocked)
 		assert.Zero(t, h.withdrawalCount())
 		assert.Zero(t, h.claimCount())
 	})
@@ -95,10 +97,10 @@ func TestWithdrawal_NegativeBalanceBlocked(t *testing.T) {
 	h.seedReversal(201, -15000)
 	require.Equal(t, int64(-10000), h.balance(), "the fixture is a negative balance")
 
-	_, _, err := h.settlement.RequestWithdrawal(
+	_, err := h.settlement.RequestWithdrawal(
 		context.Background(), testProviderID, testAccountID, "withdraw-key-1",
 		&settlementDto.WithdrawRequest{Amount: testThreshold})
-	appErr := assertCode(t, err, enum.CodeSettlementBlocked)
+	appErr := requireCode(t, err, enum.CodeSettlementBlocked)
 	assert.Contains(t, appErr.Message, "negative")
 	assert.Zero(t, h.withdrawalCount())
 	assert.Zero(t, h.claimCount())
@@ -111,10 +113,10 @@ func TestWithdrawal_UnapprovedProviderBlocked(t *testing.T) {
 	h.seedEarning(101, 150000, availableAt())
 	h.gate.err = response.NewSettlementBlockedException("settlement is blocked")
 
-	_, _, err := h.settlement.RequestWithdrawal(
+	_, err := h.settlement.RequestWithdrawal(
 		context.Background(), testProviderID, testAccountID, "withdraw-key-1",
 		&settlementDto.WithdrawRequest{Amount: 150000})
-	assertCode(t, err, enum.CodeSettlementBlocked)
+	requireCode(t, err, enum.CodeSettlementBlocked)
 	assert.Zero(t, h.withdrawalCount())
 	assert.Zero(t, h.claimCount())
 }
@@ -125,18 +127,18 @@ func TestWithdrawal_ReplayedKeyAnswersTheStoredRequest(t *testing.T) {
 	h := newHarness(t, testHold)
 	h.seedEarning(101, 150000, availableAt())
 
-	first, replayed, err := h.settlement.RequestWithdrawal(
+	first, err := h.settlement.RequestWithdrawal(
 		context.Background(), testProviderID, testAccountID, "withdraw-key-1",
 		&settlementDto.WithdrawRequest{Amount: 150000})
 	require.NoError(t, err)
-	require.False(t, replayed)
+	require.False(t, first.Replayed)
 
-	second, replayed, err := h.settlement.RequestWithdrawal(
+	second, err := h.settlement.RequestWithdrawal(
 		context.Background(), testProviderID, testAccountID, "withdraw-key-1",
 		&settlementDto.WithdrawRequest{Amount: 150000})
 	require.NoError(t, err)
-	assert.True(t, replayed)
-	assert.Equal(t, first.ID, second.ID)
+	assert.True(t, second.Replayed)
+	assert.Equal(t, first.Withdrawal.ID, second.Withdrawal.ID)
 	assert.Equal(t, int64(1), h.withdrawalCount())
 	assert.Equal(t, int64(1), h.claimCount())
 }
@@ -147,15 +149,15 @@ func TestWithdrawal_ReusedKeyWithAnotherAmountConflicts(t *testing.T) {
 	h.seedEarning(101, 150000, availableAt())
 	h.seedEarning(102, 150000, availableAt())
 
-	_, _, err := h.settlement.RequestWithdrawal(
+	_, err := h.settlement.RequestWithdrawal(
 		context.Background(), testProviderID, testAccountID, "withdraw-key-1",
 		&settlementDto.WithdrawRequest{Amount: 150000})
 	require.NoError(t, err)
 
-	_, _, err = h.settlement.RequestWithdrawal(
+	_, err = h.settlement.RequestWithdrawal(
 		context.Background(), testProviderID, testAccountID, "withdraw-key-1",
 		&settlementDto.WithdrawRequest{Amount: 200000})
-	assertCode(t, err, enum.CodeIdempotencyConflict)
+	requireCode(t, err, enum.CodeIdempotencyConflict)
 	assert.Equal(t, int64(1), h.withdrawalCount())
 }
 
@@ -166,10 +168,10 @@ func TestWithdrawal_ReservesWholeEarningsOnly(t *testing.T) {
 	h.seedEarning(101, 100000, availableAt())
 	h.seedEarning(102, 50000, availableAt())
 
-	_, _, err := h.settlement.RequestWithdrawal(
+	_, err := h.settlement.RequestWithdrawal(
 		context.Background(), testProviderID, testAccountID, "withdraw-key-1",
 		&settlementDto.WithdrawRequest{Amount: 120000})
-	assertCode(t, err, enum.CodeSettlementBlocked)
+	requireCode(t, err, enum.CodeSettlementBlocked)
 	assert.Zero(t, h.withdrawalCount())
 	assert.Zero(t, h.claimCount())
 }
@@ -180,16 +182,18 @@ func TestWithdrawal_ReservesWholeEarningsOnly(t *testing.T) {
 func TestWithdrawal_DecisionRecordsActor(t *testing.T) {
 	h := newHarness(t, testHold)
 	h.seedEarning(301, 150000, availableAt())
-	approved, _, err := h.settlement.RequestWithdrawal(
+	approvedResult, err := h.settlement.RequestWithdrawal(
 		context.Background(), testProviderID, testAccountID, "withdraw-key-1",
 		&settlementDto.WithdrawRequest{Amount: 150000})
 	require.NoError(t, err)
+	approved := approvedResult.Withdrawal
 
 	h.seedEarning(302, 200000, availableAt())
-	rejected, _, err := h.settlement.RequestWithdrawal(
+	rejectedResult, err := h.settlement.RequestWithdrawal(
 		context.Background(), testProviderID, testAccountID, "withdraw-key-2",
 		&settlementDto.WithdrawRequest{Amount: 200000})
 	require.NoError(t, err)
+	rejected := rejectedResult.Withdrawal
 
 	const adminID = uint(99)
 	decision, err := h.settlement.Decide(context.Background(), adminID, approved.ID,
@@ -236,18 +240,19 @@ func TestWithdrawal_DecisionRecordsActor(t *testing.T) {
 func TestWithdrawal_DecisionRefusesOtherStates(t *testing.T) {
 	h := newHarness(t, testHold)
 	h.seedEarning(401, 150000, availableAt())
-	request, _, err := h.settlement.RequestWithdrawal(
+	requestResult, err := h.settlement.RequestWithdrawal(
 		context.Background(), testProviderID, testAccountID, "withdraw-key-1",
 		&settlementDto.WithdrawRequest{Amount: 150000})
 	require.NoError(t, err)
+	request := requestResult.Withdrawal
 
 	_, err = h.settlement.Decide(context.Background(), 99, 999,
 		&settlementDto.WithdrawalDecisionRequest{Decision: "approve"})
-	assertCode(t, err, enum.CodeNotFound)
+	requireCode(t, err, enum.CodeNotFound)
 
 	_, err = h.settlement.Decide(context.Background(), 99, request.ID,
 		&settlementDto.WithdrawalDecisionRequest{Decision: "reject"})
-	assertCode(t, err, enum.CodeInvalidPayload)
+	requireCode(t, err, enum.CodeInvalidPayload)
 
 	_, err = h.settlement.Decide(context.Background(), 99, request.ID,
 		&settlementDto.WithdrawalDecisionRequest{Decision: "reject", Reason: "bank details changed"})
@@ -257,5 +262,87 @@ func TestWithdrawal_DecisionRefusesOtherStates(t *testing.T) {
 	// second decision.
 	_, err = h.settlement.Decide(context.Background(), 99, request.ID,
 		&settlementDto.WithdrawalDecisionRequest{Decision: "approve"})
-	assertCode(t, err, enum.CodeConflict)
+	requireCode(t, err, enum.CodeConflict)
+}
+
+// claimRacingRepo loses the claim-index race the reservation is designed to
+// answer: another withdrawal reserved an entry between this request's read and
+// its write.
+type claimRacingRepo struct {
+	settlementRepository.WithdrawalRepository
+}
+
+func (claimRacingRepo) Create(
+	context.Context, *settlementEntity.Withdrawal, []uint,
+) error {
+	return settlementRepository.ErrWithdrawalClaimTaken
+}
+
+// A lost claim is SETTLEMENT_BLOCKED with nothing reserved — never a 500, which
+// is what a raw duplicate-key error would become, and never an idempotency
+// conflict, because this key is new.
+func TestWithdrawal_LostClaimRaceAnswersBlocked(t *testing.T) {
+	h := newHarnessWithRepo(t, testHold,
+		func(repo settlementRepository.WithdrawalRepository) settlementRepository.WithdrawalRepository {
+			return claimRacingRepo{repo}
+		})
+	h.seedEarning(501, 150000, availableAt())
+
+	_, err := h.settlement.RequestWithdrawal(
+		context.Background(), testProviderID, testAccountID, "withdraw-key-1",
+		&settlementDto.WithdrawRequest{Amount: 150000})
+	requireCode(t, err, enum.CodeSettlementBlocked)
+	assert.Zero(t, h.withdrawalCount())
+	assert.Zero(t, h.claimCount())
+}
+
+// staleReadRepo reports the pre-decision read as `requested` once, after another
+// Admin already decided the row.
+type staleReadRepo struct {
+	settlementRepository.WithdrawalRepository
+	stale bool
+}
+
+func (r *staleReadRepo) GetByID(
+	ctx context.Context, id uint,
+) (*settlementEntity.Withdrawal, error) {
+	if r.stale {
+		r.stale = false
+		return &settlementEntity.Withdrawal{
+			ID: id, ProviderID: testProviderID, Amount: 150000,
+			Status:      settlementEntity.WithdrawalStatusRequested,
+			RequestedBy: testAccountID,
+		}, nil
+	}
+	return r.WithdrawalRepository.GetByID(ctx, id)
+}
+
+// A decision that loses the conditional write to another Admin answers from the
+// stored row: the target state means the winner's decision is this answer, so the
+// repeat is a 200 carrying the stored actor (ADR 0008, ADR 0009).
+func TestWithdrawal_DecisionLostRaceAnswersTheStoredDecision(t *testing.T) {
+	stale := &staleReadRepo{}
+	h := newHarnessWithRepo(t, testHold,
+		func(repo settlementRepository.WithdrawalRepository) settlementRepository.WithdrawalRepository {
+			stale.WithdrawalRepository = repo
+			return stale
+		})
+	h.seedEarning(601, 150000, availableAt())
+	result, err := h.settlement.RequestWithdrawal(
+		context.Background(), testProviderID, testAccountID, "withdraw-key-1",
+		&settlementDto.WithdrawRequest{Amount: 150000})
+	require.NoError(t, err)
+
+	winnerAt := time.Now().UTC()
+	require.NoError(t, h.repo.Decide(context.Background(), result.Withdrawal.ID,
+		settlementEntity.WithdrawalStatusRequested,
+		settlementEntity.WithdrawalStatusApproved, 77, winnerAt))
+
+	stale.stale = true
+	res, err := h.settlement.Decide(context.Background(), 99, result.Withdrawal.ID,
+		&settlementDto.WithdrawalDecisionRequest{Decision: "approve"})
+	require.NoError(t, err)
+	assert.Equal(t, "approved", res.Status)
+	assert.Equal(t, uint(77), res.DecidedBy,
+		"the stored winner is the answer, not this caller")
 }

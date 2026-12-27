@@ -1,5 +1,5 @@
 -- Auto-generated migration script
--- Generated at: 2026-12-27T12:03:54Z
+-- Generated at: 2026-12-27T17:22:21Z
 
 -- drop "withdrawal_claims" table
 DROP TABLE "withdrawal_claims";

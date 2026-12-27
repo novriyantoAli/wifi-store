@@ -16,7 +16,9 @@ var Module = fx.Options(
 	fx.Provide(
 		repository.NewWithdrawalRepository,
 		service.NewSettlementService,
+		service.NewLedgerReader,
+		service.NewWithdrawableGate,
 		handler.NewSettlementHandler,
-		NewProviderBalanceGateway,
+		service.NewProviderBalanceGateway,
 	),
 )

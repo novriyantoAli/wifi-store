@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func assertCode(t *testing.T, err error, code enum.ResultCode) *response.AppError {
+func requireCode(t *testing.T, err error, code enum.ResultCode) *response.AppError {
 	t.Helper()
 	require.Error(t, err)
 	appErr, ok := response.As(err)
@@ -98,7 +98,7 @@ func TestProviderBalance_ClaimedIsNotAvailable(t *testing.T) {
 	h.seedEarning(101, 100000, past)
 	h.seedEarning(102, 50000, past)
 
-	_, _, err := h.settlement.RequestWithdrawal(
+	_, err := h.settlement.RequestWithdrawal(
 		context.Background(), testProviderID, testAccountID, "withdraw-key-1",
 		&settlementDto.WithdrawRequest{Amount: 150000})
 	require.NoError(t, err)

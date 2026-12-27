@@ -18,6 +18,7 @@ import (
 	storeService "vibe-ddd-golang/internal/application/store/service"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
 	database "vibe-ddd-golang/internal/pkg/db"
+	"vibe-ddd-golang/internal/pkg/idempotency"
 	"vibe-ddd-golang/internal/pkg/response"
 
 	"go.uber.org/zap"
@@ -163,8 +164,6 @@ func NewOrderService(
 // Contract bounds, named once so the service owns them even when it is called
 // without the handler.
 const (
-	minIdempotencyKeyLength = 8
-	maxIdempotencyKeyLength = 128
 	maxCaptiveSessionLength = 32
 	maxCancelReasonLength   = 200
 )
@@ -172,7 +171,7 @@ const (
 func (s *orderService) Checkout(
 	ctx context.Context, accountID uint, idempotencyKey string, req *dto.CheckoutRequest,
 ) (*CheckoutResult, error) {
-	key := strings.TrimSpace(idempotencyKey)
+	key, _ := idempotency.Key(idempotencyKey)
 	sessionID, err := validateCheckout(key, req)
 	if err != nil {
 		return nil, err
@@ -332,8 +331,7 @@ func validateCheckout(key string, req *dto.CheckoutRequest) (string, error) {
 	if req == nil {
 		return "", response.NewBadRequestException("checkout request is required")
 	}
-	if utf8.RuneCountInString(key) < minIdempotencyKeyLength ||
-		utf8.RuneCountInString(key) > maxIdempotencyKeyLength {
+	if _, ok := idempotency.Key(key); !ok {
 		return "", response.NewBadRequestException("Idempotency-Key must be 8 to 128 characters")
 	}
 	if req.ProductID == 0 {

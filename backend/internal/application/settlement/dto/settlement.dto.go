@@ -61,7 +61,9 @@ type WithdrawalListResponse struct {
 // and the instant.
 type WithdrawalDecisionRequest struct {
 	Decision string `json:"decision" validate:"required,oneof=approve reject"`
-	Reason   string `json:"reason" validate:"omitempty,min=5,max=300"`
+	// The 5–300 bound is the service's, because a rejection needs it and an
+	// approval does not; a tag here would give the same rule a second message.
+	Reason string `json:"reason"`
 }
 
 // DecisionResponse is `API-SETTLE-004`'s success body.

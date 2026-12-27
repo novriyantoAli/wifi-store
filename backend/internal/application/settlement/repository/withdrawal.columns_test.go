@@ -53,7 +53,7 @@ func TestWithdrawalClaimRepository_EveryColumnHasAWriter(t *testing.T) {
 	for _, column := range declared {
 		unowned[column] = true
 	}
-	for _, column := range append(writers, "id") {
+	for _, column := range append(writers, "id", "created_at") {
 		delete(unowned, column)
 	}
 	assert.Empty(t, unowned,

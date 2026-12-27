@@ -23,7 +23,7 @@ var Module = fx.Options(
 		service.NewResultSink,
 		service.NewStoreOrderGateway,
 		service.NewOrderService,
-		NewPendingGateway,
+		service.NewPendingGateway,
 		handler.NewOrderHandler,
 	),
 )

@@ -52,8 +52,8 @@ func TestWithdrawalRepository_ClaimsAreUniqueAndAtomic(t *testing.T) {
 	err := db.Transaction(ctx, func(txCtx context.Context) error {
 		return repo.Create(txCtx, second, []uint{12})
 	})
-	require.Error(t, err)
-	assert.True(t, database.IsDuplicateKey(err), "a claimed entry is unique: %v", err)
+	assert.True(t, errors.Is(err, repository.ErrWithdrawalClaimTaken),
+		"a claimed entry is unique and answers its own sentinel: %v", err)
 
 	var count int64
 	require.NoError(t, db.Model(&settlementEntity.Withdrawal{}).Count(&count).Error)
@@ -116,4 +116,17 @@ func TestWithdrawalRepository_DecideAnswersFromTheRow(t *testing.T) {
 		settlementEntity.WithdrawalStatusRequested,
 		settlementEntity.WithdrawalStatusApproved, 99, now)
 	assert.True(t, errors.Is(err, repository.ErrWithdrawalGone))
+}
+
+// The repository, not its caller, translates each unique index into the sentinel
+// that names which race was lost: the (provider, key) index is a repeated
+// request, and the claim index is another withdrawal's reservation.
+func TestWithdrawalRepository_KeyCollisionReportsItsSentinel(t *testing.T) {
+	repo, _ := setup(t)
+	ctx := context.Background()
+
+	require.NoError(t, repo.Create(ctx, withdrawal(7, 150000, "withdraw-key-1"), []uint{11}))
+	err := repo.Create(ctx, withdrawal(7, 100000, "withdraw-key-1"), []uint{12})
+	assert.True(t, errors.Is(err, repository.ErrWithdrawalKeyTaken),
+		"a repeated key answers its own sentinel: %v", err)
 }

@@ -24,10 +24,6 @@ type stubPending struct{}
 
 func (stubPending) PendingBasePrice(context.Context, uint) (int64, error) { return 0, nil }
 
-type stubGate struct{}
-
-func (stubGate) AssertWithdrawable(context.Context, uint) error { return nil }
-
 // TestModule_BuildsGraph catches fx wiring errors that compile fine: a service
 // parameter the module never binds fails here, not only in the booted API. Both
 // consumer-defined ports and the provider-facing balance port are invoked, so a
@@ -40,7 +36,7 @@ func TestModule_BuildsGraph(t *testing.T) {
 			func() *config.Config { return &config.Config{} },
 			func() database.Transactor { return testutil.PassthroughTransactor{} },
 			func() service.PendingGateway { return stubPending{} },
-			func() service.ProviderGate { return stubGate{} },
+			func() providerService.ProviderService { return new(testutil.MockProviderService) },
 			walletRepository.NewLedgerRepository,
 			fx.Annotate(
 				func() context.Context { return context.Background() },

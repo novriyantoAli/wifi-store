@@ -211,6 +211,20 @@ func TestProviderSwitches_SuspendedProviderStillProvisions(t *testing.T) {
 	assert.Equal(t, fingerprint, *cfg.CertificateFingerprint)
 }
 
+// AC-PROV-006: a pending Provider cannot withdraw. The gate is the same
+// predicate the frozen switch uses, so approval is a condition on its own.
+func TestProviderWithdrawable_PendingBlocked(t *testing.T) {
+	repo := new(testutil.MockProviderRepository)
+	users := new(testutil.MockUserRepository)
+
+	repo.On("GetByID", mock.Anything, uint(3)).Return(&entity.Provider{
+		ID: 3, Status: entity.ProviderStatusPending,
+	}, nil)
+
+	err := newService(repo, users).AssertWithdrawable(context.Background(), 3)
+	assertCode(t, err, enum.CodeSettlementBlocked)
+}
+
 // AC-PROV-009: settlement_frozen blocks a withdrawal without touching the
 // ability to earn from accepted provisioning.
 func TestProviderSwitches_FrozenSettlementBlocksWithdrawal(t *testing.T) {

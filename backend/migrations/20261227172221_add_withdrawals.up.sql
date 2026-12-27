@@ -1,8 +1,8 @@
 -- Auto-generated migration script
--- Generated at: 2026-12-27T12:03:54Z
+-- Generated at: 2026-12-27T17:22:21Z
 
 -- create "withdrawal_claims" table
-CREATE TABLE "withdrawal_claims" ("id" bigserial NOT NULL, "withdrawal_id" bigint NOT NULL, "ledger_entry_id" bigint NOT NULL, PRIMARY KEY ("id"));
+CREATE TABLE "withdrawal_claims" ("id" bigserial NOT NULL, "withdrawal_id" bigint NOT NULL, "ledger_entry_id" bigint NOT NULL, "created_at" timestamptz NULL, PRIMARY KEY ("id"));
 
 -- create index "idx_withdrawal_claims_ledger_entry_id" to table: "withdrawal_claims"
 CREATE UNIQUE INDEX "idx_withdrawal_claims_ledger_entry_id" ON "withdrawal_claims" ("ledger_entry_id");

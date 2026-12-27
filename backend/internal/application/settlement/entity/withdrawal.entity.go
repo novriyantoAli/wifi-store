@@ -48,6 +48,10 @@ type WithdrawalClaim struct {
 	ID            uint `json:"id" gorm:"primaryKey"`
 	WithdrawalID  uint `json:"withdrawal_id" gorm:"not null;index"`
 	LedgerEntryID uint `json:"ledger_entry_id" gorm:"not null;uniqueIndex"`
+
+	// CreatedAt records when the reservation was made; a claim is never edited,
+	// so it carries no updated_at (provider_members has the same shape).
+	CreatedAt time.Time `json:"created_at"`
 }
 
 func (WithdrawalClaim) TableName() string { return "withdrawal_claims" }

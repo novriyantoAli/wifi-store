@@ -2745,9 +2745,8 @@ const docTemplate = `{
                     ]
                 },
                 "reason": {
-                    "type": "string",
-                    "maxLength": 300,
-                    "minLength": 5
+                    "description": "The 5–300 bound is the service's, because a rejection needs it and an\napproval does not; a tag here would give the same rule a second message.",
+                    "type": "string"
                 }
             }
         },

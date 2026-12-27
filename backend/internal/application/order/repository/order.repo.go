@@ -155,11 +155,7 @@ func (r *orderRepository) SumPendingBasePrice(
 	row := r.db.WithContext(ctx).
 		Model(&entity.Order{}).
 		Select("COALESCE(SUM(base_price), 0)").
-		Where("provider_id = ? AND status IN ?", providerID, []entity.OrderStatus{
-			entity.OrderStatusPaid,
-			entity.OrderStatusProvisioning,
-			entity.OrderStatusManualReview,
-		}).
+		Where("provider_id = ? AND status IN ?", providerID, entity.UncreditedStatuses()).
 		Row()
 	if err := row.Scan(&total); err != nil {
 		return 0, err

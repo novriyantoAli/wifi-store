@@ -56,11 +56,12 @@ func (s *stubService) Balance(
 
 func (s *stubService) RequestWithdrawal(
 	_ context.Context, providerID, requesterID uint, key string, req *settlementDto.WithdrawRequest,
-) (*settlementDto.WithdrawalResponse, bool, error) {
+) (*settlementService.WithdrawalResult, error) {
 	s.withdrawFor, s.withdrawBy, s.withdrawKey, s.withdrawAmt =
 		providerID, requesterID, key, req.Amount
-	return &settlementDto.WithdrawalResponse{ID: 1, ProviderID: providerID, Amount: req.Amount,
-		Status: "requested", RequestedAt: time.Now().UTC()}, false, nil
+	return &settlementService.WithdrawalResult{Withdrawal: &settlementDto.WithdrawalResponse{
+		ID: 1, ProviderID: providerID, Amount: req.Amount,
+		Status: "requested", RequestedAt: time.Now().UTC()}}, nil
 }
 
 func (s *stubService) ListWithdrawals(

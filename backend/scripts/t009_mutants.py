@@ -15,8 +15,8 @@ CASES = [
     Case(
         label="credit the final price instead of the base price",
         file="internal/application/order/service/result.sink.go",
-        old="\t\t\t\tBasePrice:  order.BasePrice,",
-        new="\t\t\t\tBasePrice:  order.FinalPrice,",
+        old="\t\t\tBasePrice:  order.BasePrice,",
+        new="\t\t\tBasePrice:  order.FinalPrice,",
         package=SETTLEMENT,
         tests=["TestProviderBalance_CreditsBasePriceOnly"],
     ),
@@ -36,16 +36,16 @@ CASES = [
         tests=["TestProviderBalance_NoEntryOnRejection"],
     ),
     Case(
-        label="drop a provisioning order from the pending total",
-        file="internal/application/order/repository/order.repo.go",
+        label="drop a provisioning order from the uncredited set",
+        file="internal/application/order/entity/order.entity.go",
         old=(
-            "\t\t\tentity.OrderStatusPaid,\n"
-            "\t\t\tentity.OrderStatusProvisioning,\n"
-            "\t\t\tentity.OrderStatusManualReview,"
+            "\t\tOrderStatusPaid,\n"
+            "\t\tOrderStatusProvisioning,\n"
+            "\t\tOrderStatusManualReview,"
         ),
         new=(
-            "\t\t\tentity.OrderStatusPaid,\n"
-            "\t\t\tentity.OrderStatusManualReview,"
+            "\t\tOrderStatusPaid,\n"
+            "\t\tOrderStatusManualReview,"
         ),
         package=SETTLEMENT,
         tests=["TestProviderBalance_PendingUntilAccepted"],
@@ -53,7 +53,7 @@ CASES = [
     Case(
         label="count a claimed earning as available",
         file="internal/application/settlement/service/balance.go",
-        old="\t\tcase isClaimed(claimedEntryIDs, entry.ID):",
+        old="\t\tcase v.isClaimed(earning.entry.ID):",
         new="\t\tcase false:",
         package=SETTLEMENT,
         tests=["TestProviderBalance_ClaimedIsNotAvailable"],
@@ -61,7 +61,7 @@ CASES = [
     Case(
         label="ignore the hold when splitting available from held",
         file="internal/application/settlement/service/balance.go",
-        old="\t\tcase pastHold(entry, now):",
+        old="\t\tcase v.pastHold(earning.entry):",
         new="\t\tcase true:",
         package=SETTLEMENT,
         tests=["TestWithdrawal_HoldAndThresholdBlock"],
@@ -69,8 +69,8 @@ CASES = [
     Case(
         label="claim an earning still inside the hold",
         file="internal/application/settlement/service/balance.go",
-        old="\t\tif isClaimed(claimedEntryIDs, entry.ID) || !pastHold(entry, now) {",
-        new="\t\tif isClaimed(claimedEntryIDs, entry.ID) {",
+        old="\t\tif v.isClaimed(earning.entry.ID) || !v.pastHold(earning.entry) {",
+        new="\t\tif v.isClaimed(earning.entry.ID) {",
         package=SETTLEMENT,
         tests=["TestWithdrawal_HoldAndThresholdBlock"],
     ),
@@ -86,12 +86,12 @@ CASES = [
         label="let a negative balance withdraw",
         file="internal/application/settlement/service/settlement.service.go",
         old=(
-            "\t\tif totals.total() < 0 {\n"
+            "\t\tif view.totals().total() < 0 {\n"
             "\t\t\treturn response.NewSettlementBlockedException(\"provider balance is negative\")\n"
             "\t\t}"
         ),
         new=(
-            "\t\tif false && totals.total() < 0 {\n"
+            "\t\tif false && view.totals().total() < 0 {\n"
             "\t\t\treturn response.NewSettlementBlockedException(\"provider balance is negative\")\n"
             "\t\t}"
         ),
@@ -117,8 +117,8 @@ CASES = [
     Case(
         label="report a repeat as a fresh request",
         file="internal/application/settlement/service/settlement.service.go",
-        old="\treturn withdrawalResponse(stored), true, nil",
-        new="\treturn withdrawalResponse(stored), false, nil",
+        old="\treturn &WithdrawalResult{Withdrawal: withdrawalResponse(stored), Replayed: true}, nil",
+        new="\treturn &WithdrawalResult{Withdrawal: withdrawalResponse(stored), Replayed: false}, nil",
         package=SETTLEMENT,
         tests=["TestWithdrawal_ReplayedKeyAnswersTheStoredRequest"],
     ),
@@ -127,7 +127,7 @@ CASES = [
         file="internal/application/settlement/service/settlement.service.go",
         old=(
             "\tif stored.Amount != requestedAmount {\n"
-            "\t\treturn nil, false, response.NewIdempotencyConflictException(\n"
+            "\t\treturn nil, response.NewIdempotencyConflictException(\n"
             "\t\t\t\"idempotency key was used for a different amount\")\n"
             "\t}"
         ),
@@ -139,17 +139,10 @@ CASES = [
         label="record the withdrawal without its claims",
         file="internal/application/settlement/repository/withdrawal.repo.go",
         old=(
-            "\tif len(claims) == 0 {\n"
-            "\t\treturn nil\n"
-            "\t}\n"
-            "\treturn r.db.WithContext(ctx).Create(&claims).Error"
+            "\tif err := r.db.WithContext(ctx).Create(&claims).Error; err != nil {"
         ),
         new=(
-            "\tif len(claims) == 0 {\n"
-            "\t\treturn nil\n"
-            "\t}\n"
-            "\t_ = claims\n"
-            "\treturn nil"
+            "\tif err := error(nil); err != nil {"
         ),
         package=SETTLEMENT,
         tests=["TestWithdrawal_RequestWithinPolicy"],
@@ -241,8 +234,8 @@ CASES = [
     Case(
         label="stop providing the provider-facing balance port",
         file="internal/application/settlement/module.go",
-        old="\t\tNewProviderBalanceGateway,",
-        new="\t\t// NewProviderBalanceGateway,",
+        old="\t\tservice.NewProviderBalanceGateway,",
+        new="\t\t// service.NewProviderBalanceGateway,",
         package=SETTLEMENT_ROOT,
         tests=["TestModule_BuildsGraph"],
     ),
@@ -277,5 +270,45 @@ CASES = [
         new="\tLedgerEntryID uint `json:\"ledger_entry_id\" gorm:\"column:ledger_id;not null;uniqueIndex\"`",
         package=SETTLEMENT_REPO,
         tests=["TestWithdrawalClaimRepository_EveryColumnHasAWriter"],
+    ),
+    Case(
+        label="let a pending provider withdraw",
+        file="internal/application/provider/entity/provider.entity.go",
+        old="\treturn p.Status == ProviderStatusApproved && !p.SettlementFrozen",
+        new="\treturn true",
+        package=PROVIDER,
+        tests=["TestProviderWithdrawable_PendingBlocked"],
+    ),
+    Case(
+        label="accept a key outside the published window",
+        file="internal/pkg/idempotency/key.pkg.go",
+        old="\treturn key, length >= MinKeyLength && length <= MaxKeyLength",
+        new="\t_ = length\n\treturn key, true",
+        package="./internal/pkg/idempotency/",
+        tests=["TestKey_TrimsAndBounds"],
+    ),
+    Case(
+        label="leak the duplicate key instead of the repeated-key sentinel",
+        file="internal/application/settlement/repository/withdrawal.repo.go",
+        old="\t\t\treturn ErrWithdrawalKeyTaken",
+        new="\t\t\treturn err",
+        package=SETTLEMENT_REPO,
+        tests=["TestWithdrawalRepository_KeyCollisionReportsItsSentinel"],
+    ),
+    Case(
+        label="answer a lost claim race as an internal error",
+        file="internal/application/settlement/service/settlement.service.go",
+        old="\tcase errors.Is(err, repository.ErrWithdrawalClaimTaken):",
+        new="\tcase false:",
+        package=SETTLEMENT,
+        tests=["TestWithdrawal_LostClaimRaceAnswersBlocked"],
+    ),
+    Case(
+        label="answer a lost decision race as a conflict",
+        file="internal/application/settlement/service/settlement.service.go",
+        old="\t\tif stored.Status == target {",
+        new="\t\tif false {",
+        package=SETTLEMENT,
+        tests=["TestWithdrawal_DecisionLostRaceAnswersTheStoredDecision"],
     ),
 ]

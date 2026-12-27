@@ -19,6 +19,5 @@ var Module = fx.Options(
 		service.NewProviderService,
 		handler.NewProviderHandler,
 		NewScopeResolver,
-		NewWithdrawableGate,
 	),
 )

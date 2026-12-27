@@ -71,33 +71,32 @@ func (s *resultSink) Applied(ctx context.Context, outcome provisioningService.Ou
 		if err != nil {
 			return err
 		}
-		switch order.Status {
-		case entity.OrderStatusPaid, entity.OrderStatusProvisioning, entity.OrderStatusManualReview:
-			_, moved, err := s.move(txCtx, order, []entity.OrderStatus{order.Status},
-				entity.OrderStatusActive, "", "provider applied credential")
-			if err != nil {
-				return err
-			}
-			if !moved {
-				return notAwaiting()
-			}
-			// The acceptance is what earns the Provider its base price, and it is
-			// written by the ledger inside this transaction: a crash cannot leave
-			// an active Order without its earning (ADR 0004, AC-SETTLE-001).
-			if _, err := s.wallet.Credit(txCtx, &walletService.CreditInput{
-				ProviderID: order.ProviderID,
-				OrderID:    order.ID,
-				BasePrice:  order.BasePrice,
-				Memo:       "provisioning accepted",
-			}); err != nil {
-				return err
-			}
+		if order.Status == entity.OrderStatusActive {
 			return nil
-		case entity.OrderStatusActive:
-			return nil
-		default:
+		}
+		if !order.Status.Uncredited() {
 			return notAwaiting()
 		}
+		_, moved, err := s.move(txCtx, order, []entity.OrderStatus{order.Status},
+			entity.OrderStatusActive, "", "provider applied credential")
+		if err != nil {
+			return err
+		}
+		if !moved {
+			return notAwaiting()
+		}
+		// The acceptance is what earns the Provider its base price, and it is
+		// written by the ledger inside this transaction: a crash cannot leave an
+		// active Order without its earning (ADR 0004, AC-SETTLE-001).
+		if _, err := s.wallet.Credit(txCtx, &walletService.CreditInput{
+			ProviderID: order.ProviderID,
+			OrderID:    order.ID,
+			BasePrice:  order.BasePrice,
+			Memo:       "provisioning accepted",
+		}); err != nil {
+			return err
+		}
+		return nil
 	})
 }
 

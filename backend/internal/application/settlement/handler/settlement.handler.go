@@ -89,7 +89,7 @@ func (h *SettlementHandler) RequestWithdrawal(c *gin.Context) {
 		return
 	}
 
-	res, replayed, err := h.service.RequestWithdrawal(
+	result, err := h.service.RequestWithdrawal(
 		c.Request.Context(), p.ProviderID, p.UserID,
 		c.GetHeader("Idempotency-Key"), &req)
 	if err != nil {
@@ -100,7 +100,7 @@ func (h *SettlementHandler) RequestWithdrawal(c *gin.Context) {
 	status := http.StatusCreated
 	code := enum.CodeCreated
 	message := "Withdrawal requested."
-	if replayed {
+	if result.Replayed {
 		status = http.StatusOK
 		code = enum.CodeOK
 		message = "Withdrawal replayed."
@@ -109,7 +109,7 @@ func (h *SettlementHandler) RequestWithdrawal(c *gin.Context) {
 		HTTPStatus: status,
 		Code:       code,
 		Message:    message,
-		Data:       res,
+		Data:       result.Withdrawal,
 	})
 }
 

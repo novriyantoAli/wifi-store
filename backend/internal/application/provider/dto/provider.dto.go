@@ -108,8 +108,8 @@ type ProviderProfileResponse struct {
 }
 
 // ProviderBalance is derived from settlement entries, never stored (ADR 0004).
-// The totals are filled by the settlement domain; until it exists the zero value
-// is returned and the deviation is recorded on T-002.
+// The totals arrive through the settlement domain's port, so this body and
+// `API-SETTLE-001` cannot disagree.
 type ProviderBalance struct {
 	Available int64  `json:"available"`
 	Pending   int64  `json:"pending"`

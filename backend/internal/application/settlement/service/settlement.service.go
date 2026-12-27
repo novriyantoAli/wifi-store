@@ -11,9 +11,9 @@ import (
 	"vibe-ddd-golang/internal/application/settlement/entity"
 	"vibe-ddd-golang/internal/application/settlement/repository"
 	walletEntity "vibe-ddd-golang/internal/application/wallet/entity"
-	walletRepository "vibe-ddd-golang/internal/application/wallet/repository"
 	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
+	"vibe-ddd-golang/internal/pkg/idempotency"
 	"vibe-ddd-golang/internal/pkg/response"
 
 	"go.uber.org/zap"
@@ -33,6 +33,14 @@ type ProviderGate interface {
 	AssertWithdrawable(ctx context.Context, providerID uint) error
 }
 
+// WithdrawalResult is one request's answer: the stored withdrawal and whether this
+// call created it. It bundles the two so a caller cannot read the flag from the
+// wrong request (the seam `order.Checkout` already uses).
+type WithdrawalResult struct {
+	Withdrawal *dto.WithdrawalResponse
+	Replayed   bool
+}
+
 // SettlementService owns the Provider Balance read and the withdrawal lifecycle.
 // It reads ledger entries and never writes a balance: every total is derived
 // (ADR 0004). A withdrawal reserves specific entries, so no second request can
@@ -45,7 +53,7 @@ type SettlementService interface {
 	RequestWithdrawal(
 		ctx context.Context, providerID, requesterID uint, idempotencyKey string,
 		req *dto.WithdrawRequest,
-	) (*dto.WithdrawalResponse, bool, error)
+	) (*WithdrawalResult, error)
 	// ListWithdrawals is `API-SETTLE-003`.
 	ListWithdrawals(ctx context.Context, providerID uint) (*dto.WithdrawalListResponse, error)
 	// Decide is `API-SETTLE-004`, an Admin decision.
@@ -56,7 +64,7 @@ type SettlementService interface {
 
 type settlementService struct {
 	repo     repository.WithdrawalRepository
-	ledger   walletRepository.LedgerRepository
+	ledger   LedgerReader
 	pending  PendingGateway
 	provider ProviderGate
 	cfg      *config.Config
@@ -66,7 +74,7 @@ type settlementService struct {
 
 func NewSettlementService(
 	repo repository.WithdrawalRepository,
-	ledger walletRepository.LedgerRepository,
+	ledger LedgerReader,
 	pending PendingGateway,
 	provider ProviderGate,
 	cfg *config.Config,
@@ -82,10 +90,8 @@ func NewSettlementService(
 // Contract bounds, named once so the service owns them even when it is called
 // without the handler.
 const (
-	minIdempotencyKeyLength = 8
-	maxIdempotencyKeyLength = 128
-	minRejectReasonLength   = 5
-	maxRejectReasonLength   = 300
+	minRejectReasonLength = 5
+	maxRejectReasonLength = 300
 )
 
 func (s *settlementService) Balance(
@@ -94,7 +100,7 @@ func (s *settlementService) Balance(
 	if providerID == 0 {
 		return nil, response.NewNotFoundException("provider not found")
 	}
-	owner := providerOwner(providerID)
+	owner := walletEntity.ProviderOwner(providerID)
 	entries, err := s.ledger.ListEntries(ctx, owner)
 	if err != nil {
 		return nil, response.NewInternalServerException(
@@ -107,7 +113,8 @@ func (s *settlementService) Balance(
 	}
 	pending, err := s.pending.PendingBasePrice(ctx, providerID)
 	if err != nil {
-		return nil, err
+		return nil, response.NewInternalServerException(
+			"failed to read pending earnings").WithCause(err)
 	}
 	return balanceResponse(entries, claimed, time.Now().UTC(), pending), nil
 }
@@ -115,10 +122,10 @@ func (s *settlementService) Balance(
 func (s *settlementService) RequestWithdrawal(
 	ctx context.Context, providerID, requesterID uint, idempotencyKey string,
 	req *dto.WithdrawRequest,
-) (*dto.WithdrawalResponse, bool, error) {
-	key := strings.TrimSpace(idempotencyKey)
-	if err := validateWithdrawalRequest(key, req); err != nil {
-		return nil, false, err
+) (*WithdrawalResult, error) {
+	key, err := validateWithdrawalRequest(idempotencyKey, req)
+	if err != nil {
+		return nil, err
 	}
 
 	// A repeated key answers from the stored row before any policy runs: the
@@ -129,32 +136,37 @@ func (s *settlementService) RequestWithdrawal(
 	case err == nil:
 		return answerStoredWithdrawal(stored, req.Amount)
 	case !database.IsNotFound(err):
-		return nil, false, response.NewInternalServerException(
+		return nil, response.NewInternalServerException(
 			"failed to read withdrawal").WithCause(err)
 	}
 
 	if err := s.provider.AssertWithdrawable(ctx, providerID); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	threshold := s.withdrawalThreshold()
 	if req.Amount < threshold {
-		return nil, false, response.NewSettlementBlockedException(
+		return nil, response.NewSettlementBlockedException(
 			"amount is below the withdrawal threshold")
 	}
 
 	withdrawal, err := s.reserve(ctx, providerID, requesterID, key, req.Amount, threshold)
-	if err != nil {
-		if errors.Is(err, repository.ErrWithdrawalKeyTaken) {
-			return s.resolveLostKeyRace(ctx, providerID, key, req.Amount)
-		}
-		return nil, false, err
+	switch {
+	case errors.Is(err, repository.ErrWithdrawalKeyTaken):
+		return s.resolveLostKeyRace(ctx, providerID, key, req.Amount)
+	case errors.Is(err, repository.ErrWithdrawalClaimTaken):
+		// Another withdrawal reserved one of these earnings between the read and
+		// the write; nothing was reserved, so the answer is the policy refusal.
+		return nil, response.NewSettlementBlockedException(
+			"earnings were reserved by another withdrawal")
+	case err != nil:
+		return nil, err
 	}
 
 	s.logger.Info("Withdrawal requested",
 		zap.Uint("withdrawal_id", withdrawal.ID),
 		zap.Uint("provider_id", providerID),
 		zap.Int64("amount", withdrawal.Amount))
-	return withdrawalResponse(withdrawal), false, nil
+	return &WithdrawalResult{Withdrawal: withdrawalResponse(withdrawal)}, nil
 }
 
 // reserve is the one transaction a request needs: lock the Provider's ledger so a
@@ -165,7 +177,7 @@ func (s *settlementService) reserve(
 ) (*entity.Withdrawal, error) {
 	var withdrawal *entity.Withdrawal
 	err := s.tx.Transaction(ctx, func(txCtx context.Context) error {
-		owner := providerOwner(providerID)
+		owner := walletEntity.ProviderOwner(providerID)
 		if err := s.ledger.LockOwner(txCtx, owner); err != nil {
 			return response.NewInternalServerException(
 				"failed to lock provider ledger").WithCause(err)
@@ -181,11 +193,11 @@ func (s *settlementService) reserve(
 				"failed to read withdrawal claims").WithCause(err)
 		}
 		now := time.Now().UTC()
-		totals := deriveBalance(entries, claimed, now)
-		if totals.total() < 0 {
+		view := newLedgerView(entries, claimed, now)
+		if view.totals().total() < 0 {
 			return response.NewSettlementBlockedException("provider balance is negative")
 		}
-		entryIDs, reserved := claimablePrefix(entries, claimed, now, amount)
+		entryIDs, reserved := view.claimable(amount)
 		if reserved != amount {
 			// A claim is one whole earning, so an amount the available entries
 			// cannot hit exactly reserves nothing rather than rounding the
@@ -201,11 +213,7 @@ func (s *settlementService) reserve(
 			IdempotencyKey: key,
 		}
 		if err := s.repo.Create(txCtx, withdrawal, entryIDs); err != nil {
-			if database.IsDuplicateKey(err) {
-				return repository.ErrWithdrawalKeyTaken
-			}
-			return response.NewInternalServerException(
-				"failed to create withdrawal").WithCause(err)
+			return err
 		}
 		return nil
 	})
@@ -216,10 +224,16 @@ func (s *settlementService) reserve(
 // a different one is IDEMPOTENCY_CONFLICT (`API-SETTLE-002`).
 func (s *settlementService) resolveLostKeyRace(
 	ctx context.Context, providerID uint, key string, amount int64,
-) (*dto.WithdrawalResponse, bool, error) {
+) (*WithdrawalResult, error) {
 	stored, err := s.repo.FindByProviderAndKey(ctx, providerID, key)
 	if err != nil {
-		return nil, false, response.NewInternalServerException(
+		if database.IsNotFound(err) {
+			// The key was taken by a request that rolled back; nothing of it
+			// remains to replay, so the reservation is refused.
+			return nil, response.NewSettlementBlockedException(
+				"withdrawal could not be reserved")
+		}
+		return nil, response.NewInternalServerException(
 			"failed to read withdrawal").WithCause(err)
 	}
 	return answerStoredWithdrawal(stored, amount)
@@ -293,9 +307,21 @@ func (s *settlementService) Decide(
 	case errors.Is(err, repository.ErrWithdrawalGone):
 		return nil, response.NewNotFoundException("withdrawal not found")
 	case errors.Is(err, repository.ErrWithdrawalPreconditionChanged):
+		// Another decision reached the conditional write first. The row, not the
+		// zero-row count, says whether this request is a repeat of it (ADR 0008,
+		// ADR 0009): the stored target means the winner is this answer.
+		stored, readErr := s.repo.GetByID(ctx, withdrawalID)
+		if readErr != nil {
+			return nil, response.NewInternalServerException(
+				"failed to read withdrawal").WithCause(readErr)
+		}
+		if stored.Status == target {
+			return decisionResponse(stored), nil
+		}
 		return nil, response.NewConflictException("withdrawal is not requested")
 	case err != nil:
-		return nil, response.FromError(err)
+		return nil, response.NewInternalServerException(
+			"failed to decide withdrawal").WithCause(err)
 	}
 
 	s.logger.Info("Withdrawal decided",
@@ -314,18 +340,18 @@ func (s *settlementService) Decide(
 // validateWithdrawalRequest is the transport-independent half of the contract's
 // body rules: the key bound and a positive amount. The threshold and available
 // checks need the ledger and run inside the reservation.
-func validateWithdrawalRequest(key string, req *dto.WithdrawRequest) error {
+func validateWithdrawalRequest(key string, req *dto.WithdrawRequest) (string, error) {
 	if req == nil {
-		return response.NewBadRequestException("withdraw request is required")
+		return "", response.NewBadRequestException("withdraw request is required")
 	}
-	if utf8.RuneCountInString(key) < minIdempotencyKeyLength ||
-		utf8.RuneCountInString(key) > maxIdempotencyKeyLength {
-		return response.NewBadRequestException("Idempotency-Key must be 8 to 128 characters")
+	key, ok := idempotency.Key(key)
+	if !ok {
+		return "", response.NewBadRequestException("Idempotency-Key must be 8 to 128 characters")
 	}
 	if req.Amount <= 0 {
-		return response.NewBadRequestException("amount must be positive")
+		return "", response.NewBadRequestException("amount must be positive")
 	}
-	return nil
+	return key, nil
 }
 
 func validateDecision(req *dto.WithdrawalDecisionRequest) (string, string, error) {
@@ -358,12 +384,12 @@ func (s *settlementService) withdrawalThreshold() int64 {
 
 func answerStoredWithdrawal(
 	stored *entity.Withdrawal, requestedAmount int64,
-) (*dto.WithdrawalResponse, bool, error) {
+) (*WithdrawalResult, error) {
 	if stored.Amount != requestedAmount {
-		return nil, false, response.NewIdempotencyConflictException(
+		return nil, response.NewIdempotencyConflictException(
 			"idempotency key was used for a different amount")
 	}
-	return withdrawalResponse(stored), true, nil
+	return &WithdrawalResult{Withdrawal: withdrawalResponse(stored), Replayed: true}, nil
 }
 
 func withdrawalResponse(withdrawal *entity.Withdrawal) *dto.WithdrawalResponse {
@@ -388,8 +414,4 @@ func decisionResponse(withdrawal *entity.Withdrawal) *dto.DecisionResponse {
 		res.DecidedAt = *withdrawal.DecidedAt
 	}
 	return res
-}
-
-func providerOwner(providerID uint) walletEntity.LedgerOwner {
-	return walletEntity.LedgerOwner{Type: walletEntity.OwnerTypeProvider, ID: providerID}
 }

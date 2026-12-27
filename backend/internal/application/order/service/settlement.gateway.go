@@ -1,4 +1,4 @@
-package order
+package service
 
 import (
 	"context"
@@ -18,7 +18,7 @@ func (g pendingGateway) PendingBasePrice(ctx context.Context, providerID uint) (
 	return g.repo.SumPendingBasePrice(ctx, providerID)
 }
 
-// NewPendingGateway binds the settlement port for the fx graph.
+// NewPendingGateway binds the order repository to settlement's port.
 func NewPendingGateway(repo repository.OrderRepository) settlementService.PendingGateway {
 	return pendingGateway{repo: repo}
 }

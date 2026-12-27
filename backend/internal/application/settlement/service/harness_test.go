@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	orderPkg "vibe-ddd-golang/internal/application/order"
 	orderEntity "vibe-ddd-golang/internal/application/order/entity"
 	orderRepository "vibe-ddd-golang/internal/application/order/repository"
 	orderService "vibe-ddd-golang/internal/application/order/service"
@@ -63,6 +62,17 @@ type harness struct {
 
 func newHarness(t *testing.T, hold time.Duration) *harness {
 	t.Helper()
+	return newHarnessWithRepo(t, hold, nil)
+}
+
+// newHarnessWithRepo lets a test wrap the withdrawal repository, so a lost
+// conditional write or a lost claim that the sequential path cannot stage is
+// answered against the real row (ADR 0008, ADR 0009).
+func newHarnessWithRepo(
+	t *testing.T, hold time.Duration,
+	wrap func(settlementRepository.WithdrawalRepository) settlementRepository.WithdrawalRepository,
+) *harness {
+	t.Helper()
 	db, err := testutil.SetupTestDatabase()
 	require.NoError(t, err)
 	require.NoError(t, testutil.PinSQLitePool(db.DB))
@@ -79,9 +89,13 @@ func newHarness(t *testing.T, hold time.Duration) *harness {
 	sink := orderService.NewResultSink(
 		orders, orderService.NewWalletGateway(wallets), db, logger)
 	repo := settlementRepository.NewWithdrawalRepository(p, logger)
+	serviceRepo := repo
+	if wrap != nil {
+		serviceRepo = wrap(repo)
+	}
 	gate := &stubGate{}
 	settlement := settlementService.NewSettlementService(
-		repo, ledger, orderPkg.NewPendingGateway(orders), gate, cfg, db, logger)
+		serviceRepo, ledger, orderService.NewPendingGateway(orders), gate, cfg, db, logger)
 
 	return &harness{
 		t: t, db: db, cfg: cfg, logger: logger,
