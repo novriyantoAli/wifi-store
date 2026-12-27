@@ -52,12 +52,21 @@ type Order struct {
 
 func (Order) TableName() string { return "orders" }
 
+// CheckoutIntent is the pair an idempotency key is scoped to: the Product and the
+// Captive Session one checkout asked for. A reused key is a replay only while both
+// match, so the two travel as one value rather than as two arguments a caller could
+// transpose.
+type CheckoutIntent struct {
+	ProductID        uint
+	CaptiveSessionID string
+}
+
 // MatchesIntent reports whether this Order came from the checkout intent a reused
-// key is being applied to: the same Product in the same Captive Session. It is the
-// one place that question is answered, so the replay read and the lost-key race
-// cannot disagree about it (AC-ORDER-004).
-func (o *Order) MatchesIntent(productID uint, captiveSessionID string) bool {
-	return o.ProductID == productID && o.CaptiveSessionID == captiveSessionID
+// key is being applied to. It is the one place that question is answered, so the
+// replay read and the lost-key race cannot disagree about it (AC-ORDER-004).
+func (o *Order) MatchesIntent(intent CheckoutIntent) bool {
+	return o.ProductID == intent.ProductID &&
+		o.CaptiveSessionID == intent.CaptiveSessionID
 }
 
 // OrderEvent is one appended timeline row. It is immutable: the service writes

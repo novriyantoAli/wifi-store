@@ -170,7 +170,10 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
    owns the amount, not the caller), and append the timeline row.
 3. A conditional move that matched nothing is answered from the row: if another cancel reached the
    target first, its refund and timeline row are the answer and this call reports `refunded: false`;
-   if the Order moved past `paid`, the answer is `409` (`AC-ORDER-014`).
+   if the Order moved past `paid`, the answer is `409` (`AC-ORDER-014`). The row supplies the status,
+   the prices, and the timeline; the Product and Provider names are read at read time as
+   `API-ORDER-001`'s `Order` schema requires, so that catalog read is the one the answer still
+   depends on.
 
 ### Persistence
 
@@ -189,6 +192,10 @@ Tables (all with `created_at`/`updated_at`; soft delete only where history is re
 | `credentials` | `order_id` unique; `username` unique; `password_ciphertext`; `provider_id`; `bound_mac`; `acknowledged_at`; `attempts`; `last_error` |
 | `withdrawals` | `provider_id`; `amount`; `status`; `requested_by`; `decided_by`; `decided_at`; `idempotency_key` unique per Provider |
 | `withdrawal_claims` | `withdrawal_id`; `ledger_entry_id` unique (an entry is claimed by at most one withdrawal) |
+
+The table is the feature's target state, not the slice one branch ships: `T-007` creates `orders`
+(without `failure_kind`) and `order_events`, `T-008` adds `credentials` and the rejection path's
+`failure_kind`, and `T-009` adds `withdrawals` and `withdrawal_claims`.
 
 **Order display names are read, not snapshotted.** The Order stores its three prices and the ids of
 the Product and Provider; the names a body renders are read from the aggregates when it is rendered.

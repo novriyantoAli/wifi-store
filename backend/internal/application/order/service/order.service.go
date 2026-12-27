@@ -161,6 +161,7 @@ func (s *orderService) Checkout(
 	if err != nil {
 		return nil, err
 	}
+	intent := entity.CheckoutIntent{ProductID: req.ProductID, CaptiveSessionID: sessionID}
 
 	// The replay read comes before any price or availability check: an Order that
 	// was accepted must still be returnable after its Product is archived or its
@@ -168,7 +169,7 @@ func (s *orderService) Checkout(
 	stored, err := s.repo.FindByAccountAndKey(ctx, accountID, key)
 	switch {
 	case err == nil:
-		return s.answerStored(ctx, stored, req.ProductID, sessionID)
+		return s.answerStored(ctx, stored, intent)
 	case !database.IsNotFound(err):
 		return nil, response.NewInternalServerException("failed to read order").WithCause(err)
 	}
@@ -194,8 +195,8 @@ func (s *orderService) Checkout(
 	order := &entity.Order{
 		AccountID:        accountID,
 		ProviderID:       quote.ProviderID,
-		ProductID:        req.ProductID,
-		CaptiveSessionID: sessionID,
+		ProductID:        intent.ProductID,
+		CaptiveSessionID: intent.CaptiveSessionID,
 		BasePrice:        quote.Snapshot.BasePrice,
 		Margin:           quote.Snapshot.Margin,
 		FinalPrice:       quote.Snapshot.FinalPrice,
@@ -208,7 +209,7 @@ func (s *orderService) Checkout(
 		if errors.Is(err, repository.ErrIdempotencyKeyTaken) {
 			// A concurrent checkout with the same key won the unique index. Its
 			// Order is the answer, even though this transaction rolled back.
-			return s.resolveLostKeyRace(ctx, accountID, key, req.ProductID, sessionID)
+			return s.resolveLostKeyRace(ctx, accountID, key, intent)
 		}
 		return nil, mapServiceError(err, "failed to place order")
 	}
@@ -283,13 +284,13 @@ func validateCheckout(key string, req *dto.CheckoutRequest) (string, error) {
 // resolveLostKeyRace answers a unique-key collision: the same intent is a replay,
 // a different Product or session is IDEMPOTENCY_CONFLICT (AC-ORDER-003/004).
 func (s *orderService) resolveLostKeyRace(
-	ctx context.Context, accountID uint, key string, productID uint, sessionID string,
+	ctx context.Context, accountID uint, key string, intent entity.CheckoutIntent,
 ) (*CheckoutResult, error) {
 	stored, err := s.repo.FindByAccountAndKey(ctx, accountID, key)
 	if err != nil {
 		return nil, response.NewInternalServerException("failed to read order").WithCause(err)
 	}
-	return s.answerStored(ctx, stored, productID, sessionID)
+	return s.answerStored(ctx, stored, intent)
 }
 
 // answerStored is the whole idempotent-key decision: the stored Order is the answer
@@ -297,9 +298,9 @@ func (s *orderService) resolveLostKeyRace(
 // reused for a different one. Both the replay read and the lost-key race go through
 // it, so the two cannot answer the same question differently (AC-ORDER-003/004).
 func (s *orderService) answerStored(
-	ctx context.Context, stored *entity.Order, productID uint, sessionID string,
+	ctx context.Context, stored *entity.Order, intent entity.CheckoutIntent,
 ) (*CheckoutResult, error) {
-	if !stored.MatchesIntent(productID, sessionID) {
+	if !stored.MatchesIntent(intent) {
 		return nil, response.NewIdempotencyConflictException(
 			"idempotency key was used for a different checkout")
 	}

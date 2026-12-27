@@ -147,7 +147,7 @@ func TestWalletDebit_AppendsCheckoutEntry(t *testing.T) {
 	assert.Equal(t, int64(30000), res.Balance)
 	assert.Equal(t, int64(-20000), res.Entry.Amount)
 	assert.Equal(t, "checkout", res.Entry.Kind)
-	assert.Equal(t, "order", res.Entry.ReferenceType)
+	assert.Equal(t, entity.ReferenceTypeOrder.String(), res.Entry.ReferenceType)
 
 	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
 	require.NoError(t, err)
@@ -198,9 +198,9 @@ func TestWalletRefund_AppendsRefundEntry(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(20000), res.RefundedAmount)
 	assert.Equal(t, int64(50000), res.Balance)
-	assert.Equal(t, "refund", res.Entry.Kind)
+	assert.Equal(t, entity.KindRefund.String(), res.Entry.Kind)
 	assert.Equal(t, int64(20000), res.Entry.Amount)
-	assert.Equal(t, "order", res.Entry.ReferenceType)
+	assert.Equal(t, entity.ReferenceTypeOrder.String(), res.Entry.ReferenceType)
 	assert.Equal(t, uint(77), res.Entry.ReferenceID)
 
 	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
