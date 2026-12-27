@@ -88,6 +88,12 @@ ADR. Evidence rows cite the commit that contains the thing they claim, and their
 number, so a document that restates it is wrong the next time a check is added; `tasks.md` claimed
 "all four repo checks" while `make check` ran six.
 
+**The Commit column is the row's state.** A `Result` reports what passed, and names a commit only for
+what was verified against it; it does not name a second commit as the state the row describes. `E-10`
+spent `20644d7` as "the state the round closes at" while three of its four proofs arrived later, so the
+row described a tree that never contained them — and that sentence was added by a fix meant to make
+the row more precise.
+
 **A test is evidence only once it can fail.** Remove the rule the test covers and the test must go
 red; until that has been seen, the test is a description of the code beside it. A round's `make
 verify`, its CI, and the ticket's own verification command were all green over two tests that could
