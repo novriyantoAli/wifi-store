@@ -25,11 +25,10 @@ var ErrOrderGone = errors.New("order is gone")
 // ErrOrderPreconditionChanged reports that the state the service read no longer
 // holds, so the conditional cancel matched nothing (AC-ORDER-014). It is an error
 // rather than a silent no-op because the caller's transaction carries a refund and a
-// timeline row that must not be written when the move did not land (ADR 0008,
-// `catalog.missOutcome`'s facts-with-status case). The service re-reads and decides
-// whether the stored state answers the request as a repeat or contradicts it as a
-// dispatch; the repository holds no transition rule of its own and needs no second
-// sentinel to say which - one error, one reader.
+// timeline row that must not be written when the move did not land (ADR 0009). The
+// service re-reads and decides whether the stored state answers the request as a
+// repeat or contradicts it as a dispatch; the repository holds no transition rule of
+// its own.
 var ErrOrderPreconditionChanged = errors.New("order status changed")
 
 // OrderRepository owns the Order aggregate and its timeline. It performs data
@@ -148,15 +147,16 @@ func (r *orderRepository) CancelIfPaid(
 	return r.explainCancelMiss(ctx, orderID, accountID)
 }
 
-// explainCancelMiss answers a zero-row conditional move from the row, as ADR 0008
+// explainCancelMiss answers a zero-row conditional move from the row, as ADR 0009
 // requires: a zero row count alone cannot say whether the Order is gone or simply
-// moved on, because drivers disagree about what it counts.
+// moved on. The re-read is scoped to the owning Account, so it cannot use
+// db.RowExists, and it selects only the id it needs to say which.
 func (r *orderRepository) explainCancelMiss(
 	ctx context.Context, orderID, accountID uint,
 ) error {
 	var stored entity.Order
 	err := r.db.WithContext(ctx).
-		Select("id", "status").
+		Select("id").
 		Where("id = ? AND account_id = ?", orderID, accountID).
 		First(&stored).Error
 	if database.IsNotFound(err) {

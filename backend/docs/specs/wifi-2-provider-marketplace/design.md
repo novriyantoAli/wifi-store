@@ -4,10 +4,10 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Requirements revision**: 2
-- **Contract revision**: 10
+- **Contract revision**: 11
 - **Requirements status**: Approved
 - **Contract status**: Approved
-- **Design revision**: 2
+- **Design revision**: 3
 - **Status**: Approved
 
 ## Architecture References
@@ -18,7 +18,9 @@
   [0003 — Serve captive checkout on the web](../../adr/0003-serve-captive-checkout-on-the-web.md),
   [0004 — Credit provider earnings at provisioning](../../adr/0004-credit-provider-earnings-at-provisioning.md),
   [0005 — Provision through a provider adapter port](../../adr/0005-provision-through-a-provider-adapter-port.md),
-  [0006 — Model providers as an aggregate with membership](../../adr/0006-model-providers-as-an-aggregate-with-membership.md)
+  [0006 — Model providers as an aggregate with membership](../../adr/0006-model-providers-as-an-aggregate-with-membership.md),
+  [0008 — Report a write that matched nothing](../../adr/0008-report-a-write-that-matched-nothing.md),
+  [0009 — Answer a cancel miss from the scoped row](../../adr/0009-answer-a-cancel-miss-from-the-scoped-row.md)
 - **Durable diagrams**: [0001 — Captive checkout to provisioning](../../diagram/0001-captive-checkout-to-provisioning.md),
   [0002 — Order and credential state model](../../diagram/0002-order-and-credential-state-model.md),
   [0003 — Marketplace funds model](../../diagram/0003-marketplace-funds-model.md)
@@ -38,7 +40,7 @@
 | Field-level encryption | Deliberately absent today (`AGENTS.md`) | design (`internal/pkg/secretbox`) | create |
 | Storefront delivery | Static template calls `backendBaseUrl` + `/packages` (unimplemented) | design (public `catalog`+`store` handlers) | replace the dangling contract |
 | Dependency direction | `payment` → `user` service precedent (no cycles) | design (consumer-defined port below) | reuse pattern |
-| Where a write's precondition lives, and how a missed write is reported | No rule; three Provider writes answered a zero-row result three ways | [ADR 0008](../../adr/0008-report-a-write-that-matched-nothing.md) | create |
+| Where a write's precondition lives, and how a missed write is reported | No rule; three Provider writes answered a zero-row result three ways | [ADR 0008](../../adr/0008-report-a-write-that-matched-nothing.md), [0009](../../adr/0009-answer-a-cancel-miss-from-the-scoped-row.md) | create |
 | Cross-aggregate margin ownership | `providers.margin` is the Provider's column, the pricing rule is `catalog`'s | [ADR 0007](../../adr/0007-let-catalog-write-the-admin-margin.md) | reuse |
 
 ## Visual Architecture Check
@@ -152,9 +154,10 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
 2. Resolve the Product, its Provider, and the effective margin; reject unapproved Provider, archived
    Product, or `sales_suspended` with `PRODUCT_UNAVAILABLE`.
 3. Resolve the Captive Session; reject when expired or owned by another Provider.
-4. **Inside one transaction**: re-read the Wallet under a row lock, reject a shortfall, write the
-   debit entry, insert the Order with its snapshot and first timeline row, insert the credential
-   with an encrypted password, and commit.
+4. **Inside one transaction**: insert the Order with its snapshot (the debit entry names its id),
+   then debit the Wallet — the wallet move locks the ledger owner, re-reads the balance, and refuses
+   a shortfall — and append the first timeline row. The credential is `T-008`'s: provisioning
+   inserts it, so checkout commits the Order, the debit, and the timeline only.
 5. **Outside the transaction**: dispatch through the adapter. A gRPC accept returns `active`; a pull
    Provider returns `provisioning`; an adapter error leaves `provisioning` and schedules a retry.
 
@@ -263,11 +266,13 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
   (ADR 0008). A patch that carries facts *together with* a status change is one statement, so a lost
   race there is `409`: the facts were not written either, and answering a no-op would claim them. One
   shared helper (`db.RowExists`) answers "is the row gone" for the aggregates that only need that;
-  the Order cancel also needs the stored status, so `explainCancelMiss` reads it, and the repository
-  answers one error (`ErrOrderPreconditionChanged`) while the service turns the re-read row into
-  `200` (a repeat) or `409` (dispatched). The Order cancel is therefore ADR 0008's facts-with-status
-  case: an existing row that already holds the target state is an error, not a silent no-op, because
-  the caller's transaction carries the refund.
+  the Order cancel scopes its re-read to the owning Account, so it cannot use `RowExists`:
+  `explainCancelMiss` answers `ErrOrderGone` for a row that is gone and `ErrOrderPreconditionChanged`
+  for one that moved on, and the service turns the re-read row into `200` (a repeat) or `409`
+  (dispatched). The Order cancel is therefore ADR 0008's facts-with-status case, recorded in
+  [ADR 0009](../../adr/0009-answer-a-cancel-miss-from-the-scoped-row.md): an existing row that
+  already holds the target state is an error, not a silent no-op, because the caller's transaction
+  carries the refund and a no-op would report money the move did not earn.
 
 ### Security and Authorization
 
@@ -481,8 +486,8 @@ from approved requirements, the four ADRs above, and repository conventions.
 - [x] Requirements are Approved and identified by revision.
 - [x] Architecture Decision Scan is complete.
 - [x] Visual Architecture Check is complete.
-- [x] Required ADRs are Accepted (0003–0006, plus 0007 for margin ownership and 0008 for how a
-  write that matched nothing is reported).
+- [x] Required ADRs are Accepted (0003–0006, plus 0007 for margin ownership, 0008 for how a
+  write that matched nothing is reported, and 0009 for the cancel miss).
 - [x] Applicable API contract is Approved and revision-pinned above.
 - [x] Every triggered visual concern has a meaningful view (durable or feature-local).
 - [x] Every requirement maps to one design component.

@@ -5,7 +5,8 @@
 - **Deciders**: Engineering (second review round of `T-003`)
 - **Related ADRs**: [0007](0007-let-catalog-write-the-admin-margin.md),
   [0006](0006-model-providers-as-an-aggregate-with-membership.md),
-  [0002](0002-context-carried-transaction-seam.md)
+  [0002](0002-context-carried-transaction-seam.md),
+  [0009](0009-answer-a-cancel-miss-from-the-scoped-row.md)
 
 ## Context
 
