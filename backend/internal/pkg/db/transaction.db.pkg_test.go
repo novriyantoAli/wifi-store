@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	database "vibe-ddd-golang/internal/pkg/db"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

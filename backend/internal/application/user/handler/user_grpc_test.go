@@ -9,9 +9,9 @@ import (
 	"vibe-ddd-golang/internal/application/user/dto"
 	"vibe-ddd-golang/internal/application/user/handler"
 	"vibe-ddd-golang/internal/pkg/response"
-	"vibe-ddd-golang/internal/pkg/testutil"
 	"vibe-ddd-golang/internal/pkg/validation"
 	userv1 "vibe-ddd-golang/internal/server/grpc/proto/user"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"

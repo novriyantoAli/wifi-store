@@ -21,9 +21,10 @@ import (
 	"vibe-ddd-golang/internal/common/params"
 	types "vibe-ddd-golang/internal/common/type"
 	"vibe-ddd-golang/internal/config"
+	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/jwt"
 	"vibe-ddd-golang/internal/pkg/middleware"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -70,10 +71,20 @@ func integrationAuthConfig() *config.Config {
 	return cfg
 }
 
-// setupAuthIntegration wires real repositories, the auth service, and the
-// access-token middleware over in-memory SQLite. The user handler is mounted on
-// the same protected group so lifecycle tests (delete) exercise the real routes.
-func setupAuthIntegration(t *testing.T, tune ...func(*config.Config)) (*gin.Engine, *capturingSender) {
+// authStack is the real auth wiring lifecycle tests mount more domain handlers on:
+// the same database, access-token manager, and protected group the API composes.
+type authStack struct {
+	router    *gin.Engine
+	sender    *capturingSender
+	tokens    *jwt.Manager
+	protected *gin.RouterGroup
+	db        *database.Database
+}
+
+// setupAuthStack wires real repositories, the auth service, and the access-token
+// middleware over in-memory SQLite. The user handler is mounted on the same
+// protected group so lifecycle tests (delete) exercise the real routes.
+func setupAuthStack(t *testing.T, tune ...func(*config.Config)) authStack {
 	t.Helper()
 	db, err := testutil.SetupTestDatabase()
 	require.NoError(t, err)
@@ -97,7 +108,13 @@ func setupAuthIntegration(t *testing.T, tune ...func(*config.Config)) (*gin.Engi
 	protected := api.Group("", middleware.Auth(tokens))
 	h.RegisterRoutes(api, protected)
 	userHandler.NewUserHandler(userService.NewUserService(users, log), log).RegisterRoutes(protected)
-	return r, sender
+	return authStack{router: r, sender: sender, tokens: tokens, protected: protected, db: db}
+}
+
+func setupAuthIntegration(t *testing.T, tune ...func(*config.Config)) (*gin.Engine, *capturingSender) {
+	t.Helper()
+	stack := setupAuthStack(t, tune...)
+	return stack.router, stack.sender
 }
 
 func call(t *testing.T, r *gin.Engine, method, path, body, token string) (*httptest.ResponseRecorder, types.ResponseAPI) {

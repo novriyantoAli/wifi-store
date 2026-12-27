@@ -43,7 +43,11 @@ linters:
               desc: internal/pkg must not import internal/application; declare a port in pkg and adapt it in the domain.
   exclusions:
     paths:
-      - internal/pkg/testutil
+      # The test harness builds its SQLite schema from the domain entities, so it
+      # lives outside internal/pkg: the library layer may not import a domain back
+      # (depguard's rule covers `**/internal/pkg/**`, and a harness parked there
+      # would only hide the inversion behind this exclusion).
+      - internal/testutil
       - internal/server/api/docs
       - .*\.pb\.go$
       - .*_gen\.go$

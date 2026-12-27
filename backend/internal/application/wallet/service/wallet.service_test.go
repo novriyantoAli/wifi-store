@@ -11,7 +11,7 @@ import (
 	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/common/params"
 	"vibe-ddd-golang/internal/pkg/response"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -147,7 +147,7 @@ func TestWalletDebit_AppendsCheckoutEntry(t *testing.T) {
 	assert.Equal(t, int64(30000), res.Balance)
 	assert.Equal(t, int64(-20000), res.Entry.Amount)
 	assert.Equal(t, "checkout", res.Entry.Kind)
-	assert.Equal(t, "order", res.Entry.ReferenceType)
+	assert.Equal(t, entity.ReferenceTypeOrder.String(), res.Entry.ReferenceType)
 
 	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
 	require.NoError(t, err)
@@ -179,4 +179,59 @@ func TestWalletDebit_RejectsInvalidRequest(t *testing.T) {
 	balance, err := repo.Balance(ctx, owner(entity.OwnerTypeAccount, 5))
 	require.NoError(t, err)
 	assert.Equal(t, int64(50000), balance)
+}
+
+// AC-ORDER-013 at the wallet seam: cancellation appends one positive refund for
+// the Order and leaves the balance back where the checkout found it. No Provider
+// Balance entry is written by a customer cancellation.
+func TestWalletRefund_AppendsRefundEntry(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newService(t)
+	credit(t, repo, 5, 50000)
+
+	_, err := svc.Debit(ctx, &service.DebitInput{AccountID: 5, Amount: 20000, ReferenceID: 77})
+	require.NoError(t, err)
+
+	res, err := svc.Refund(ctx, &service.RefundInput{
+		AccountID: 5, ReferenceID: 77, Memo: "customer changed their mind",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int64(20000), res.RefundedAmount)
+	assert.Equal(t, int64(50000), res.Balance)
+	assert.Equal(t, entity.KindRefund.String(), res.Entry.Kind)
+	assert.Equal(t, int64(20000), res.Entry.Amount)
+	assert.Equal(t, entity.ReferenceTypeOrder.String(), res.Entry.ReferenceType)
+	assert.Equal(t, uint(77), res.Entry.ReferenceID)
+
+	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
+	require.NoError(t, err)
+	require.Len(t, entries, 3)
+	assert.Equal(t, entity.KindRefund, entries[2].Kind)
+	assert.Equal(t, int64(20000), entries[2].Amount)
+	assert.Equal(t, "customer changed their mind", entries[2].Memo,
+		"the reason is kept on the ledger for a later read (AC-WALLET-014)")
+
+	providerEntries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeProvider, 7))
+	require.NoError(t, err)
+	assert.Empty(t, providerEntries, "a customer cancellation writes no Provider Balance entry")
+}
+
+// A refund with no checkout entry to reverse writes nothing and changes no balance:
+// the Wallet owns the amount, so a caller cannot invent one.
+func TestWalletRefund_WithoutCheckoutEntryWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newService(t)
+	credit(t, repo, 5, 50000)
+
+	_, err := svc.Refund(ctx, &service.RefundInput{
+		AccountID: 5, ReferenceID: 999, Memo: "no such order",
+	})
+	assertCode(t, err, enum.CodeInternalError)
+
+	balance, err := repo.Balance(ctx, owner(entity.OwnerTypeAccount, 5))
+	require.NoError(t, err)
+	assert.Equal(t, int64(50000), balance)
+	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
+	require.NoError(t, err)
+	assert.Len(t, entries, 1, "a refund with nothing to reverse appends nothing")
 }

@@ -8,7 +8,7 @@ import (
 	"vibe-ddd-golang/internal/application/catalog/entity"
 	"vibe-ddd-golang/internal/application/catalog/repository"
 	"vibe-ddd-golang/internal/common/params"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

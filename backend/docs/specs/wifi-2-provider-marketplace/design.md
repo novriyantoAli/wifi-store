@@ -4,10 +4,10 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Requirements revision**: 2
-- **Contract revision**: 2
+- **Contract revision**: 12
 - **Requirements status**: Approved
 - **Contract status**: Approved
-- **Design revision**: 2
+- **Design revision**: 3
 - **Status**: Approved
 
 ## Architecture References
@@ -18,7 +18,9 @@
   [0003 — Serve captive checkout on the web](../../adr/0003-serve-captive-checkout-on-the-web.md),
   [0004 — Credit provider earnings at provisioning](../../adr/0004-credit-provider-earnings-at-provisioning.md),
   [0005 — Provision through a provider adapter port](../../adr/0005-provision-through-a-provider-adapter-port.md),
-  [0006 — Model providers as an aggregate with membership](../../adr/0006-model-providers-as-an-aggregate-with-membership.md)
+  [0006 — Model providers as an aggregate with membership](../../adr/0006-model-providers-as-an-aggregate-with-membership.md),
+  [0008 — Report a write that matched nothing](../../adr/0008-report-a-write-that-matched-nothing.md),
+  [0009 — Answer a cancel miss from the scoped row](../../adr/0009-answer-a-cancel-miss-from-the-scoped-row.md)
 - **Durable diagrams**: [0001 — Captive checkout to provisioning](../../diagram/0001-captive-checkout-to-provisioning.md),
   [0002 — Order and credential state model](../../diagram/0002-order-and-credential-state-model.md),
   [0003 — Marketplace funds model](../../diagram/0003-marketplace-funds-model.md)
@@ -38,7 +40,7 @@
 | Field-level encryption | Deliberately absent today (`AGENTS.md`) | design (`internal/pkg/secretbox`) | create |
 | Storefront delivery | Static template calls `backendBaseUrl` + `/packages` (unimplemented) | design (public `catalog`+`store` handlers) | replace the dangling contract |
 | Dependency direction | `payment` → `user` service precedent (no cycles) | design (consumer-defined port below) | reuse pattern |
-| Where a write's precondition lives, and how a missed write is reported | No rule; three Provider writes answered a zero-row result three ways | [ADR 0008](../../adr/0008-report-a-write-that-matched-nothing.md) | create |
+| Where a write's precondition lives, and how a missed write is reported | No rule; three Provider writes answered a zero-row result three ways | [ADR 0008](../../adr/0008-report-a-write-that-matched-nothing.md), [0009](../../adr/0009-answer-a-cancel-miss-from-the-scoped-row.md) | create |
 | Cross-aggregate margin ownership | `providers.margin` is the Provider's column, the pricing rule is `catalog`'s | [ADR 0007](../../adr/0007-let-catalog-write-the-admin-margin.md) | reuse |
 
 ## Visual Architecture Check
@@ -139,7 +141,7 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
 | Service method | Called by | Cross-domain work |
 |---|---|---|
 | `provider.Apply`, `Decide`, `SetSwitches`, `Me` | provider/admin handlers | none |
-| `catalog.Create`, `Update`, `Storefront`, `SetProviderMargin`, `SetProductMargin`, `Price` | provider/admin/public handlers; `Price` is called by `order.Checkout` once `T-007` lands, and has no caller yet | reads `provider` for approval and margin; `Price` returns the `PriceSnapshot` an Order stores, so the rule is not duplicated |
+| `catalog.Create`, `Update`, `Storefront`, `SetProviderMargin`, `SetProductMargin`, `Price` | provider/admin/public handlers; `Price` is called by `order.Checkout` | reads `provider` for approval and margin; `Price` returns the `PriceQuote` — the `PriceSnapshot` an Order stores beside the live facts checkout gates and renders on — so the rule is not duplicated |
 | `store.OpenSession`, `SessionStatus`, `Rebind` | public handlers | reads `provider`, `catalog`, and (for status) the Order + credential view owned by `order` |
 | `wallet.RequestTopUp`, `HandleCallback`, `Get`, `ManualTopUp`, `Adjust` | wallet, CS, and callback handlers | callback verifies the signature in `pkg/tripay`, then one transaction |
 | `order.Checkout`, `Cancel`, `Get`, `List`, `Refund` | order and CS handlers | one transaction over `wallet` debit + `order` + `provisioning.Prepare`; then dispatch outside it |
@@ -152,11 +154,26 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
 2. Resolve the Product, its Provider, and the effective margin; reject unapproved Provider, archived
    Product, or `sales_suspended` with `PRODUCT_UNAVAILABLE`.
 3. Resolve the Captive Session; reject when expired or owned by another Provider.
-4. **Inside one transaction**: re-read the Wallet under a row lock, reject a shortfall, write the
-   debit entry, insert the Order with its snapshot and first timeline row, insert the credential
-   with an encrypted password, and commit.
+4. **Inside one transaction**: insert the Order with its snapshot (the debit entry names its id),
+   then debit the Wallet — the wallet move locks the ledger owner, re-reads the balance, and refuses
+   a shortfall — and append the first timeline row. The credential is `T-008`'s: provisioning
+   inserts it, so checkout commits the Order, the debit, and the timeline only.
 5. **Outside the transaction**: dispatch through the adapter. A gRPC accept returns `active`; a pull
    Provider returns `provisioning`; an adapter error leaves `provisioning` and schedules a retry.
+
+**Cancellation** (`order.Cancel`), before dispatch only:
+
+1. Read the Order scoped to the calling Account; an Order already in `cancelled` is a `200` that refunded
+   nothing, and any status past `paid` is `409` (AC-ORDER-014).
+2. **Inside one transaction**: move `paid` to `cancelled` with the read status as the precondition,
+   write the positive refund entry for the amount the Order's checkout entry debited (the Wallet
+   owns the amount, not the caller), and append the timeline row.
+3. A conditional move that matched nothing is answered from the row: if another cancel reached the
+   target first, its refund and timeline row are the answer and this call reports `refunded: false`;
+   if the Order moved past `paid`, the answer is `409` (`AC-ORDER-014`). The row supplies the status,
+   the prices, and the timeline; the Product and Provider names are read at read time as
+   `API-ORDER-001`'s `Order` schema requires, so that catalog read is the one the answer still
+   depends on.
 
 ### Persistence
 
@@ -170,11 +187,21 @@ Tables (all with `created_at`/`updated_at`; soft delete only where history is re
 | `captive_sessions` | opaque id (`ulid`); `provider_id`; `portal_runtime`; `user_agent`; `client_mac`; `client_ip`; `rebinds`; `expires_at` |
 | `ledger_entries` | `owner_type` (`account`/`provider`), `owner_id`, `kind`, `amount`, `currency`, `reference_type`, `reference_id`, `available_at`, `actor_id`, `memo`; unique `(owner_type, owner_id, reference_type, reference_id, kind)` for idempotent money |
 | `topups` | `reference` unique; `account_id`; `amount`; `status`; `qr_string`; `expires_at`; `paid_at`; `gateway_reference` unique nullable; `raw_payload` jsonb |
-| `orders` | `account_id`; `provider_id`; `product_id`; `captive_session_id`; `base_price`; `margin`; `final_price`; `status`; `idempotency_key`; unique `(account_id, idempotency_key)`; `failure_kind` |
+| `orders` | `account_id`; `provider_id`; `product_id`; `captive_session_id`; `base_price`; `margin`; `final_price`; `status`; `idempotency_key`; unique `(account_id, idempotency_key)`; `failure_kind` (added by `T-008` with the rejection path that writes it) |
 | `order_events` | `order_id`; `status`; `note`; `at` |
 | `credentials` | `order_id` unique; `username` unique; `password_ciphertext`; `provider_id`; `bound_mac`; `acknowledged_at`; `attempts`; `last_error` |
 | `withdrawals` | `provider_id`; `amount`; `status`; `requested_by`; `decided_by`; `decided_at`; `idempotency_key` unique per Provider |
 | `withdrawal_claims` | `withdrawal_id`; `ledger_entry_id` unique (an entry is claimed by at most one withdrawal) |
+
+The table is the feature's target state, not the slice one branch ships: `T-007` creates `orders`
+(without `failure_kind`) and `order_events`, `T-008` adds `credentials` and the rejection path's
+`failure_kind`, and `T-009` adds `withdrawals` and `withdrawal_claims`.
+
+**Order display names are read, not snapshotted.** The Order stores its three prices and the ids of
+the Product and Provider; the names a body renders are read from the aggregates when it is rendered.
+Renaming a Product or Provider therefore changes what a past Order displays, which the contract states
+as part of the `Order` schema. Copying the names onto the Order is additive — two columns and a
+backfill — so this is a two-way door, and a client that needs the historical name keeps its own record.
 
 Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, available, claimed}`.
 `available` is the sum of unclaimed `earning` entries with `available_at <= now` and their
@@ -217,9 +244,10 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 
 - **Checkout** — `orders(account_id, idempotency_key)` is unique, so a duplicate key never inserts a
   second Order. The Wallet debit locks the owner's ledger rows (`SELECT … FOR UPDATE`) so two
-  simultaneous checkouts cannot both pass the balance check. Proved by
-  `TestWallet_DebitConcurrentPostgres` and `TestCheckout_ConcurrentIdempotencyPostgres` on
-  `TEST_POSTGRES_DSN`; row locks are invisible on SQLite.
+  simultaneous checkouts cannot both pass the balance check. `T-013` owns both PostgreSQL proofs
+  (`TestWallet_DebitConcurrentPostgres`, `TestCheckout_ConcurrentIdempotencyPostgres`) on
+  `TEST_POSTGRES_DSN`; until then they are planned, not evidence, and row locks are invisible on
+  SQLite.
 - **Provisioning** — one credential per Order (`credentials.order_id` unique). Retries read it and
   re-dispatch the same username/password, so duplicate router users are impossible for a correct
   upsert-by-username adapter (`AC-ORDER-009`).
@@ -237,14 +265,21 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 - **Narrow writes** — every write on the Provider and Product aggregates names its columns, so one
   operation cannot carry a value it read earlier back over another's (ADR 0007). The precondition
   travels from the service as a parameter (`ProductPatch.StatusFrom`,
-  `ProviderRepository.Decide(…, from)`), so the repository holds no transition rule of its own.
+  `ProviderRepository.Decide(…, from)`, `OrderRepository.CancelIfPaid(…, from)`), so the repository
+  holds no transition rule of its own.
 - **A write that matched nothing** — the repository asks the row before answering, because MySQL
   counts changed rows while PostgreSQL and SQLite count matched rows: a deleted row is `404`, a
   precondition that no longer holds is `409`, and a write of the values already stored is a no-op
   (ADR 0008). A patch that carries facts *together with* a status change is one statement, so a lost
   race there is `409`: the facts were not written either, and answering a no-op would claim them. One
-  shared helper (`db.RowExists`) and one mapper per service keep the two aggregates from answering the
-  same miss differently.
+  shared helper (`db.RowExists`) answers "is the row gone" for the aggregates that only need that;
+  the Order cancel scopes its re-read to the owning Account, so it cannot use `RowExists`:
+  `explainCancelMiss` answers `ErrOrderGone` for a row that is gone and `ErrOrderPreconditionChanged`
+  for one that moved on, and the service turns the re-read row into `200` (a repeat) or `409`
+  (dispatched). The Order cancel is therefore ADR 0008's facts-with-status case, recorded in
+  [ADR 0009](../../adr/0009-answer-a-cancel-miss-from-the-scoped-row.md): an existing row that
+  already holds the target state is an error, not a silent no-op, because the caller's transaction
+  carries the refund and a no-op would report money the move did not earn.
 
 ### Security and Authorization
 
@@ -320,7 +355,7 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-PROV-013` | integration | `TestProviderScope_ProviderCannotDecide` |
 | `AC-CATALOG-001` | unit | `TestProductCreate_RequiresDeclaredFacts` |
 | `AC-CATALOG-002` | integration | `TestProductPublish_RequiresApprovedProvider` |
-| `AC-CATALOG-003` | integration | `TestProductArchive_HidesFromStorefront` for the Storefront half; the accepted-Order half needs the `orders` table (`T-007`) |
+| `AC-CATALOG-003` | integration | `TestProductArchive_HidesFromStorefront`, `TestProductStatus_OnlyListedTransitions` for the Storefront half; `TestCheckout_ReplayAfterProductArchived` for an accepted Order |
 | `AC-CATALOG-004` | integration | `TestCheckout_UnknownProductNotFound` |
 | `AC-CATALOG-005` | unit | `TestPrice_ProviderMarginDefault`, `TestPrice_ProviderMarginChangeRepricesTheStorefront` |
 | `AC-CATALOG-006` | unit | `TestPrice_ProductOverrideWins` |
@@ -334,14 +369,14 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-STORE-004` | integration | `TestStorefront_SalesSuspendedNotPurchasable` |
 | `AC-STORE-005` | integration | `TestCaptiveSession_Create` |
 | `AC-STORE-006` | unit | `TestPortalRuntime_ClassifiedFromUserAgent` |
-| `AC-STORE-007` | integration | `TestCaptiveSession_ExpiredRejectsCheckout` |
+| `AC-STORE-007` | integration | `TestCaptiveSession_ExpiredRejectsCheckout`, `TestCheckout_ExpiredSessionLeavesNoOrder` |
 | `AC-STORE-008` | integration | `TestRebind_BudgetExhausted` |
 | `AC-STORE-009` | unit + integration | `TestCaptiveSession_DoesNotEchoClientValues` |
 | `AC-STORE-010` | integration | `TestCheckout_FromPortalTokenWithoutApp` |
 | `AC-STORE-011` | integration | `TestCheckout_AfterPortalRegistration` |
-| `AC-STORE-012` | integration | `TestCheckout_IgnoresCookies` |
+| `AC-STORE-012` | integration | `TestCheckout_IgnoresCookies`, `TestCheckout_FromPortalTokenWithoutApp` |
 | `AC-WALLET-001` | unit + repository | `TestLedger_BalanceIsSumOfEntries` |
-| `AC-WALLET-002` | unit | `TestCheckout_InsufficientBalanceWritesNothing` |
+| `AC-WALLET-002` | unit + integration | `TestCheckout_InsufficientBalanceWritesNothing`, `TestCheckout_InsufficientBalanceReturns402` |
 | `AC-WALLET-003` | integration | `TestWallet_OtherAccountNotFound` |
 | `AC-WALLET-004` | PostgreSQL | `TestWallet_DebitConcurrentPostgres` |
 | `AC-WALLET-005` | integration | `TestTopUpRequest_ReturnsLocalQr` |
@@ -358,7 +393,7 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-ORDER-002` | middleware | `TestCheckout_RequiresAccessToken` |
 | `AC-ORDER-003` | integration | `TestCheckout_IdempotentReplay` |
 | `AC-ORDER-004` | unit | `TestCheckout_IdempotencyConflict` |
-| `AC-ORDER-005` | PostgreSQL | `TestCheckout_ConcurrentIdempotencyPostgres` |
+| `AC-ORDER-005` | PostgreSQL (`T-013`) | `TestCheckout_ConcurrentIdempotencyPostgres` |
 | `AC-ORDER-006` | unit + repository | `TestCheckout_CredentialStoredEncrypted` |
 | `AC-ORDER-007` | integration | `TestCheckout_GrpcAdapterReturnsActive` |
 | `AC-ORDER-008` | integration | `TestCheckout_PullAdapterReturnsProvisioning` |
@@ -366,8 +401,8 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-ORDER-010` | integration | `TestProvisioning_DefinitiveRejectionRefundsOnce` |
 | `AC-ORDER-011` | integration | `TestProvisioning_TimeoutKeepsOrderProvisioning` |
 | `AC-ORDER-012` | integration | `TestProvisioning_RetryWindowExhausted` |
-| `AC-ORDER-013` | integration | `TestCancel_BeforeDispatchRefunds` |
-| `AC-ORDER-014` | integration | `TestCancel_AfterDispatchConflicts` |
+| `AC-ORDER-013` | integration | `TestCancel_BeforeDispatchRefunds`, `TestCancel_AnswersFromCommittedFacts` |
+| `AC-ORDER-014` | integration | `TestCancel_AfterDispatchConflicts`, `TestCancel_LostRaceToDispatchConflicts`, `TestCancel_LostRaceAnswersFromStoredRow` |
 | `AC-ORDER-015` | integration | `TestSessionStatus_CredentialOnlyForOwningSession` |
 | `AC-ORDER-016` | integration | `TestRebind_UpdatesCredentialBinding` |
 | `AC-ORDER-017` | integration | `TestSessionStatus_NoCredentialBeforeActive` |
@@ -383,7 +418,7 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-SETTLE-007` | unit | `TestWithdrawal_NegativeBalanceBlocked` |
 | `AC-SETTLE-008` | handler | `TestWithdrawal_ProviderCannotDecide` |
 | `AC-SETTLE-009` | integration | `TestWithdrawal_DecisionRecordsActor` |
-| `AC-SETTLE-010` | PostgreSQL | `TestWithdrawal_ConcurrentClaimsPostgres` |
+| `AC-SETTLE-010` | PostgreSQL (`T-013`) | `TestWithdrawal_ConcurrentClaimsPostgres` |
 | `AC-SETTLE-011` | unit | `TestProviderBalance_ClaimedIsNotAvailable` |
 
 ## Verification Strategy
@@ -430,6 +465,15 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
   tweak.
 - **The five new result codes extend a shared enum.** They are stable once shipped; a rename would be
   a breaking contract change.
+- **The Product status crosses the price seam as a string.** `dto` in this repository never imports
+  `entity`, so `PriceQuote.ProductStatus` carries the rendered value and `order.Checkout` compares it
+  against `catalog.entity.ProductStatusPublished`. That is one comparison in one place; typing it
+  would mean the first `dto → entity` import in the tree, a repository-wide convention change this
+  ticket does not make. If one is wanted, it changes every domain's `dto` together.
+- **Two ports are named `ProviderGateway`.** `catalog` has the repository-backed one its writes read;
+  `order` has the service-backed one whose `Sellable` method checkout gates on. They are different narrow views of
+  the same concept, kept per consumer so neither drags the other's dependencies in; the package
+  qualifies the name.
 - **`payment` stays a stub.** This feature deliberately adds `wallet` rather than retrofitting the
   example `payments` table, so two money-shaped tables coexist until the example is retired.
 - **The hotspot template is third-party material** with redistribution restrictions; the Storefront
@@ -449,8 +493,8 @@ from approved requirements, the four ADRs above, and repository conventions.
 - [x] Requirements are Approved and identified by revision.
 - [x] Architecture Decision Scan is complete.
 - [x] Visual Architecture Check is complete.
-- [x] Required ADRs are Accepted (0003–0006, plus 0007 for margin ownership and 0008 for how a
-  write that matched nothing is reported).
+- [x] Required ADRs are Accepted (0003–0006, plus 0007 for margin ownership, 0008 for how a
+  write that matched nothing is reported, and 0009 for the cancel miss).
 - [x] Applicable API contract is Approved and revision-pinned above.
 - [x] Every triggered visual concern has a meaningful view (durable or feature-local).
 - [x] Every requirement maps to one design component.

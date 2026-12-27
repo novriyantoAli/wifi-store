@@ -13,7 +13,7 @@ import (
 	"vibe-ddd-golang/internal/pkg/middleware"
 	"vibe-ddd-golang/internal/pkg/reqctx"
 	"vibe-ddd-golang/internal/pkg/response"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"

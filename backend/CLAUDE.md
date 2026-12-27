@@ -79,7 +79,7 @@ internal/pkg/middleware    | global chain, order matters                        
 internal/pkg/jwt           | HS256 access tokens                                | Manager.Issue, Manager.Parse, Claims, ErrInvalidToken
 internal/pkg/sms           | transactional SMS delivery port                    | Sender, LogSender
 internal/pkg/secretbox     | AES-256-GCM for reversible credentials (ADR 0005) | Box, New, Seal, Open
-internal/pkg/db            | gorm wrapper + transactions + pagination/jsonraw/cache | Database (embeds *gorm.DB), WithContext (joins ambient tx), Transaction/Transactor, paginate, RowExists
+internal/pkg/db            | gorm wrapper + transactions + pagination/jsonraw/cache | Database (embeds *gorm.DB), WithContext (joins ambient tx), Transaction/Transactor, paginate, RowExists, DeclaredColumns
 internal/pkg/redis         | optional Redis client + pagination                 | connect, action, paginate
 internal/pkg/rabbitmq      | optional AMQP events pub/sub                       | Publisher, Subscriber, Event, Message
 internal/pkg/logger        | zap setup                                          | InitializeLogger
@@ -88,15 +88,15 @@ internal/pkg/migration     | Atlas engine driving cmd/migration                 
 internal/pkg/grpcstatus    | AppError → gRPC status mapping                     | grpcstatus.go
 internal/pkg/portals       | captive-browser classification (wifi-2)            | Runtime, Classify, HandoffAllowed
 internal/pkg/helper/*      | small utils                                        | apperror, convert, crypto, env, ginctx, hmac, httpclient, idgen, phone (E.164), pointer, response (BuildResponse), time
-internal/pkg/testutil      | test harness                                       | router.go, database.go, mocks.go, fixtures.go, schema.go (DeclaredColumns)
+internal/testutil          | test harness; outside `internal/pkg` so the library layer imports no domain | router.go, database.go, fixtures.go, logger.go, transactor.go, mocks.go (shared repository and service doubles for user, auth, payment, provider, catalog, store; `order` and `wallet` own theirs in `<domain>test`)
 internal/application/auth  | phone auth — registration/OTP, login, sessions     | entity, dto, repository, service, handler (+tests), module.go
 internal/application/user  | REFERENCE domain — mirror this                     | entity, dto, repository, service, handler (+gRPC), module.go, *_test.go
 internal/application/payment | 2nd example; cross-domain dep on user            | same shape
 internal/application/provider | marketplace Provider aggregate: applications, decisions, switches (wifi-2) | entity, dto, repository, service, handler, scope.go, module.go
 internal/application/catalog | marketplace Products, one visible price, public Storefront (wifi-2) | entity, dto, repository, service, handler, module.go
-internal/application/wallet | marketplace ledger, derived Wallet, checkout debit (wifi-2) | entity, repository, service, handler, module.go
+internal/application/wallet | marketplace ledger, derived Wallet, checkout debit (wifi-2) | entity, repository, service, handler, wallettest (service double), module.go
 internal/application/store | marketplace captive sessions (wifi-2)              | entity, dto, repository, service (RequireLive), handler, module.go
-internal/application/order | marketplace checkout, timeline, refunds (wifi-2)   | module.go
+internal/application/order | marketplace checkout, timeline, cancellation (wifi-2) | entity, dto, repository, service, handler, ordertest (service double), module.go
 internal/application/provisioning | marketplace credentials + adapters (wifi-2)  | module.go
 internal/application/settlement | marketplace earnings + withdrawals (wifi-2)   | module.go
 internal/server/api        | route composition, swagger, health                 | providers.go (register domain Modules), module.go (Server, RegisterRoutes)

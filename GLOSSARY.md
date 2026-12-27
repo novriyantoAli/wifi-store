@@ -139,6 +139,19 @@ _Avoid_: Account (when the Provider case matters), owner id
 Money added to a **Wallet**.
 _Avoid_: Deposit, refill, isi ulang, top up (as noun)
 
+**Refund**:
+An **Order**'s final price returned to the paying **Wallet**: when the Order is canceled before
+dispatch, when provisioning rejects it, or by **Customer Service** on a reviewed Order. A **Ledger
+Entry** of kind `refund`, signed positive; a Provider earning's counterpart is a reversal, not a
+refund.
+_Avoid_: Reversal, chargeback, cashback
+
+**Order Status**:
+The closed set an **Order** moves through: `paid`, `provisioning`, `active`, `expired`, `rejected`,
+`cancelled`, `manual_review`. Checkout writes `paid`, cancellation writes `cancelled`, and
+provisioning (`T-008`) writes the rest.
+_Avoid_: Order state, phase, status code
+
 **Transfer**:
 Money moved from one **Wallet** to another.
 _Avoid_: P2P, send money, remittance
@@ -165,6 +178,11 @@ The dealer's mark-up added to a **Product**'s base price to make the **Final Pri
 **Admin**-owned Provider default that a single **Product** may override, and an **Order**
 snapshots the value that applied when it was accepted.
 _Avoid_: Fee, commission, tax, dealer cut
+
+**Price Snapshot**:
+The base price, **Margin**, and **Final Price** an **Order** stores when it is created. A later
+price change never rewrites it.
+_Avoid_: Frozen price, price lock
 
 **Final Price**:
 What a **Customer** pays for a **Product**: its base price plus the **Margin** that applies. A

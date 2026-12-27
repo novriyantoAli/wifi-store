@@ -5,11 +5,16 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	authHandler "vibe-ddd-golang/internal/application/auth/handler"
 	catalogHandler "vibe-ddd-golang/internal/application/catalog/handler"
+	orderDto "vibe-ddd-golang/internal/application/order/dto"
+	orderHandler "vibe-ddd-golang/internal/application/order/handler"
+	"vibe-ddd-golang/internal/application/order/ordertest"
+	orderService "vibe-ddd-golang/internal/application/order/service"
 	paymentHandler "vibe-ddd-golang/internal/application/payment/handler"
 	providerHandler "vibe-ddd-golang/internal/application/provider/handler"
 	storeHandler "vibe-ddd-golang/internal/application/store/handler"
@@ -20,11 +25,12 @@ import (
 	types "vibe-ddd-golang/internal/common/type"
 	"vibe-ddd-golang/internal/pkg/jwt"
 	"vibe-ddd-golang/internal/pkg/middleware"
-	"vibe-ddd-golang/internal/pkg/testutil"
 	"vibe-ddd-golang/internal/server/api"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -44,9 +50,19 @@ func tokenFor(t *testing.T, tokens *jwt.Manager, userID uint, role userEntity.Us
 	return token
 }
 
-func setupServer(t *testing.T) (*gin.Engine, *jwt.Manager) {
+// setupServer composes the real server. Tests that need a domain handler behind the
+// gate pass one, so they exercise the same composition instead of rebuilding it; the
+// rest get the empty value, which answers 401/403 without touching a service.
+func setupServer(
+	t *testing.T, orderRoute ...*orderHandler.OrderHandler,
+) (*gin.Engine, *jwt.Manager) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
+
+	order := &orderHandler.OrderHandler{}
+	if len(orderRoute) > 0 {
+		order = orderRoute[0]
+	}
 
 	tokens := jwt.NewManager("test-secret-with-enough-length", "wifi-store-test", time.Minute)
 	server := api.NewServer(
@@ -57,6 +73,7 @@ func setupServer(t *testing.T) (*gin.Engine, *jwt.Manager) {
 		&catalogHandler.CatalogHandler{},
 		&storeHandler.StoreHandler{},
 		&walletHandler.WalletHandler{},
+		order,
 		roleOnlyResolver{},
 		tokens,
 		testutil.NewSilentLogger(),
@@ -83,6 +100,32 @@ func envelopeCode(t *testing.T, w *httptest.ResponseRecorder) string {
 	var env types.ResponseAPI
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
 	return string(env.Code)
+}
+
+// AC-ORDER-002: the composition root mounts both order writes on the authenticated
+// group. The handlers self-check the principal too, so an anonymous 401 cannot tell
+// the groups apart; a caller WITH a token can: on `public` no principal is installed
+// and the handler refuses, on `protected` the service is reached and answers.
+func TestOrderRoutes_AreOnTheAuthenticatedGroup(t *testing.T) {
+	orders := new(ordertest.MockOrderService)
+	orders.On("Checkout", mock.Anything, uint(9), "checkout-key-1", mock.Anything).
+		Return(&orderService.CheckoutResult{Order: &orderDto.OrderResponse{
+			ID: 42, Status: "paid",
+		}}, nil).Once()
+
+	router, tokens := setupServer(t,
+		orderHandler.NewOrderHandler(orders, testutil.NewSilentLogger()))
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/orders",
+		strings.NewReader(`{"product_id":12,"captive_session_id":"cs_01J8Z8Q3"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "checkout-key-1")
+	req.Header.Set("Authorization", "Bearer "+tokenFor(t, tokens, 9, userEntity.UserRoleCustomer))
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	orders.AssertNumberOfCalls(t, "Checkout", 1)
 }
 
 // AC-PROV-013: a Provider User can never decide a Provider, not even its own —

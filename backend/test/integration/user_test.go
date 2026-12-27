@@ -15,7 +15,7 @@ import (
 	"vibe-ddd-golang/internal/application/user/service"
 	"vibe-ddd-golang/internal/common/params"
 	types "vibe-ddd-golang/internal/common/type"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"

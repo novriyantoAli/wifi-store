@@ -60,6 +60,9 @@ func TestSetupRoutes_MountsEveryDomain(t *testing.T) {
 		"POST /api/v1/captive-sessions/:id/rebind",
 
 		"GET /api/v1/wallet",
+
+		"POST /api/v1/orders",
+		"POST /api/v1/orders/:id/cancel",
 	}
 
 	for _, route := range expected {

@@ -44,35 +44,35 @@ follow-ups discovered while running the finished loop (`T-013` the deferred half
 |---|---|---|---|---|---|
 | `AC-AUTH-001` | `API-AUTH-001` | `T-006` | #7 | `TestAuthIntegration_RegisterVerifyLoginMe` | [E-07](#evidence-log) |
 | `AC-AUTH-002` | `API-AUTH-002` | `T-006` | #7 | `TestAuthIntegration_RegisterVerifyLoginMe` | [E-07](#evidence-log) |
-| `AC-AUTH-003` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_RejectsActivePhone`, `TestAuthIntegration_DuplicateRegistrationConflicts`, `TestAuthIntegration_FailureCodesAreDisambiguated` | [E-01](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log) |
-| `AC-AUTH-004` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_ReusesPendingAccount`, `TestRegister_PendingAccountKeepsOwnEmail`, `TestAuthIntegration_PendingAccountResubmitsOwnEmail`, `TestRegister_ConcurrentWinnerRollsBackProfileUpdate` | [E-01](#evidence-log), [E-07](#evidence-log) |
+| `AC-AUTH-003` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_RejectsActivePhone` (`E-01`), `TestAuthIntegration_DuplicateRegistrationConflicts` (`E-01`), `TestAuthIntegration_FailureCodesAreDisambiguated` (`E-12`) | [E-01](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log) |
+| `AC-AUTH-004` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_ReusesPendingAccount` (`E-01`), `TestRegister_PendingAccountKeepsOwnEmail` (`E-01`), `TestAuthIntegration_PendingAccountResubmitsOwnEmail` (`E-01`), `TestRegister_ConcurrentWinnerRollsBackProfileUpdate` (`E-01`) | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-005` | `API-AUTH-001`, `API-AUTH-004` | `T-001` | #2 | `TestNormalize` | [E-03](#evidence-log) |
-| `AC-AUTH-006` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_InvalidPhone`, `TestNormalize_Invalid`, `TestAuthIntegration_FailureCodesAreDisambiguated` | [E-01](#evidence-log), [E-03](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log) |
-| `AC-AUTH-007` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_DuplicateDifferentFormatConflicts`, `TestAuthIntegration_FailureCodesAreDisambiguated`, `TestUserRepository_SoftDeleteFreesPhoneButKeepsEmail`, `TestAuthIntegration_DeletedAccountFreesPhoneButKeepsEmail` | [E-01](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log), [E-13](#evidence-log) |
+| `AC-AUTH-006` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_InvalidPhone` (`E-01`), `TestNormalize_Invalid` (`E-01`), `TestAuthIntegration_FailureCodesAreDisambiguated` (`E-12`) | [E-01](#evidence-log), [E-03](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log) |
+| `AC-AUTH-007` | `API-AUTH-001` | `T-012` | #13 | `TestRegister_DuplicateDifferentFormatConflicts` (`E-01`), `TestAuthIntegration_FailureCodesAreDisambiguated` (`E-12`), `TestUserRepository_SoftDeleteFreesPhoneButKeepsEmail` (`E-13`), `TestAuthIntegration_DeletedAccountFreesPhoneButKeepsEmail` (`E-13`) | [E-01](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log), [E-13](#evidence-log) |
 | `AC-AUTH-008` | `API-AUTH-002` | `T-003` | #4 | `TestVerifyRegistration_ExpiredCode` | [E-01](#evidence-log) |
 | `AC-AUTH-009` | `API-AUTH-002` | `T-003` | #4 | `TestVerifyRegistration_AttemptsExhausted`, `TestVerifyRegistration_WrongCode` | [E-01](#evidence-log) |
-| `AC-AUTH-010` | `API-AUTH-001`, `API-AUTH-003` | `T-003` | #4 | `TestRegister_EnforcesResendCooldown`, `TestRegister_CooldownRejectsBeforeMutating`, `TestAuthIntegration_ResendWithinCooldownIsRateLimited` | [E-01](#evidence-log), [E-07](#evidence-log) |
+| `AC-AUTH-010` | `API-AUTH-001`, `API-AUTH-003` | `T-003` | #4 | `TestRegister_EnforcesResendCooldown` (`E-01`), `TestRegister_CooldownRejectsBeforeMutating` (`E-01`), `TestAuthIntegration_ResendWithinCooldownIsRateLimited` (`E-01`) | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-011` | `API-AUTH-003` | `T-002` | #3 | `TestOTPChallenge_InvalidateSupersedesOutstanding`, `TestOTPChallenge_LatestWins` | [E-01](#evidence-log) |
 | `AC-AUTH-012` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_CreatesPendingAccountAndSendsCode`, `TestRefresh_PersistsOnlyTokenHash` | [E-01](#evidence-log) |
 | `AC-AUTH-013` | `API-AUTH-004` | `T-003` | #4 | `TestLogin_SuccessIssuesTokens`, `TestLogin_ClearsLockoutOnSuccess` | [E-01](#evidence-log) |
 | `AC-AUTH-014` | `API-AUTH-004` | `T-003` | #4 | `TestLogin_UnknownPhone`, `TestLogin_WrongPasswordCountsAttempt`, `TestLogin_FailureMessagesAreIdentical` | [E-01](#evidence-log) |
-| `AC-AUTH-015` | `API-AUTH-004` | `T-006` | #7 | `TestLogin_LocksAccountAtThreshold`, `TestAuthIntegration_LoginLockout` | [E-01](#evidence-log), [E-07](#evidence-log) |
+| `AC-AUTH-015` | `API-AUTH-004` | `T-006` | #7 | `TestLogin_LocksAccountAtThreshold` (`E-01`), `TestAuthIntegration_LoginLockout` (`E-01`) | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-016` | `API-AUTH-004` | `T-003` | #4 | `TestLogin_RejectsUnverifiedAccount` | [E-01](#evidence-log) |
 | `AC-AUTH-017` | `API-AUTH-004` | `T-003` | #4 | `TestLogin_RejectsSuspendedAccount` | [E-01](#evidence-log) |
 | `AC-AUTH-018` | `API-AUTH-002`, `API-AUTH-004` | `T-003` | #4 | `TestVerifyRegistration_ActivatesAccountAndIssuesTokens` | [E-01](#evidence-log) |
-| `AC-AUTH-019` | `API-AUTH-005` | `T-006` | #7 | `TestAuthIntegration_RefreshRotationAndLogout`, `TestRefreshToken_RotationIsSingleUse`, `TestRotateRefreshToken_ConcurrentCallsStoreOneSuccessor`, `TestRefresh_ConcurrentRotationYieldsOneSession` | [E-01](#evidence-log), [E-07](#evidence-log) |
-| `AC-AUTH-020` | `API-AUTH-005` | `T-006` | #7 | `TestRefresh_RejectsRevokedToken`, `TestRefresh_RejectsUnknownToken`, `TestRefresh_RejectsExpiredToken`, `TestAuthIntegration_RefreshRotationAndLogout` | [E-01](#evidence-log), [E-07](#evidence-log) |
+| `AC-AUTH-019` | `API-AUTH-005` | `T-006` | #7 | `TestAuthIntegration_RefreshRotationAndLogout` (`E-01`), `TestRefreshToken_RotationIsSingleUse` (`E-01`), `TestRotateRefreshToken_ConcurrentCallsStoreOneSuccessor` (`E-01`), `TestRefresh_ConcurrentRotationYieldsOneSession` (`E-01`) | [E-01](#evidence-log), [E-07](#evidence-log) |
+| `AC-AUTH-020` | `API-AUTH-005` | `T-006` | #7 | `TestRefresh_RejectsRevokedToken` (`E-01`), `TestRefresh_RejectsUnknownToken` (`E-01`), `TestRefresh_RejectsExpiredToken` (`E-01`), `TestAuthIntegration_RefreshRotationAndLogout` (`E-01`) | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-021` | `API-AUTH-005` | `T-003` | #4 | `TestRefresh_RejectsInactiveAccount` | [E-01](#evidence-log) |
 | `AC-AUTH-022` | `API-AUTH-006` | `T-003` | #4 | `TestLogout_RevokesSingleToken` | [E-01](#evidence-log) |
 | `AC-AUTH-023` | `API-AUTH-006` | `T-003` | #4 | `TestLogout_RevokesEverySessionWithoutToken` | [E-01](#evidence-log) |
 | `AC-AUTH-024` | `API-AUTH-006` | `T-003` | #4 | `TestLogout_RequiresPrincipal` | [E-01](#evidence-log) |
-| `AC-AUTH-025` | `API-AUTH-007` | `T-006` | #7 | `TestMe_OK`, `TestAuthIntegration_RegisterVerifyLoginMe` | [E-01](#evidence-log), [E-07](#evidence-log) |
-| `AC-AUTH-026` | `API-AUTH-008` | `T-006` | #7 | `TestProtectedRoutesRejectAnonymous`, `TestProtectedRoutesAllowAuthenticatedCaller`, `TestAuth_RejectsMissingHeader` | [E-04](#evidence-log), [E-07](#evidence-log) |
+| `AC-AUTH-025` | `API-AUTH-007` | `T-006` | #7 | `TestMe_OK` (`E-01`), `TestAuthIntegration_RegisterVerifyLoginMe` (`E-01`) | [E-01](#evidence-log), [E-07](#evidence-log) |
+| `AC-AUTH-026` | `API-AUTH-008` | `T-006` | #7 | `TestProtectedRoutesRejectAnonymous` (`E-04`), `TestProtectedRoutesAllowAuthenticatedCaller` (`E-04`), `TestAuth_RejectsMissingHeader` (`E-04`) | [E-04](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-027` | `API-AUTH-007` | `T-003` | #4 | `TestMe_AccountGone` | [E-01](#evidence-log) |
-| `AC-AUTH-028` | `API-AUTH-001` | `T-006` | #7 | `TestAuthIntegration_RegisterVerifyLoginMe` (dev OTP path), `TestRegister_CreatesPendingAccountAndSendsCode` | [E-01](#evidence-log), [E-07](#evidence-log) |
-| `AC-AUTH-029` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_ProviderFailureIsReported`, `TestRegister_ProviderFailureKeepsPendingAccount`, `TestRegister_ProviderFailureKeepsPendingAccountAndChallenge` | [E-01](#evidence-log), [E-07](#evidence-log) |
+| `AC-AUTH-028` | `API-AUTH-001` | `T-006` | #7 | `TestAuthIntegration_RegisterVerifyLoginMe` (`E-01`) (dev OTP path), `TestRegister_CreatesPendingAccountAndSendsCode` (`E-01`) | [E-01](#evidence-log), [E-07](#evidence-log) |
+| `AC-AUTH-029` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_ProviderFailureIsReported` (`E-01`), `TestRegister_ProviderFailureKeepsPendingAccount` (`E-01`), `TestRegister_ProviderFailureKeepsPendingAccountAndChallenge` (`E-01`) | [E-01](#evidence-log), [E-07](#evidence-log) |
 | `AC-AUTH-030` | `API-AUTH-001` | `T-003` | #4 | `TestRegister_HidesDevOTPInProduction` | [E-01](#evidence-log) |
-| `AC-AUTH-031` | `API-AUTH-001` | `T-012` | #13 | `TestAuthIntegration_FailureCodesAreDisambiguated`, `TestRegister_RejectsEmailOwnedByAnotherAccount`, `TestRegister_DuplicateEmailKeyIsEmailConflict`, `TestUserRepository_SoftDeleteFreesPhoneButKeepsEmail`, `TestAuthIntegration_DeletedAccountFreesPhoneButKeepsEmail` | [E-01](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log), [E-13](#evidence-log) |
+| `AC-AUTH-031` | `API-AUTH-001` | `T-012` | #13 | `TestAuthIntegration_FailureCodesAreDisambiguated` (`E-12`), `TestRegister_RejectsEmailOwnedByAnotherAccount` (`E-01`), `TestRegister_DuplicateEmailKeyIsEmailConflict` (`E-13`), `TestUserRepository_SoftDeleteFreesPhoneButKeepsEmail` (`E-13`), `TestAuthIntegration_DeletedAccountFreesPhoneButKeepsEmail` (`E-13`) | [E-01](#evidence-log), [E-07](#evidence-log), [E-12](#evidence-log), [E-13](#evidence-log) |
 
 ## Evidence Log
 

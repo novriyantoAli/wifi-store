@@ -3,8 +3,9 @@ package repository
 import (
 	"testing"
 
+	database "vibe-ddd-golang/internal/pkg/db"
+
 	"vibe-ddd-golang/internal/application/store/entity"
-	"vibe-ddd-golang/internal/pkg/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -35,7 +36,8 @@ var readOnlyCaptiveSessionColumns = []string{
 // can never match. It cannot prove a column has exactly one writer: two write
 // paths naming the same column would still pass.
 func TestCaptiveSessionRepository_EveryColumnHasAWriter(t *testing.T) {
-	declared := captiveSessionColumns(t)
+	declared, err := database.DeclaredColumns(&entity.CaptiveSession{})
+	require.NoError(t, err)
 	written := append(append([]string{}, createCaptiveSessionColumns...),
 		rebindCaptiveSessionColumns...)
 
@@ -60,11 +62,4 @@ func TestCaptiveSessionRepository_EveryColumnHasAWriter(t *testing.T) {
 		assert.Contains(t, createCaptiveSessionColumns, column,
 			"%s is fixed after creation, so Create must be the write that sets it", column)
 	}
-}
-
-func captiveSessionColumns(t *testing.T) []string {
-	t.Helper()
-	columns, err := testutil.DeclaredColumns(&entity.CaptiveSession{})
-	require.NoError(t, err)
-	return columns
 }

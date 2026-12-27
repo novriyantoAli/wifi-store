@@ -10,7 +10,7 @@ import (
 	userDto "vibe-ddd-golang/internal/application/user/dto"
 	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/pkg/response"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"

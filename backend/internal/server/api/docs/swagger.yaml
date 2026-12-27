@@ -57,6 +57,21 @@ definitions:
     - account_number
     - bank_name
     type: object
+  dto.CancelRequest:
+    properties:
+      reason:
+        type: string
+    type: object
+  dto.CheckoutRequest:
+    properties:
+      captive_session_id:
+        type: string
+      product_id:
+        type: integer
+    required:
+    - captive_session_id
+    - product_id
+    type: object
   dto.ClientAddress:
     properties:
       ip:
@@ -944,6 +959,112 @@ paths:
       summary: Liveness probe
       tags:
       - health
+  /orders:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Creates and pays for one Order. The Idempotency-Key header is required and
+        scoped to the Account; replaying the same key and intent returns the original Order with 200.
+      parameters:
+      - description: 8–128 characters; same key + same intent returns the original
+          Order
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Product and captive session
+        in: body
+        name: order
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CheckoutRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Replay of the same key and intent
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "201":
+          description: Order created with status paid
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Missing or invalid Idempotency-Key, or invalid body
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "402":
+          description: Wallet balance is insufficient
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "404":
+          description: Unknown Product or captive session
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "409":
+          description: Idempotency conflict, or the Product or Provider is unavailable
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "410":
+          description: Captive session expired
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
+      summary: Place an Order
+      tags:
+      - order
+  /orders/{id}/cancel:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Cancels an undispatched paid Order, refunds its final price to the Wallet,
+        and records the optional reason on the timeline. Repeating the cancel returns the canceled Order.
+      parameters:
+      - description: Order ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Optional cancellation reason
+        in: body
+        name: cancel
+        schema:
+          $ref: '#/definitions/dto.CancelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Canceled Order; refunded is false when the cancel already happened
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Invalid reason or path id
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "404":
+          description: Order not found or owned by another Account
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "409":
+          description: Order already dispatched to the Provider
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
+      summary: Cancel a paid Order
+      tags:
+      - order
   /payments:
     get:
       parameters:

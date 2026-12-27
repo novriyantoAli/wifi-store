@@ -5,12 +5,14 @@ import (
 	"testing"
 	"time"
 
+	orderHandler "vibe-ddd-golang/internal/application/order/handler"
+	"vibe-ddd-golang/internal/application/order/ordertest"
 	paymentHandler "vibe-ddd-golang/internal/application/payment/handler"
 	userDto "vibe-ddd-golang/internal/application/user/dto"
 	userHandler "vibe-ddd-golang/internal/application/user/handler"
 	"vibe-ddd-golang/internal/pkg/jwt"
 	"vibe-ddd-golang/internal/pkg/middleware"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -25,14 +27,18 @@ func TestProtectedRoutesRejectAnonymous(t *testing.T) {
 	log := testutil.NewSilentLogger()
 	users := new(testutil.MockUserService)
 	payments := new(testutil.MockPaymentService)
+	orders := new(ordertest.MockOrderService)
 
 	tokens := jwt.NewManager("integration-secret-enough-length", "wifi-store-test", time.Minute)
 	r := testutil.NewTestRouter()
 	protected := r.Group("/api/v1", middleware.Auth(tokens))
 	userHandler.NewUserHandler(users, log).RegisterRoutes(protected)
 	paymentHandler.NewPaymentHandler(payments, log).RegisterRoutes(protected)
+	orderHandler.NewOrderHandler(orders, log).RegisterRoutes(protected)
 
 	routes := []struct{ method, path string }{
+		{http.MethodPost, "/api/v1/orders"},
+		{http.MethodPost, "/api/v1/orders/1/cancel"},
 		{http.MethodGet, "/api/v1/users"},
 		{http.MethodGet, "/api/v1/users/1"},
 		{http.MethodPut, "/api/v1/users/1"},
@@ -57,6 +63,8 @@ func TestProtectedRoutesRejectAnonymous(t *testing.T) {
 	users.AssertNotCalled(t, "GetUserByID", mock.Anything, mock.Anything)
 	payments.AssertNotCalled(t, "GetPayments", mock.Anything, mock.Anything)
 	payments.AssertNotCalled(t, "CreatePayment", mock.Anything, mock.Anything)
+	orders.AssertNotCalled(t, "Checkout", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	orders.AssertNotCalled(t, "Cancel", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
 // A valid token must reach the handler (proves the guard doesn't reject everything).

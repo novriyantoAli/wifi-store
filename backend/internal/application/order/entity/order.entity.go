@@ -1,0 +1,83 @@
+package entity
+
+import "time"
+
+// OrderStatus is the closed lifecycle an Order moves through. Checkout writes
+// paid, cancellation writes canceled (only while paid), and provisioning writes
+// the later states (T-008). The set is closed, so GLOSSARY.md must name each value.
+type OrderStatus string
+
+// The vocabulary below is the closed set the contract publishes.
+//
+// glossary: **Order Status**
+const (
+	OrderStatusPaid         OrderStatus = "paid"
+	OrderStatusProvisioning OrderStatus = "provisioning"
+	OrderStatusActive       OrderStatus = "active"
+	OrderStatusExpired      OrderStatus = "expired"
+	OrderStatusRejected     OrderStatus = "rejected"
+	// The contract fixes this wire value's spelling.
+	OrderStatusCanceled     OrderStatus = "cancelled" //nolint:misspell
+	OrderStatusManualReview OrderStatus = "manual_review"
+)
+
+func (s OrderStatus) String() string { return string(s) }
+
+// Order is the paid purchase of one Product for one Captive Session. The three
+// price columns are the snapshot taken at checkout: a later margin or base-price
+// change never rewrites them (REQ-CATALOG-002). The unique
+// (account_id, idempotency_key) index is what makes a repeated checkout return
+// the stored Order instead of charging twice.
+type Order struct {
+	ID        uint `json:"id" gorm:"primaryKey"`
+	AccountID uint `json:"account_id" gorm:"not null;index;uniqueIndex:idx_orders_account_idempotency,priority:1"`
+	// ProviderID and ProductID are denormalized onto the Order so a read does not
+	// have to re-resolve them; ProductID also survives an archived Product.
+	ProviderID       uint   `json:"provider_id" gorm:"not null;index"`
+	ProductID        uint   `json:"product_id" gorm:"not null;index"`
+	CaptiveSessionID string `json:"captive_session_id" gorm:"size:32;not null;index"`
+	// BasePrice, Margin, and FinalPrice are the Storefront's displayed price at
+	// the instant checkout ran.
+	BasePrice  int64       `json:"base_price" gorm:"not null"`
+	Margin     int64       `json:"margin" gorm:"not null"`
+	FinalPrice int64       `json:"final_price" gorm:"not null"`
+	Status     OrderStatus `json:"status" gorm:"size:20;not null;default:paid"`
+	// IdempotencyKey claims one checkout intent per Account. The second half of
+	// the unique index is in the tag above.
+	IdempotencyKey string `json:"idempotency_key" gorm:"size:128;not null;uniqueIndex:idx_orders_account_idempotency,priority:2"`
+
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func (Order) TableName() string { return "orders" }
+
+// CheckoutIntent is the pair an idempotency key is scoped to: the Product and the
+// Captive Session one checkout asked for. A reused key is a replay only while both
+// match, so the two travel as one value rather than as two arguments a caller could
+// transpose.
+type CheckoutIntent struct {
+	ProductID        uint
+	CaptiveSessionID string
+}
+
+// MatchesIntent reports whether this Order came from the checkout intent a reused
+// key is being applied to. It is the one place that question is answered, so the
+// replay read and the lost-key race cannot disagree about it (AC-ORDER-004).
+func (o *Order) MatchesIntent(intent CheckoutIntent) bool {
+	return o.ProductID == intent.ProductID &&
+		o.CaptiveSessionID == intent.CaptiveSessionID
+}
+
+// OrderEvent is one appended timeline row. It is immutable: the service writes
+// the row that records a status change in the same transaction as the change
+// itself, so the history cannot disagree with the Order.
+type OrderEvent struct {
+	ID      uint        `json:"id" gorm:"primaryKey"`
+	OrderID uint        `json:"order_id" gorm:"not null;index"`
+	Status  OrderStatus `json:"status" gorm:"size:20;not null"`
+	Note    string      `json:"note" gorm:"size:500"`
+	At      time.Time   `json:"at" gorm:"not null;index"`
+}
+
+func (OrderEvent) TableName() string { return "order_events" }
