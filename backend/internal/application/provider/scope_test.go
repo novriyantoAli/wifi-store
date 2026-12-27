@@ -9,7 +9,7 @@ import (
 	providerRepository "vibe-ddd-golang/internal/application/provider/repository"
 	"vibe-ddd-golang/internal/common/params"
 	"vibe-ddd-golang/internal/pkg/middleware"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

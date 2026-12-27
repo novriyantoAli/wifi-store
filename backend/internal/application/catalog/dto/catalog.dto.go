@@ -82,7 +82,6 @@ type PriceSnapshot struct {
 	BasePrice  int64
 	Margin     int64
 	FinalPrice int64
-	Currency   string
 }
 
 // PriceQuote is what checkout reads: the PriceSnapshot to store, plus the live facts

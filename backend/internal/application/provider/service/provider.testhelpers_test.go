@@ -10,7 +10,7 @@ import (
 	userRepository "vibe-ddd-golang/internal/application/user/repository"
 	"vibe-ddd-golang/internal/common/params"
 	database "vibe-ddd-golang/internal/pkg/db"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 )
 
 func userRepo(t *testing.T, db *database.Database) userRepository.UserRepository {

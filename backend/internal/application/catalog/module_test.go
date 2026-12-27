@@ -12,7 +12,7 @@ import (
 	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/rabbitmq"
 	"vibe-ddd-golang/internal/pkg/redis"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"

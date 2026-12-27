@@ -475,7 +475,6 @@ func priceOf(product *entity.Product, providerMargin int64) dto.PriceSnapshot {
 		BasePrice:  product.BasePrice,
 		Margin:     margin,
 		FinalPrice: product.BasePrice + margin,
-		Currency:   entity.CurrencyIDR,
 	}
 }
 

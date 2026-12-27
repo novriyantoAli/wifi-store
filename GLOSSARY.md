@@ -140,13 +140,16 @@ Money added to a **Wallet**.
 _Avoid_: Deposit, refill, isi ulang, top up (as noun)
 
 **Refund**:
-An **Order**'s final price returned to the paying **Wallet** when the Order is canceled before
-dispatch. A **Ledger Entry** of kind `refund`, signed positive.
-_Avoid_: Reversal (a Provider earning's counterpart), chargeback, cashback
+An **Order**'s final price returned to the paying **Wallet**: when the Order is canceled before
+dispatch, when provisioning rejects it, or by **Customer Service** on a reviewed Order. A **Ledger
+Entry** of kind `refund`, signed positive; a Provider earning's counterpart is a reversal, not a
+refund.
+_Avoid_: Reversal, chargeback, cashback
 
 **Order Status**:
 The closed set an **Order** moves through: `paid`, `provisioning`, `active`, `expired`, `rejected`,
-`cancelled`, `manual_review`. Checkout writes `paid`; provisioning writes the rest.
+`cancelled`, `manual_review`. Checkout writes `paid`, cancellation writes `cancelled`, and
+provisioning (`T-008`) writes the rest.
 _Avoid_: Order state, phase, status code
 
 **Transfer**:

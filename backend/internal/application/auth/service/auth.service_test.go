@@ -18,7 +18,7 @@ import (
 	"vibe-ddd-golang/internal/config"
 	"vibe-ddd-golang/internal/pkg/jwt"
 	"vibe-ddd-golang/internal/pkg/response"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"

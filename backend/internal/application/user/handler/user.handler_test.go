@@ -10,7 +10,7 @@ import (
 	"vibe-ddd-golang/internal/application/user/dto"
 	"vibe-ddd-golang/internal/application/user/handler"
 	types "vibe-ddd-golang/internal/common/type"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"

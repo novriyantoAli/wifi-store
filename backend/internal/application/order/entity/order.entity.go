@@ -3,10 +3,13 @@ package entity
 import "time"
 
 // OrderStatus is the closed lifecycle an Order moves through. Checkout writes
-// paid; provisioning writes the later states (T-008), and cancellation is only
-// possible while paid.
+// paid, cancellation writes canceled (only while paid), and provisioning writes
+// the later states (T-008). The set is closed, so GLOSSARY.md must name each value.
 type OrderStatus string
 
+// The vocabulary below is the closed set the contract publishes.
+//
+// glossary: **Order Status**
 const (
 	OrderStatusPaid         OrderStatus = "paid"
 	OrderStatusProvisioning OrderStatus = "provisioning"
@@ -19,18 +22,6 @@ const (
 )
 
 func (s OrderStatus) String() string { return string(s) }
-
-// IsValid reports whether the value is one of the statuses the API contract
-// declares. Clients must treat the set as closed.
-func (s OrderStatus) IsValid() bool {
-	switch s {
-	case OrderStatusPaid, OrderStatusProvisioning, OrderStatusActive, OrderStatusExpired,
-		OrderStatusRejected, OrderStatusCanceled, OrderStatusManualReview:
-		return true
-	default:
-		return false
-	}
-}
 
 // Order is the paid purchase of one Product for one Captive Session. The three
 // price columns are the snapshot taken at checkout: a later margin or base-price

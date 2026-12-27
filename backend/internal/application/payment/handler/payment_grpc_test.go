@@ -9,9 +9,9 @@ import (
 	"vibe-ddd-golang/internal/application/payment/dto"
 	"vibe-ddd-golang/internal/application/payment/handler"
 	"vibe-ddd-golang/internal/pkg/response"
-	"vibe-ddd-golang/internal/pkg/testutil"
 	"vibe-ddd-golang/internal/pkg/validation"
 	paymentv1 "vibe-ddd-golang/internal/server/grpc/proto/payment"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"

@@ -17,7 +17,7 @@ import (
 	"vibe-ddd-golang/internal/common/params"
 	"vibe-ddd-golang/internal/config"
 	"vibe-ddd-golang/internal/pkg/response"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -505,7 +505,6 @@ func TestPrice_SnapshotMatchesTheStorefront(t *testing.T) {
 	assert.Equal(t, int64(5000), quote.Snapshot.BasePrice)
 	assert.Equal(t, int64(2000), quote.Snapshot.Margin)
 	assert.Equal(t, int64(7000), quote.Snapshot.FinalPrice)
-	assert.Equal(t, entity.CurrencyIDR, quote.Snapshot.Currency)
 	assert.Equal(t, "Harian 10 Mbps", quote.ProductName)
 	assert.Equal(t, entity.ProductStatusPublished.String(), quote.ProductStatus)
 	assert.Equal(t, "kopi-net", quote.ProviderKey)

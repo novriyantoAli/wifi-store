@@ -23,7 +23,7 @@ import (
 	"vibe-ddd-golang/internal/common/params"
 	types "vibe-ddd-golang/internal/common/type"
 	database "vibe-ddd-golang/internal/pkg/db"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -64,7 +64,6 @@ func setupCheckout(t *testing.T) checkoutStack {
 				BasePrice:  5000,
 				Margin:     1500,
 				FinalPrice: 6500,
-				Currency:   catalogEntity.CurrencyIDR,
 			},
 			ProductID:     checkoutProductID,
 			ProviderID:    checkoutProviderID,

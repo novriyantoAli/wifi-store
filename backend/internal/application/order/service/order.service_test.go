@@ -20,7 +20,7 @@ import (
 	"vibe-ddd-golang/internal/common/params"
 	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/response"
-	"vibe-ddd-golang/internal/pkg/testutil"
+	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -137,7 +137,6 @@ func defaultQuote() *catalogDto.PriceQuote {
 			BasePrice:  5000,
 			Margin:     1500,
 			FinalPrice: 6500,
-			Currency:   catalogEntity.CurrencyIDR,
 		},
 		ProductID:     testProductID,
 		ProviderID:    testProviderID,
