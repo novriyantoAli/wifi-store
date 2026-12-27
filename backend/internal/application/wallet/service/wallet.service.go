@@ -203,7 +203,8 @@ func validateMovementSource(noun string, accountID, referenceID uint) error {
 // move is the one money-movement path a debit and a refund share: lock the owner's
 // ledger rows, read the balance, let prepare build the entry, refuse a debit that
 // would overdraw the Wallet, append the entry, and report the balance - all inside the
-// caller's transaction. Sign decides the shortfall test, so a refund cannot fire it,
+// caller's transaction. The entry's amount decides the shortfall test (a negative entry
+// may not overdraw), so a refund cannot fire it,
 // and prepare runs under the lock so a refund reads the movement it reverses in the
 // same statement sequence that writes its counterpart.
 func (s *walletService) move(

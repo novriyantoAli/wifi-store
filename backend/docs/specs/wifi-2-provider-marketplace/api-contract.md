@@ -816,6 +816,7 @@ status as a closed set and render unknown values as `provisioning`.
 |---|---:|---|---|
 | Cancelled by this call | `200` | `OK` | `Order` in `cancelled`, `refunded: true` |
 | Repeat of a cancel that already happened | `200` | `OK` | the stored `Order`, `refunded: false` |
+| Another cancel won the race for this Order | `200` | `OK` | the stored `Order`, `refunded: false` |
 
 The body is the `Order` schema below plus `refunded` (boolean): whether this call returned money.
 

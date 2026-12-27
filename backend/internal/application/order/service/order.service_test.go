@@ -73,7 +73,6 @@ type harness struct {
 	svc       service.OrderService
 	orders    repository.OrderRepository
 	ledger    walletRepository.LedgerRepository
-	wallet    walletService.WalletService
 	catalog   *fakeCatalog
 	providers *fakeProviders
 	sessions  *fakeSessions
@@ -123,7 +122,6 @@ func newHarnessWithOrders(
 		svc:       svc,
 		orders:    orders,
 		ledger:    ledger,
-		wallet:    wallets,
 		catalog:   catalog,
 		providers: providers,
 		sessions:  sessions,
