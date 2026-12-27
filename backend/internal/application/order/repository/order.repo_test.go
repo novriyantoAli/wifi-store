@@ -102,7 +102,7 @@ func TestOrderRepository_CancelIfPaidOutcomes(t *testing.T) {
 	assert.Equal(t, at.Unix(), stored.UpdatedAt.Unix(), "the cancel stamps updated_at")
 
 	assert.ErrorIs(t, repo.CancelIfPaid(ctx, paid.ID, 5, entity.OrderStatusPaid, at),
-		repository.ErrOrderCancelled)
+		repository.ErrOrderPreconditionChanged)
 	assert.ErrorIs(t, repo.CancelIfPaid(ctx, paid.ID, 6, entity.OrderStatusPaid, at),
 		repository.ErrOrderGone)
 

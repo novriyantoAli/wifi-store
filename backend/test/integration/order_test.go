@@ -195,7 +195,7 @@ func TestCheckout_AfterPortalRegistration(t *testing.T) {
 
 	w, env := checkoutAs(t, c.router, token, "new-account-checkout")
 	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
-	require.Equal(t, float64(accountID), env.Data.(map[string]any)["id"])
+	require.Equal(t, checkoutSessionID, env.Data.(map[string]any)["captive_session_id"])
 
 	stored, err := c.orders.FindByAccountAndKey(ctx, accountID, "new-account-checkout")
 	require.NoError(t, err)

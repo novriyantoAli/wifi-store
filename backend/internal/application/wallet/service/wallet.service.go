@@ -162,8 +162,7 @@ func (s *walletService) Refund(
 				return nil, err
 			}
 			if debited.Amount >= 0 {
-				return nil, response.NewInternalServerException(
-					"checkout entry is not a debit").WithCause(err)
+				return nil, response.NewInternalServerException("checkout entry is not a debit")
 			}
 			return &entity.LedgerEntry{
 				OwnerType:     owner.Type,

@@ -4,7 +4,7 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Requirements revision**: 2
-- **Contract revision**: 9
+- **Contract revision**: 10
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Design revision**: 2
@@ -165,9 +165,9 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
 2. **Inside one transaction**: move `paid` to `cancelled` with the read status as the precondition,
    write the positive refund entry for the amount the Order's checkout entry debited (the Wallet
    owns the amount, not the caller), and append the timeline row.
-3. A conditional move that matched nothing is answered from the row: another cancel reached the
-   target first, so its refund and timeline row are the answer and this call reports
-   `refunded: false`.
+3. A conditional move that matched nothing is answered from the row: if another cancel reached the
+   target first, its refund and timeline row are the answer and this call reports `refunded: false`;
+   if the Order moved past `paid`, the answer is `409` (`AC-ORDER-014`).
 
 ### Persistence
 
@@ -262,8 +262,12 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
   precondition that no longer holds is `409`, and a write of the values already stored is a no-op
   (ADR 0008). A patch that carries facts *together with* a status change is one statement, so a lost
   race there is `409`: the facts were not written either, and answering a no-op would claim them. One
-  shared helper (`db.RowExists`) and one mapper per service keep the two aggregates from answering the
-  same miss differently.
+  shared helper (`db.RowExists`) answers "is the row gone" for the aggregates that only need that;
+  the Order cancel also needs the stored status, so `explainCancelMiss` reads it, and the repository
+  answers one error (`ErrOrderPreconditionChanged`) while the service turns the re-read row into
+  `200` (a repeat) or `409` (dispatched). The Order cancel is therefore ADR 0008's facts-with-status
+  case: an existing row that already holds the target state is an error, not a silent no-op, because
+  the caller's transaction carries the refund.
 
 ### Security and Authorization
 
@@ -386,7 +390,7 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-ORDER-011` | integration | `TestProvisioning_TimeoutKeepsOrderProvisioning` |
 | `AC-ORDER-012` | integration | `TestProvisioning_RetryWindowExhausted` |
 | `AC-ORDER-013` | integration | `TestCancel_BeforeDispatchRefunds`, `TestCancel_AnswersFromCommittedFacts` |
-| `AC-ORDER-014` | integration | `TestCancel_AfterDispatchConflicts`, `TestCancel_LostRaceAnswersFromStoredRow` |
+| `AC-ORDER-014` | integration | `TestCancel_AfterDispatchConflicts`, `TestCancel_LostRaceToDispatchConflicts`, `TestCancel_LostRaceAnswersFromStoredRow` |
 | `AC-ORDER-015` | integration | `TestSessionStatus_CredentialOnlyForOwningSession` |
 | `AC-ORDER-016` | integration | `TestRebind_UpdatesCredentialBinding` |
 | `AC-ORDER-017` | integration | `TestSessionStatus_NoCredentialBeforeActive` |
@@ -402,7 +406,7 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-SETTLE-007` | unit | `TestWithdrawal_NegativeBalanceBlocked` |
 | `AC-SETTLE-008` | handler | `TestWithdrawal_ProviderCannotDecide` |
 | `AC-SETTLE-009` | integration | `TestWithdrawal_DecisionRecordsActor` |
-| `AC-SETTLE-010` | PostgreSQL | `TestWithdrawal_ConcurrentClaimsPostgres` |
+| `AC-SETTLE-010` | PostgreSQL (`T-013`) | `TestWithdrawal_ConcurrentClaimsPostgres` |
 | `AC-SETTLE-011` | unit | `TestProviderBalance_ClaimedIsNotAvailable` |
 
 ## Verification Strategy

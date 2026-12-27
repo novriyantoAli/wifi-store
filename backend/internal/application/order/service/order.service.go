@@ -168,11 +168,7 @@ func (s *orderService) Checkout(
 	stored, err := s.repo.FindByAccountAndKey(ctx, accountID, key)
 	switch {
 	case err == nil:
-		if !stored.MatchesIntent(req.ProductID, sessionID) {
-			return nil, response.NewIdempotencyConflictException(
-				"idempotency key was used for a different checkout")
-		}
-		return s.replay(ctx, stored)
+		return s.answerStored(ctx, stored, req.ProductID, sessionID)
 	case !database.IsNotFound(err):
 		return nil, response.NewInternalServerException("failed to read order").WithCause(err)
 	}
@@ -293,6 +289,16 @@ func (s *orderService) resolveLostKeyRace(
 	if err != nil {
 		return nil, response.NewInternalServerException("failed to read order").WithCause(err)
 	}
+	return s.answerStored(ctx, stored, productID, sessionID)
+}
+
+// answerStored is the whole idempotent-key decision: the stored Order is the answer
+// when it came from the same intent, and IDEMPOTENCY_CONFLICT when the key is being
+// reused for a different one. Both the replay read and the lost-key race go through
+// it, so the two cannot answer the same question differently (AC-ORDER-003/004).
+func (s *orderService) answerStored(
+	ctx context.Context, stored *entity.Order, productID uint, sessionID string,
+) (*CheckoutResult, error) {
 	if !stored.MatchesIntent(productID, sessionID) {
 		return nil, response.NewIdempotencyConflictException(
 			"idempotency key was used for a different checkout")
@@ -343,7 +349,7 @@ func (s *orderService) Cancel(
 	now := time.Now().UTC()
 	events, refunded, err := s.cancelOrder(ctx, order, accountID, reason, now)
 	if err != nil {
-		if errors.Is(err, repository.ErrOrderCancelled) ||
+		if errors.Is(err, repository.ErrOrderGone) ||
 			errors.Is(err, repository.ErrOrderPreconditionChanged) {
 			// A concurrent cancel moved the Order out from under this one. Its refund
 			// is committed, so this call refunded nothing and answers from the row.

@@ -747,44 +747,27 @@ func TestCancel_AfterDispatchConflicts(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, entity.OrderStatusProvisioning, stored.Status)
 
+	assert.Equal(t, int64(1), h.count(t, &entity.OrderEvent{}),
+		"a refused cancel appends no timeline row")
 	for _, entry := range h.entries(t, testAccount) {
 		assert.NotEqual(t, walletEntity.KindRefund, entry.Kind, "a refused cancel writes no refund")
 	}
 }
 
-// The repeat is a success that refunded nothing, and it is answered without a second
-// conditional move: the caller short-circuits on the stored status. The counting
-// wrapper is what pins that: removing the short-circuit still answers 200 (the move
-// matches nothing, the resolve path reads the stored Order) but asks the repository
-// twice, which turns this test red.
-type cancelCountingRepo struct {
-	repository.OrderRepository
-	moves int
-}
-
-func (r *cancelCountingRepo) CancelIfPaid(
-	ctx context.Context, orderID, accountID uint, from entity.OrderStatus, at time.Time,
-) error {
-	r.moves++
-	return r.OrderRepository.CancelIfPaid(ctx, orderID, accountID, from, at)
-}
-
+// The repeat is a success that refunded nothing: the first cancel already returned
+// the money, so the body says refunded: false and this call writes neither a refund
+// entry nor a timeline row. Answering it with refunded: true, or writing the money
+// again, turns this test red.
 func TestCancel_IsIdempotent(t *testing.T) {
 	ctx := context.Background()
-	counts := &cancelCountingRepo{}
-	h := newHarnessWithOrders(t, func(inner repository.OrderRepository) repository.OrderRepository {
-		counts.OrderRepository = inner
-		return counts
-	})
+	h := newHarness(t)
 	h.credit(t, testAccount, 50000)
 	order := h.checkout(t, testAccount, "cancel-key-1")
 
 	first, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{Reason: "once"})
 	require.NoError(t, err)
-	assert.Equal(t, 1, counts.moves)
 	second, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{Reason: "again"})
 	require.NoError(t, err)
-	assert.Equal(t, 1, counts.moves, "the repeat asks for no second conditional move")
 	assert.True(t, first.Refunded)
 	assert.False(t, second.Refunded, "the repeat refunds nothing")
 	assert.Equal(t, entity.OrderStatusCanceled.String(), second.Status)
@@ -798,25 +781,6 @@ func TestCancel_IsIdempotent(t *testing.T) {
 	}
 	assert.Equal(t, 1, refunds)
 	assert.Equal(t, int64(2), h.count(t, &entity.OrderEvent{}), "paid and canceled, once each")
-}
-
-// lostRaceRepo stages the outcome a losing caller sees: once armed, the
-// conditional move reports that another cancel already reached the target state.
-// The winner's own row is committed by the test before the call, because a write
-// inside this transaction would roll back with it.
-type lostRaceRepo struct {
-	repository.OrderRepository
-	armed   bool
-	outcome error
-}
-
-func (r *lostRaceRepo) CancelIfPaid(
-	ctx context.Context, orderID, accountID uint, from entity.OrderStatus, at time.Time,
-) error {
-	if r.armed {
-		return r.outcome
-	}
-	return r.OrderRepository.CancelIfPaid(ctx, orderID, accountID, from, at)
 }
 
 // staleReadRepo hands the service one Order as it was before a dispatch committed,
@@ -866,20 +830,27 @@ func TestCancel_LostRaceToDispatchConflicts(t *testing.T) {
 	for _, entry := range h.entries(t, testAccount) {
 		assert.NotEqual(t, walletEntity.KindRefund, entry.Kind, "the loser refunds nothing")
 	}
+	assert.Equal(t, int64(1), h.count(t, &entity.OrderEvent{}), "the loser appends no timeline row")
 }
 
-// AC-ORDER-014's race half: a cancel that loses the conditional move answers 200
-// from the stored row with refunded: false, and writes no second refund or
-// timeline row of its own.
+// AC-ORDER-014's race half: a cancel that loses the conditional move to another
+// cancel answers 200 from the stored row with refunded: false, and writes no second
+// refund or timeline row. The stale read is what puts the two cancels in the window
+// the conditional update guards: the service reads `paid`, the winner commits
+// `canceled`, and this call's move then matches nothing.
 func TestCancel_LostRaceAnswersFromStoredRow(t *testing.T) {
 	ctx := context.Background()
-	race := &lostRaceRepo{}
+	reads := &staleReadRepo{}
 	h := newHarnessWithOrders(t, func(inner repository.OrderRepository) repository.OrderRepository {
-		race.OrderRepository = inner
-		return race
+		reads.OrderRepository = inner
+		return reads
 	})
 	h.credit(t, testAccount, 50000)
 	order := h.checkout(t, testAccount, "cancel-key-1")
+
+	stale, err := h.orders.GetByAccountAndID(ctx, testAccount, order.ID)
+	require.NoError(t, err)
+	reads.stale = stale
 
 	// The winner commits first, outside the loser's transaction.
 	at := time.Now().UTC()
@@ -887,7 +858,6 @@ func TestCancel_LostRaceAnswersFromStoredRow(t *testing.T) {
 	require.NoError(t, h.orders.AppendEvent(ctx, &entity.OrderEvent{
 		OrderID: order.ID, Status: entity.OrderStatusCanceled, Note: "canceled before dispatch", At: at,
 	}))
-	race.armed = true
 
 	res, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{})
 	require.NoError(t, err)

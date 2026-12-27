@@ -88,7 +88,7 @@ internal/pkg/migration     | Atlas engine driving cmd/migration                 
 internal/pkg/grpcstatus    | AppError → gRPC status mapping                     | grpcstatus.go
 internal/pkg/portals       | captive-browser classification (wifi-2)            | Runtime, Classify, HandoffAllowed
 internal/pkg/helper/*      | small utils                                        | apperror, convert, crypto, env, ginctx, hmac, httpclient, idgen, phone (E.164), pointer, response (BuildResponse), time
-internal/pkg/testutil      | test harness                                       | router.go, database.go, fixtures.go, mocks.go (every service double)
+internal/pkg/testutil      | test harness                                       | router.go, database.go, fixtures.go, mocks.go (shared service doubles; domain-owned ones live in `<domain>test` packages)
 internal/application/auth  | phone auth — registration/OTP, login, sessions     | entity, dto, repository, service, handler (+tests), module.go
 internal/application/user  | REFERENCE domain — mirror this                     | entity, dto, repository, service, handler (+gRPC), module.go, *_test.go
 internal/application/payment | 2nd example; cross-domain dep on user            | same shape
