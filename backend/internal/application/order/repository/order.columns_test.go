@@ -26,6 +26,7 @@ func TestOrderRepository_EveryOrderColumnHasAWriter(t *testing.T) {
 	writers := []string{
 		"account_id", "provider_id", "product_id", "captive_session_id",
 		"base_price", "margin", "final_price", "status", "idempotency_key",
+		"failure_kind",
 	}
 
 	// Cancel names updated_at as well, but it is still a GORM-maintained column:

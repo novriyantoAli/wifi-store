@@ -88,7 +88,7 @@ internal/pkg/migration     | Atlas engine driving cmd/migration                 
 internal/pkg/grpcstatus    | AppError → gRPC status mapping                     | grpcstatus.go
 internal/pkg/portals       | captive-browser classification (wifi-2)            | Runtime, Classify, HandoffAllowed
 internal/pkg/helper/*      | small utils                                        | apperror, convert, crypto, env, ginctx, hmac, httpclient, idgen, phone (E.164), pointer, response (BuildResponse), time
-internal/testutil          | test harness; outside `internal/pkg` so the library layer imports no domain | router.go, database.go, fixtures.go, logger.go, transactor.go, mocks.go (shared repository and service doubles for user, auth, payment, provider, catalog, store; `order` and `wallet` own theirs in `<domain>test`)
+internal/testutil          | test harness; outside `internal/pkg` so the library layer imports no domain | router.go, database.go, fixtures.go, logger.go, transactor.go, mocks.go (shared repository and service doubles for user, auth, payment, provider, catalog, store, provisioning), provisioning.go (no-op provisioning gateway and service doubles; `order` and `wallet` own theirs in `<domain>test`)
 internal/application/auth  | phone auth — registration/OTP, login, sessions     | entity, dto, repository, service, handler (+tests), module.go
 internal/application/user  | REFERENCE domain — mirror this                     | entity, dto, repository, service, handler (+gRPC), module.go, *_test.go
 internal/application/payment | 2nd example; cross-domain dep on user            | same shape
@@ -97,7 +97,7 @@ internal/application/catalog | marketplace Products, one visible price, public S
 internal/application/wallet | marketplace ledger, derived Wallet, checkout debit (wifi-2) | entity, repository, service, handler, wallettest (service double), module.go
 internal/application/store | marketplace captive sessions (wifi-2)              | entity, dto, repository, service (RequireLive), handler, module.go
 internal/application/order | marketplace checkout, timeline, cancellation (wifi-2) | entity, dto, repository, service, handler, ordertest (service double), module.go
-internal/application/provisioning | marketplace credentials + adapters (wifi-2)  | module.go
+internal/application/provisioning | marketplace credentials, adapters, retries (wifi-2) | entity, dto, repository, service (adapters, documents, scheduler), handler, module.go
 internal/application/settlement | marketplace earnings + withdrawals (wifi-2)   | module.go
 internal/server/api        | route composition, swagger, health                 | providers.go (register domain Modules), module.go (Server, RegisterRoutes)
 internal/server/grpc       | in-process gRPC server + stubs                     | proto/{user,payment}
@@ -154,8 +154,9 @@ The marketplace feature adds `config.MarketplaceConfig` (`marketplace.*`): busin
 Tripay keys, and `credential_key` (production must override the development default).
 
 **Routing.** Health (`/healthz`, `/readyz`) mounts at the root; domains mount under
-`/api/v1`. Auth credential routes, the Storefront, and captive sessions mount on the public
-group; every other domain route mounts on the authenticated group. Inside it, the composition
+`/api/v1`. Auth credential routes, the Storefront, captive sessions, and the Provider
+provisioning surface (`/provider-provisioning/{token}/...`, authenticated by its own token) mount on
+the public group; every other domain route mounts on the authenticated group. Inside it, the composition
 root declares one gated group per role — `/provider` (`middleware.ProviderScope`),
 `/admin` (`middleware.RequireRole(admin)`), and `/cs` (`RequireRole(customer_service, admin)`) —
 and handlers mount on them; a handler never re-checks a Role its group already enforced.

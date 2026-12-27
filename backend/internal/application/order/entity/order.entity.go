@@ -23,6 +23,19 @@ const (
 
 func (s OrderStatus) String() string { return string(s) }
 
+// FailureKind is why an Order stopped awaiting provisioning. It is written only
+// on the rejection path, so a support read can tell a Provider refusal from a
+// retry window that merely ran out (which writes no failure kind).
+type FailureKind string
+
+const (
+	// FailureKindProviderRejected is the one definitive refusal: the Provider
+	// answered that it will not issue the credential (AC-ORDER-010).
+	FailureKindProviderRejected FailureKind = "provider_rejected"
+)
+
+func (k FailureKind) String() string { return string(k) }
+
 // Order is the paid purchase of one Product for one Captive Session. The three
 // price columns are the snapshot taken at checkout: a later margin or base-price
 // change never rewrites them (REQ-CATALOG-002). The unique
@@ -42,6 +55,10 @@ type Order struct {
 	Margin     int64       `json:"margin" gorm:"not null"`
 	FinalPrice int64       `json:"final_price" gorm:"not null"`
 	Status     OrderStatus `json:"status" gorm:"size:20;not null;default:paid"`
+	// FailureKind is set by the definitive-rejection write and by no other
+	// transition. It is internal: the Order body the contract publishes does not
+	// carry it.
+	FailureKind string `json:"-" gorm:"size:40"`
 	// IdempotencyKey claims one checkout intent per Account. The second half of
 	// the unique index is in the tag above.
 	IdempotencyKey string `json:"idempotency_key" gorm:"size:128;not null;uniqueIndex:idx_orders_account_idempotency,priority:2"`

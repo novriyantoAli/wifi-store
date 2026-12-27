@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
 	providerRepository "vibe-ddd-golang/internal/application/provider/repository"
@@ -16,6 +15,7 @@ import (
 	"vibe-ddd-golang/internal/application/store/repository"
 	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
+	"vibe-ddd-golang/internal/pkg/helper/convert"
 	"vibe-ddd-golang/internal/pkg/helper/idgen"
 	"vibe-ddd-golang/internal/pkg/portals"
 	"vibe-ddd-golang/internal/pkg/response"
@@ -35,6 +35,48 @@ type ProviderLookup interface {
 // Fx matches exact types, so this binding is what makes the graph buildable.
 func NewProviderLookup(repo providerRepository.ProviderRepository) ProviderLookup {
 	return repo
+}
+
+// OrderView is the Order + credential projection API-STORE-003 renders. It is
+// built by the order domain, which owns the Order and the rule that a credential
+// is shown only while the Order is active and only to its owning session; store
+// maps it into its own DTO and adds nothing.
+type OrderView struct {
+	ID           uint
+	Status       string
+	ProductID    uint
+	ProductName  string
+	ProviderKey  string
+	ProviderName string
+	Credential   *CredentialView
+}
+
+// CredentialView is the decrypted hotspot login. It exists only in the response
+// of the session that paid (AC-ORDER-015, AC-ORDER-017).
+type CredentialView struct {
+	Username string
+	Password string
+}
+
+// ErrNoOrder is the port's absence sentinel: the session has no Order, which
+// API-STORE-003 renders as `"order": null`. It is exported so the order domain's
+// implementation answers exactly this value, and store maps it once.
+var ErrNoOrder = errors.New("captive session has no order")
+
+// OrderGateway is the consumer-defined port order.Module implements. Store asks
+// by its own identity — the Captive Session id — so it can never address another
+// session's Order, and the credential filter stays in the domain that owns the
+// Order status.
+type OrderGateway interface {
+	// ViewForSession returns nil when the session has no Order.
+	ViewForSession(ctx context.Context, sessionID string) (*OrderView, error)
+	// BindCredential rewrites the session's credential binding inside the caller's
+	// transaction and reports whether the Provider needs a delivery afterwards. It
+	// is a no-op when the session has no live credential.
+	BindCredential(ctx context.Context, sessionID, mac string) (bool, error)
+	// DeliverCredential re-upserts the binding after the transaction committed. A
+	// delivery is an external side effect, so it runs after the commit (ADR 0002).
+	DeliverCredential(ctx context.Context, sessionID string) error
 }
 
 // StoreService owns the captive session: the row that lets an unauthenticated
@@ -59,15 +101,19 @@ type StoreService interface {
 type storeService struct {
 	repo      repository.CaptiveSessionRepository
 	providers ProviderLookup
+	orders    OrderGateway
 	config    *config.Config
+	tx        database.Transactor
 	logger    *zap.Logger
 }
 
 func NewStoreService(
 	repo repository.CaptiveSessionRepository, providers ProviderLookup,
-	cfg *config.Config, logger *zap.Logger,
+	orders OrderGateway, cfg *config.Config, tx database.Transactor, logger *zap.Logger,
 ) StoreService {
-	return &storeService{repo: repo, providers: providers, config: cfg, logger: logger}
+	return &storeService{
+		repo: repo, providers: providers, orders: orders, config: cfg, tx: tx, logger: logger,
+	}
 }
 
 // maxUserAgentLength is the captive_sessions.user_agent width. The header is
@@ -102,7 +148,7 @@ func (s *storeService) OpenSession(
 		ID:            idgen.New(idgen.PrefixCaptiveSession),
 		ProviderID:    provider.ID,
 		PortalRuntime: runtime,
-		UserAgent:     truncateRunes(userAgent, maxUserAgentLength),
+		UserAgent:     convert.TruncateRunes(userAgent, maxUserAgentLength),
 		ClientMAC:     mac,
 		ClientIP:      ip,
 		ExpiresAt:     time.Now().Add(s.config.Marketplace.CaptiveSessionTTL),
@@ -131,15 +177,49 @@ func (s *storeService) SessionStatus(
 		return nil, err
 	}
 
+	view, err := s.orders.ViewForSession(ctx, session.ID)
+	if err != nil && !errors.Is(err, ErrNoOrder) {
+		return nil, err
+	}
+	if errors.Is(err, ErrNoOrder) {
+		view = nil
+	}
+
 	return &dto.SessionStatusResponse{
 		SessionID:      session.ID,
 		PortalRuntime:  session.PortalRuntime.String(),
 		HandoffAllowed: session.PortalRuntime.HandoffAllowed(),
 		ExpiresAt:      session.ExpiresAt,
-		// A session with no Order is exactly what the contract's "session live, no
-		// Order" row describes. order is T-007's to fill.
-		Order: nil,
+		Order:          sessionOrder(view),
 	}, nil
+}
+
+// sessionOrder projects the gateway's view. A session with no Order is the
+// contract's "order: null" row; a credential is carried only when the view has
+// one, which the order domain decided (AC-ORDER-015, AC-ORDER-017).
+func sessionOrder(view *OrderView) *dto.SessionOrder {
+	if view == nil {
+		return nil
+	}
+	order := &dto.SessionOrder{
+		ID:     view.ID,
+		Status: view.Status,
+		Product: dto.SessionProduct{
+			ID:   view.ProductID,
+			Name: view.ProductName,
+		},
+		Provider: dto.SessionProvider{
+			Key:  view.ProviderKey,
+			Name: view.ProviderName,
+		},
+	}
+	if view.Credential != nil {
+		order.Credential = &dto.OrderCredential{
+			Username: view.Credential.Username,
+			Password: view.Credential.Password,
+		}
+	}
+	return order
 }
 
 func (s *storeService) Rebind(
@@ -155,11 +235,35 @@ func (s *storeService) Rebind(
 
 	// The expiry instant and the budget travel into the statement as preconditions,
 	// so a session that expires or runs out between this read and the write still
-	// cannot be re-bound (design.md:235).
-	rebinds, err := s.repo.Rebind(
-		ctx, sessionID, mac, ip, s.config.Marketplace.RebindBudget, time.Now())
+	// cannot be re-bound (design.md, Re-bind). The credential binding is written in the
+	// same transaction, so a failed update does not spend a re-bind on a row that
+	// still points at the old address.
+	var rebinds int
+	var deliver bool
+	err = s.tx.Transaction(ctx, func(txCtx context.Context) error {
+		count, err := s.repo.Rebind(
+			txCtx, sessionID, mac, ip, s.config.Marketplace.RebindBudget, time.Now())
+		if err != nil {
+			return mapRebindError(err)
+		}
+		rebinds = count
+		var bindErr error
+		deliver, bindErr = s.orders.BindCredential(txCtx, sessionID, mac)
+		return bindErr
+	})
 	if err != nil {
+		if appErr, ok := response.As(err); ok {
+			return nil, appErr
+		}
 		return nil, mapRebindError(err)
+	}
+	// Delivery is an external side effect and cannot roll back; it runs after the
+	// commit, and a failure leaves the stored binding for the retry sweep.
+	if deliver {
+		if err := s.orders.DeliverCredential(ctx, sessionID); err != nil {
+			s.logger.Warn("Credential redelivery after re-bind failed",
+				zap.String("session_id", sessionID), zap.Error(err))
+		}
 	}
 
 	remaining := s.config.Marketplace.RebindBudget - rebinds
@@ -270,13 +374,4 @@ func mapRebindError(err error) error {
 	default:
 		return response.NewInternalServerException("failed to rebind session").WithCause(err)
 	}
-}
-
-// truncateRunes bounds a header to a column width counted in characters, so a
-// 512-byte limit never cuts a multi-byte character in half.
-func truncateRunes(value string, limit int) string {
-	if utf8.RuneCountInString(value) <= limit {
-		return value
-	}
-	return string([]rune(value)[:limit])
 }

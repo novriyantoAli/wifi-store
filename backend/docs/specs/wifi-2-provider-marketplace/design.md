@@ -4,10 +4,10 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Requirements revision**: 2
-- **Contract revision**: 12
+- **Contract revision**: 16
 - **Requirements status**: Approved
 - **Contract status**: Approved
-- **Design revision**: 3
+- **Design revision**: 7
 - **Status**: Approved
 
 ## Architecture References
@@ -76,6 +76,8 @@ flowchart TD
   Catalog --> Provider
   Store["store.service (captive sessions)"] --> Provider
   Store --> Catalog
+  Store --> OrderPort["store.OrderGateway (consumer port)"]
+  OrderPort -.->|"implemented by"| Order
 ```
 
 Rules this view enforces:
@@ -84,6 +86,9 @@ Rules this view enforces:
 - `order.service` is the only writer of `orders`, `order_events`, and the Wallet debit for checkout.
 - The acknowledgement handler in `provisioning` depends on `ResultSink`, registered by `order` in
   `providers.go`; `provider` and `wallet` are leaves.
+- `store` reads the Order and asks for the credential binding through its own `OrderGateway`, which
+  `order.Module` implements: `store` never imports `order`, and the credential-visible-while-active
+  rule stays beside the Order status.
 
 ## Repository Alignment
 
@@ -144,7 +149,7 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
 | `catalog.Create`, `Update`, `Storefront`, `SetProviderMargin`, `SetProductMargin`, `Price` | provider/admin/public handlers; `Price` is called by `order.Checkout` | reads `provider` for approval and margin; `Price` returns the `PriceQuote` — the `PriceSnapshot` an Order stores beside the live facts checkout gates and renders on — so the rule is not duplicated |
 | `store.OpenSession`, `SessionStatus`, `Rebind` | public handlers | reads `provider`, `catalog`, and (for status) the Order + credential view owned by `order` |
 | `wallet.RequestTopUp`, `HandleCallback`, `Get`, `ManualTopUp`, `Adjust` | wallet, CS, and callback handlers | callback verifies the signature in `pkg/tripay`, then one transaction |
-| `order.Checkout`, `Cancel`, `Get`, `List`, `Refund` | order and CS handlers | one transaction over `wallet` debit + `order` + `provisioning.Prepare`; then dispatch outside it |
+| `order.Checkout`, `Cancel`, `Get`, `List`, `Refund` | order and CS handlers | one transaction over `wallet` debit + `order` + timeline; `provisioning.Prepare` and `Dispatch` then run outside it |
 | `provisioning.Prepare`, `Dispatch`, `Acknowledge`, `PullScript` | `order` and provider handlers | `Acknowledge` calls `ResultSink`, which credits `wallet` and settles the Order |
 | `settlement.RequestWithdrawal`, `Decide`, `Balance` | provider/admin handlers | reserves `wallet` entries |
 
@@ -156,10 +161,12 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
 3. Resolve the Captive Session; reject when expired or owned by another Provider.
 4. **Inside one transaction**: insert the Order with its snapshot (the debit entry names its id),
    then debit the Wallet — the wallet move locks the ledger owner, re-reads the balance, and refuses
-   a shortfall — and append the first timeline row. The credential is `T-008`'s: provisioning
-   inserts it, so checkout commits the Order, the debit, and the timeline only.
-5. **Outside the transaction**: dispatch through the adapter. A gRPC accept returns `active`; a pull
-   Provider returns `provisioning`; an adapter error leaves `provisioning` and schedules a retry.
+   a shortfall — and append the first timeline row. Checkout commits the Order, the debit, and the
+   timeline only; the credential is provisioning's row.
+5. **Outside the transaction**: `provisioning.Prepare` writes the one credential (username, sealed
+   password, Product `profile_ref`, the Captive Session's MAC), then `provisioning.Dispatch` attempts
+   delivery. A gRPC accept returns `active`; a pull Provider returns `provisioning`; an adapter error
+   leaves `provisioning` and schedules a retry.
 
 **Cancellation** (`order.Cancel`), before dispatch only:
 
@@ -189,7 +196,7 @@ Tables (all with `created_at`/`updated_at`; soft delete only where history is re
 | `topups` | `reference` unique; `account_id`; `amount`; `status`; `qr_string`; `expires_at`; `paid_at`; `gateway_reference` unique nullable; `raw_payload` jsonb |
 | `orders` | `account_id`; `provider_id`; `product_id`; `captive_session_id`; `base_price`; `margin`; `final_price`; `status`; `idempotency_key`; unique `(account_id, idempotency_key)`; `failure_kind` (added by `T-008` with the rejection path that writes it) |
 | `order_events` | `order_id`; `status`; `note`; `at` |
-| `credentials` | `order_id` unique; `username` unique; `password_ciphertext`; `provider_id`; `bound_mac`; `acknowledged_at`; `attempts`; `last_error` |
+| `credentials` | `order_id` unique; `username` unique; `password_ciphertext`; `provider_id`; `profile_ref`; `bound_mac`; `acknowledged_at` (either Provider answer); `closed_at` (canceled before an answer); `exhausted_at`; `attempts`; `last_error`; `next_attempt_at` |
 | `withdrawals` | `provider_id`; `amount`; `status`; `requested_by`; `decided_by`; `decided_at`; `idempotency_key` unique per Provider |
 | `withdrawal_claims` | `withdrawal_id`; `ledger_entry_id` unique (an entry is claimed by at most one withdrawal) |
 
@@ -228,11 +235,23 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 - **Wallet shortfall** (`AC-WALLET-002`): rejected before any write; no Order row exists afterwards.
 - **Adapter unavailable** (`AC-ORDER-011`): recorded on the credential row and the timeline, Order
   stays `provisioning`, retry scheduled with backoff; the response is still `201` with the current
-  status, never `5xx`.
+  status, never `5xx`. A transport failure and an unrecognized answer both take this path, because
+  only a definitive rejection may refund.
+- **Provisioning failure after the payment commit**: checkout logs it and answers the stored Order,
+  never a `5xx`. A process that dies between the commit and `Prepare` leaves a `paid` Order with no
+  credential row and no retry candidate; support resolves it, and `T-008` records the gap.
 - **Adapter definitive rejection** (`AC-ORDER-010`): one transaction sets `rejected`, writes the
-  Wallet refund entry, and leaves the Provider ledger untouched.
+  Wallet refund entry, and leaves the Provider ledger untouched. A rejection that arrives after the
+  retry window already moved the Order to `manual_review` is `409 CONFLICT`: `API-PROV-007` refuses
+  an Order that is not awaiting provisioning, and only a Customer Service decision moves money from
+  that state.
 - **Retry window exhausted** (`AC-ORDER-012`): `manual_review` and an alert log; no automatic money
-  movement.
+  movement. The credential stays open so a late acknowledgement can still move the Order to `active`,
+  matching [Diagram 0002](../../diagram/0002-order-and-credential-state-model.md).
+- **Active period elapsed** (`AC-ORDER-018`): the period is a Provider-declared specification (D02),
+  and D14 makes the marketplace record that declaration without policing it, so no clock computes
+  `active → expired`. A stored `expired` Order renders `expired` with no credential and nothing is
+  revoked on the router; the deviation is recorded on `T-008`.
 - **Tripay callback anomalies** (`AC-WALLET-006`–`AC-WALLET-010`): rejected before the wallet write,
   stored raw for dispute; a duplicate is a `200` no-op.
 - **Acknowledged twice** (`AC-ORDER-009`): the credential unique key means the second acknowledgement
@@ -250,18 +269,27 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
   SQLite.
 - **Provisioning** — one credential per Order (`credentials.order_id` unique). Retries read it and
   re-dispatch the same username/password, so duplicate router users are impossible for a correct
-  upsert-by-username adapter (`AC-ORDER-009`).
+  upsert-by-username adapter (`AC-ORDER-009`). The retry sweep runs every
+  `marketplace.provisioning_retry_interval` (default 30 s, requirements D16's ceiling), backs off per
+  attempt, and measures the window from the credential's UTC `created_at`.
 - **Acknowledgement** — `acknowledged_at` is claimed with a conditional update
-  (`WHERE acknowledged_at IS NULL`); the loser sees `already_acknowledged`, and the earning entry's
-  unique `(owner_type, owner_id, reference_type, reference_id, kind)` makes a second credit
-  impossible even under a bug.
+  (`WHERE acknowledged_at IS NULL`) for either Provider answer; the loser sees
+  `already_acknowledged`, and the earning entry's unique
+  `(owner_type, owner_id, reference_type, reference_id, kind)` makes a second credit impossible even
+  under a bug. `closed_at` is the service's own retirement (a cancel before dispatch), so a
+  credential retired that way has no Provider answer and answers `409` rather than a repeat.
 - **Top-Up credit** — `topups.gateway_reference` unique plus the ledger unique key make a double
   callback harmless (`AC-WALLET-008`).
 - **Withdrawal** — `withdrawal_claims.ledger_entry_id` unique plus `FOR UPDATE` on candidate entries;
   concurrent requests cannot claim the same earning (`AC-SETTLE-010`), proved by
   `TestWithdrawal_ConcurrentClaimsPostgres`.
 - **Re-bind** — the counter increments in the same statement that rewrites `client_mac`
-  (`AC-STORE-008`), avoiding a read-then-write race.
+  (`AC-STORE-008`), avoiding a read-then-write race. The statement and the credential's binding are
+  one transaction, so a failed credential update does not spend a re-bind on the old address. The
+  Provider delivery runs after that commit (ADR 0002: an external side effect cannot roll back), and
+  a failed delivery leaves the stored binding for the retry sweep. For a pull Provider whose
+  credential the router already answered, the credential is reopened (`acknowledged_at` cleared) so
+  the next document serves the new MAC with the same password (`AC-ORDER-016`).
 - **Narrow writes** — every write on the Provider and Product aggregates names its columns, so one
   operation cannot carry a value it read earlier back over another's (ADR 0007). The precondition
   travels from the service as a parameter (`ProductPatch.StatusFrom`,
@@ -294,7 +322,9 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
   every entry, so no adjustment is unattributable (`AC-WALLET-012`, `AC-WALLET-013`).
 - Credential passwords use `secretbox` (AES-256-GCM) with an associated-data binding to the Order id,
   so a copied ciphertext cannot be replayed onto another Order; plaintext exists only in memory
-  during dispatch and in the owning session's response.
+  during dispatch and in the owning session's response. The credential is attached to a status body
+  by the order domain's implementation of store's `OrderGateway`, and only while the Order is
+  `active`; another session's read finds no Order (`AC-ORDER-015`, `AC-ORDER-017`).
 - The Tripay callback verifies HMAC over the **raw** body before any parsing side effect; the private
   key is configuration, never logged.
 - The provisioning pull token is compared by hash, is rotatable, and is separate from any access
@@ -395,17 +425,17 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-ORDER-004` | unit | `TestCheckout_IdempotencyConflict` |
 | `AC-ORDER-005` | PostgreSQL (`T-013`) | `TestCheckout_ConcurrentIdempotencyPostgres` |
 | `AC-ORDER-006` | unit + repository | `TestCheckout_CredentialStoredEncrypted` |
-| `AC-ORDER-007` | integration | `TestCheckout_GrpcAdapterReturnsActive` |
-| `AC-ORDER-008` | integration | `TestCheckout_PullAdapterReturnsProvisioning` |
+| `AC-ORDER-007` | service + repository | `TestCheckout_GrpcAdapterReturnsActive` |
+| `AC-ORDER-008` | service + repository | `TestCheckout_PullAdapterReturnsProvisioning` |
 | `AC-ORDER-009` | unit | `TestProvisioning_RetryReusesCredential` |
-| `AC-ORDER-010` | integration | `TestProvisioning_DefinitiveRejectionRefundsOnce` |
-| `AC-ORDER-011` | integration | `TestProvisioning_TimeoutKeepsOrderProvisioning` |
-| `AC-ORDER-012` | integration | `TestProvisioning_RetryWindowExhausted` |
+| `AC-ORDER-010` | service + repository | `TestProvisioning_DefinitiveRejectionRefundsOnce` |
+| `AC-ORDER-011` | service + repository | `TestProvisioning_TimeoutKeepsOrderProvisioning` |
+| `AC-ORDER-012` | service + repository | `TestProvisioning_RetryWindowExhausted` |
 | `AC-ORDER-013` | integration | `TestCancel_BeforeDispatchRefunds`, `TestCancel_AnswersFromCommittedFacts` |
 | `AC-ORDER-014` | integration | `TestCancel_AfterDispatchConflicts`, `TestCancel_LostRaceToDispatchConflicts`, `TestCancel_LostRaceAnswersFromStoredRow` |
-| `AC-ORDER-015` | integration | `TestSessionStatus_CredentialOnlyForOwningSession` |
-| `AC-ORDER-016` | integration | `TestRebind_UpdatesCredentialBinding` |
-| `AC-ORDER-017` | integration | `TestSessionStatus_NoCredentialBeforeActive` |
+| `AC-ORDER-015` | service + repository | `TestSessionStatus_CredentialOnlyForOwningSession`, `TestSessionStatus_ProjectsTheOrderAndCredential` |
+| `AC-ORDER-016` | service + repository | `TestRebind_UpdatesCredentialBinding`, `TestRebind_ReopensAnAnsweredPullCredential`, `TestRebind_RecordsTheNewCredentialBinding`, `TestRebind_CredentialFailureRollsBackTheBudget` |
+| `AC-ORDER-017` | service + repository | `TestSessionStatus_NoCredentialBeforeActive`, `TestSessionStatus_OrderWithoutCredentialRendersNone` |
 | `AC-ORDER-018` | unit | `TestOrder_ExpiresAfterActivePeriod` |
 | `AC-ORDER-019` | integration | `TestOrderTimeline_VisibleToOwnerAndCustomerService` |
 | `AC-ORDER-020` | unit | `TestLogs_CarryNoCredentialOrAdapterSecret` |

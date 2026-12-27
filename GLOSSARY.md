@@ -149,8 +149,15 @@ _Avoid_: Reversal, chargeback, cashback
 **Order Status**:
 The closed set an **Order** moves through: `paid`, `provisioning`, `active`, `expired`, `rejected`,
 `cancelled`, `manual_review`. Checkout writes `paid`, cancellation writes `cancelled`, and
-provisioning (`T-008`) writes the rest.
+provisioning writes the rest.
 _Avoid_: Order state, phase, status code
+
+**Provisioning**:
+Placing an **Order**'s **Hotspot Credential** at its **Provider**, either through a synchronous gRPC
+call or by the Provider's router fetching a pull document and acknowledging what it applied. One
+credential is generated per Order and retried with the same username and password inside the retry
+window; only a definitive rejection refunds the **Wallet**.
+_Avoid_: Fulfillment, activation
 
 **Transfer**:
 Money moved from one **Wallet** to another.

@@ -87,6 +87,7 @@ type ProviderSwitchesResponse struct {
 // and a frozen settlement never blocks delivery.
 type ProvisioningConfig struct {
 	ProviderID             uint
+	ProviderKey            string
 	AdapterKind            string
 	AdapterEndpoint        string
 	CertificateFingerprint *string

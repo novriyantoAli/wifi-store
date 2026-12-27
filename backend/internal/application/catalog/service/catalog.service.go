@@ -284,6 +284,7 @@ func (s *catalogService) Price(
 		ProviderID:    product.ProviderID,
 		ProductName:   product.Name,
 		ProductStatus: product.Status.String(),
+		ProfileRef:    product.ProfileRef,
 		ProviderKey:   provider.Key,
 		ProviderName:  provider.Name,
 	}, nil

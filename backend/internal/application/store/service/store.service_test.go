@@ -17,12 +17,12 @@ import (
 	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/common/params"
 	"vibe-ddd-golang/internal/config"
+	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/response"
 	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 const (
@@ -37,13 +37,47 @@ const (
 		"CaptiveNetworkSupport-357.1.1 wispr"
 )
 
+// fakeOrders is the order.Module side of store's port. The default answers "no
+// Order", which is the T-006 state every existing test expects.
+type fakeOrders struct {
+	views     map[string]*service.OrderView
+	rebound   []string
+	delivered []string
+	err       error
+}
+
+func (f *fakeOrders) ViewForSession(
+	_ context.Context, sessionID string,
+) (*service.OrderView, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.views[sessionID], nil
+}
+
+func (f *fakeOrders) BindCredential(
+	_ context.Context, sessionID, mac string,
+) (bool, error) {
+	if f.err != nil {
+		return false, f.err
+	}
+	f.rebound = append(f.rebound, sessionID+"|"+mac)
+	return true, nil
+}
+
+func (f *fakeOrders) DeliverCredential(_ context.Context, sessionID string) error {
+	f.delivered = append(f.delivered, sessionID)
+	return nil
+}
+
 type harness struct {
 	svc       service.StoreService
 	sessions  repository.CaptiveSessionRepository
 	providers providerRepository.ProviderRepository
-	db        *gorm.DB
+	db        *database.Database
 	cfg       *config.Config
 	ownerID   uint
+	orders    *fakeOrders
 }
 
 func newHarness(t *testing.T) *harness {
@@ -60,12 +94,15 @@ func newHarness(t *testing.T) *harness {
 	cfg.Marketplace.CaptiveSessionTTL = 30 * time.Minute
 	cfg.Marketplace.RebindBudget = 2
 
+	orders := &fakeOrders{views: map[string]*service.OrderView{}}
+
 	return &harness{
 		svc: service.NewStoreService(
-			sessions, service.NewProviderLookup(providers), cfg, logger),
+			sessions, service.NewProviderLookup(providers), orders, cfg, db, logger),
+		orders:    orders,
 		sessions:  sessions,
 		providers: providers,
-		db:        db.DB,
+		db:        db,
 		cfg:       cfg,
 	}
 }
@@ -400,4 +437,88 @@ func TestSessionStatus_ExpiredGone(t *testing.T) {
 
 	_, err := h.svc.SessionStatus(context.Background(), session.ID)
 	assertCode(t, err, enum.CodeCaptiveSessionExpired)
+}
+
+// API-STORE-003: the store maps the order domain's view into the public body,
+// including the credential the gateway released, and renders no Provider-private
+// field.
+func TestSessionStatus_ProjectsTheOrderAndCredential(t *testing.T) {
+	h := newHarness(t)
+	h.seedProvider(t, "kopi-net", "Kopi Net")
+	created := h.openBrowser(t, "kopi-net")
+	h.orders.views[created.SessionID] = &service.OrderView{
+		ID:           42,
+		Status:       "active",
+		ProductID:    12,
+		ProductName:  "Harian 10 Mbps",
+		ProviderKey:  "kopi-net",
+		ProviderName: "Kopi Net",
+		Credential:   &service.CredentialView{Username: "hs_alpha", Password: "pass-alpha"},
+	}
+
+	res, err := h.svc.SessionStatus(context.Background(), created.SessionID)
+	require.NoError(t, err)
+	require.NotNil(t, res.Order)
+	assert.Equal(t, uint(42), res.Order.ID)
+	assert.Equal(t, "active", res.Order.Status)
+	assert.Equal(t, "Harian 10 Mbps", res.Order.Product.Name)
+	require.NotNil(t, res.Order.Credential)
+	assert.Equal(t, "hs_alpha", res.Order.Credential.Username)
+	assert.Equal(t, "pass-alpha", res.Order.Credential.Password)
+}
+
+// API-STORE-003 / AC-ORDER-017: a view without a credential renders none, which
+// is the store's half of "no password before active".
+func TestSessionStatus_OrderWithoutCredentialRendersNone(t *testing.T) {
+	h := newHarness(t)
+	h.seedProvider(t, "kopi-net", "Kopi Net")
+	created := h.openBrowser(t, "kopi-net")
+	h.orders.views[created.SessionID] = &service.OrderView{
+		ID: 42, Status: "provisioning", ProductID: 12, ProductName: "Harian 10 Mbps",
+		ProviderKey: "kopi-net", ProviderName: "Kopi Net",
+	}
+
+	res, err := h.svc.SessionStatus(context.Background(), created.SessionID)
+	require.NoError(t, err)
+	require.NotNil(t, res.Order)
+	assert.Equal(t, "provisioning", res.Order.Status)
+	assert.Nil(t, res.Order.Credential)
+}
+
+// API-STORE-004: the re-bind asks the order domain for the credential update in
+// the same call the budget is spent.
+func TestRebind_RecordsTheNewCredentialBinding(t *testing.T) {
+	h := newHarness(t)
+	h.seedProvider(t, "kopi-net", "Kopi Net")
+	created := h.openBrowser(t, "kopi-net")
+
+	res, err := h.svc.Rebind(context.Background(), created.SessionID, &dto.RebindRequest{
+		Client: dto.ClientAddress{MAC: "11:22:33:44:55:66", IP: "10.10.0.9"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.RebindsRemaining)
+	require.Len(t, h.orders.rebound, 1)
+	assert.Equal(t, created.SessionID+"|11:22:33:44:55:66", h.orders.rebound[0])
+	require.Len(t, h.orders.delivered, 1)
+	assert.Equal(t, created.SessionID, h.orders.delivered[0])
+}
+
+// API-STORE-004: the binding write and the budget share a transaction, so a
+// credential failure leaves the session on its previous address and spends no
+// re-bind.
+func TestRebind_CredentialFailureRollsBackTheBudget(t *testing.T) {
+	h := newHarness(t)
+	h.seedProvider(t, "kopi-net", "Kopi Net")
+	created := h.openBrowser(t, "kopi-net")
+	h.orders.err = response.NewInternalServerException("credential update failed")
+
+	_, err := h.svc.Rebind(context.Background(), created.SessionID, &dto.RebindRequest{
+		Client: dto.ClientAddress{MAC: "11:22:33:44:55:66", IP: "10.10.0.9"},
+	})
+	require.Error(t, err)
+
+	stored, readErr := h.sessions.GetByID(context.Background(), created.SessionID)
+	require.NoError(t, readErr)
+	assert.Equal(t, "aa:bb:cc:dd:ee:ff", stored.ClientMAC)
+	assert.Equal(t, 0, stored.Rebinds)
 }

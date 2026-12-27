@@ -71,6 +71,7 @@ marketplace:
   provider_hold: 168h        # 7 x 24h
   withdrawal_threshold: 100000
   provisioning_retry_window: 24h
+  provisioning_retry_interval: 30s
   margin_min: 0
   margin_max: 100000
   status_poll_interval: 3s

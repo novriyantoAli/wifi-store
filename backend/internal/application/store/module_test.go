@@ -22,6 +22,22 @@ import (
 // TestStoreModule_BuildsGraph catches fx wiring errors that compile fine: the
 // service asks for ProviderLookup, which NewProviderLookup is the only binding for,
 // so a module that forgets it fails here instead of in the booted API.
+// stubOrderGateway is the order.Module side of store's port: the composition test
+// needs a binding, not a behaviour.
+type stubOrderGateway struct{}
+
+func (stubOrderGateway) ViewForSession(
+	context.Context, string,
+) (*service.OrderView, error) {
+	return nil, nil
+}
+
+func (stubOrderGateway) BindCredential(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
+func (stubOrderGateway) DeliverCredential(context.Context, string) error { return nil }
+
 func TestStoreModule_BuildsGraph(t *testing.T) {
 	app := fx.New(
 		store.Module,
@@ -31,6 +47,8 @@ func TestStoreModule_BuildsGraph(t *testing.T) {
 			func() providerRepository.ProviderRepository {
 				return new(testutil.MockProviderRepository)
 			},
+			func() service.OrderGateway { return stubOrderGateway{} },
+			func() database.Transactor { return testutil.PassthroughTransactor{} },
 			fx.Annotate(
 				func() context.Context { return context.Background() },
 				fx.ResultTags(`name:"app_context"`),

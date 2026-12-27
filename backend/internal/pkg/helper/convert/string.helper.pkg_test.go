@@ -95,3 +95,25 @@ func TestStringToBool(t *testing.T) {
 		t.Error("Expected false for invalid bool string")
 	}
 }
+
+func TestTruncateRunes(t *testing.T) {
+	cases := []struct {
+		name  string
+		value string
+		limit int
+		want  string
+	}{
+		{"shorter", "abc", 5, "abc"},
+		{"exact", "abcde", 5, "abcde"},
+		{"multi-byte", "halo dunia", 4, "halo"},
+		{"runes not bytes", "ééé", 2, "éé"},
+		{"negative limit", "abc", -1, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := TruncateRunes(tc.value, tc.limit); got != tc.want {
+				t.Errorf("TruncateRunes(%q, %d) = %q, want %q", tc.value, tc.limit, got, tc.want)
+			}
+		})
+	}
+}

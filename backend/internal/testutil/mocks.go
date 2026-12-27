@@ -396,6 +396,16 @@ func (m *MockProviderRepository) GetByOwnerUserID(
 	return args.Get(0).(*providerEntity.Provider), args.Error(1)
 }
 
+func (m *MockProviderRepository) GetByProvisioningTokenHash(
+	ctx context.Context, hash string,
+) (*providerEntity.Provider, error) {
+	args := m.Called(ctx, hash)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerEntity.Provider), args.Error(1)
+}
+
 func (m *MockProviderRepository) GetByKey(ctx context.Context, key string) (*providerEntity.Provider, error) {
 	args := m.Called(ctx, key)
 	if args.Get(0) == nil {
@@ -499,6 +509,16 @@ func (m *MockProviderService) ProvisioningConfig(
 	ctx context.Context, providerID uint,
 ) (*providerDto.ProvisioningConfig, error) {
 	args := m.Called(ctx, providerID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*providerDto.ProvisioningConfig), args.Error(1)
+}
+
+func (m *MockProviderService) ProvisioningByToken(
+	ctx context.Context, token string,
+) (*providerDto.ProvisioningConfig, error) {
+	args := m.Called(ctx, token)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
