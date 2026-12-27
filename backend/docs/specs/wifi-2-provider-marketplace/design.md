@@ -4,10 +4,10 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Requirements revision**: 2
-- **Contract revision**: 14
+- **Contract revision**: 15
 - **Requirements status**: Approved
 - **Contract status**: Approved
-- **Design revision**: 5
+- **Design revision**: 6
 - **Status**: Approved
 
 ## Architecture References
@@ -282,10 +282,11 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
   `TestWithdrawal_ConcurrentClaimsPostgres`.
 - **Re-bind** — the counter increments in the same statement that rewrites `client_mac`
   (`AC-STORE-008`), avoiding a read-then-write race. The statement and the credential's binding are
-  one transaction, so a failed credential update does not spend a re-bind on the old address. For a
-  pull Provider whose credential the router already answered, the credential is reopened
-  (`acknowledged_at` cleared) so the next document serves the new MAC with the same password
-  (`AC-ORDER-016`).
+  one transaction, so a failed credential update does not spend a re-bind on the old address. The
+  Provider delivery runs after that commit (ADR 0002: an external side effect cannot roll back), and
+  a failed delivery leaves the stored binding for the retry sweep. For a pull Provider whose
+  credential the router already answered, the credential is reopened (`acknowledged_at` cleared) so
+  the next document serves the new MAC with the same password (`AC-ORDER-016`).
 - **Narrow writes** — every write on the Provider and Product aggregates names its columns, so one
   operation cannot carry a value it read earlier back over another's (ADR 0007). The precondition
   travels from the service as a parameter (`ProductPatch.StatusFrom`,
@@ -430,7 +431,7 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-ORDER-013` | integration | `TestCancel_BeforeDispatchRefunds`, `TestCancel_AnswersFromCommittedFacts` |
 | `AC-ORDER-014` | integration | `TestCancel_AfterDispatchConflicts`, `TestCancel_LostRaceToDispatchConflicts`, `TestCancel_LostRaceAnswersFromStoredRow` |
 | `AC-ORDER-015` | service + repository | `TestSessionStatus_CredentialOnlyForOwningSession`, `TestSessionStatus_ProjectsTheOrderAndCredential` |
-| `AC-ORDER-016` | service + repository | `TestRebind_UpdatesCredentialBinding`, `TestRebind_ReopensAnAnsweredPullCredential`, `TestRebind_RecordsTheNewCredentialBinding` |
+| `AC-ORDER-016` | service + repository | `TestRebind_UpdatesCredentialBinding`, `TestRebind_ReopensAnAnsweredPullCredential`, `TestRebind_RecordsTheNewCredentialBinding`, `TestRebind_CredentialFailureRollsBackTheBudget` |
 | `AC-ORDER-017` | service + repository | `TestSessionStatus_NoCredentialBeforeActive`, `TestSessionStatus_OrderWithoutCredentialRendersNone` |
 | `AC-ORDER-018` | unit | `TestOrder_ExpiresAfterActivePeriod` |
 | `AC-ORDER-019` | integration | `TestOrderTimeline_VisibleToOwnerAndCustomerService` |

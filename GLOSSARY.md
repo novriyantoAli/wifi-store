@@ -157,7 +157,7 @@ Placing an **Order**'s **Hotspot Credential** at its **Provider**, either throug
 call or by the Provider's router fetching a pull document and acknowledging what it applied. One
 credential is generated per Order and retried with the same username and password inside the retry
 window; only a definitive rejection refunds the **Wallet**.
-_Avoid_: Fulfillment, activation, delivery
+_Avoid_: Fulfillment, activation
 
 **Transfer**:
 Money moved from one **Wallet** to another.
