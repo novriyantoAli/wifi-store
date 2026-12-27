@@ -1121,7 +1121,7 @@ New operation.
 | Location | Name | Type | Required | Validation |
 |---|---|---|---:|---|
 | header | `Idempotency-Key` | string | Yes | 8–128 characters |
-| body | `amount` | integer | Yes | `>= 100000` (configured threshold) and `<= available` |
+| body | `amount` | integer | Yes | `>= 100000` (configured threshold), `<= available`, and exactly coverable by whole unclaimed available earnings |
 
 ### Success
 
@@ -1145,6 +1145,9 @@ the same `amount`.
   `amount` is exactly the sum it reserved; an amount the whole available earnings cannot hit exactly
   is refused rather than rounded ([ADR 0010](../../adr/0010-reserve-whole-earnings-and-pay-what-was-reserved.md)).
   Concurrent requests cannot reserve the same earnings (`AC-SETTLE-010`).
+- A repeated `Idempotency-Key` is answered from the stored withdrawal before the hold, threshold,
+  balance, and switch checks run, so a Provider frozen after its request still receives the stored
+  answer.
 - No money moves; only a request is recorded.
 
 ### Compatibility
@@ -1212,8 +1215,8 @@ New operation.
 | 13 | `API-PROV-006` documents its success body as the document itself rather than the envelope, and adds `400 INVALID_PAYLOAD` for a `format` outside `rsc`/`json`; `API-PROV-007`'s idempotency note names both Provider answers as terminal while a credential the service retired before any answer answers `409` | **Breaking for a client that read the success body as `{requestId, code, data}`**: the document-only body was already what the operation's success table described, and revision 13 states the exception; the new `400` row documents a refusal a caller could already provoke. No existing success status, failure status, or payload for `API-PROV-007` changes |
 | 14 | `API-PROV-006` describes the document as one idempotent create-or-update block per unanswered credential instead of "one line"; `API-PROV-007`'s failure table names the cross-Provider credential refusal as a `409`; `API-STORE-004` states that an answered pull credential is reopened so the next document carries the new binding | **Non-breaking for clients**: the document shape is the one revision 13 already pinned, the cross-Provider answer was already a `409 CONFLICT` in the vocabulary, and `API-STORE-004` adds a guarantee to an operation with no changed request or success shape |
 | 15 | `API-PROV-007` lists `403 FORBIDDEN` for a rejected or removed Provider, which the token check already answers and revision 13 left out of the failure table | **Non-breaking for clients**: the status was already produced; the row now documents it, matching `API-PROV-006` |
-| 17 | `API-SETTLE-002` documents its `200` replay of the same key and amount, the whole-earning reservation that makes the recorded `amount` exactly the requested one, and the `SETTLEMENT_BLOCKED` refusal for an amount the available entries cannot cover exactly ([ADR 0010](../../adr/0010-reserve-whole-earnings-and-pay-what-was-reserved.md)); `API-SETTLE-001`'s totals and `API-PROV-005`'s embedded balance now come from the same derivation | **Additive for clients**: the operation is new in this feature; the added `200` is a success a repeated key now receives instead of a second `201`, and no existing status, code, or body changes |
 | 16 | The two 403 rows say "Provider rejected": a removed Provider no longer resolves the token at all, so it answers `401`, and no removal state exists. `API-PROV-007` states that a gRPC Provider's answer is the synchronous dispatch result, not a call to this route, and that idempotency is keyed by `(order_id, username)` with the first answer final | **Non-breaking for clients**: both statuses were already what the code answered; the rows and the idempotency sentence now match it. No success payload or status changes |
+| 17 | `API-SETTLE-002` documents its `200` replay of the same key and amount, the whole-earning reservation that makes the recorded `amount` exactly the requested one, and the `SETTLEMENT_BLOCKED` refusal for an amount the available entries cannot cover exactly ([ADR 0010](../../adr/0010-reserve-whole-earnings-and-pay-what-was-reserved.md)); `API-SETTLE-001`'s totals and `API-PROV-005`'s embedded balance now come from the same derivation | **Additive for clients**: the operation is new in this feature; the added `200` is a success a repeated key now receives instead of a second `201`, and no existing status or code changes; `API-PROV-005`'s four totals now carry the derived values instead of zero, which is a value change in an existing field, not a shape change |
 
 ## Contract Traceability
 

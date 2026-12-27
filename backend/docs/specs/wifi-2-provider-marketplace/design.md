@@ -79,10 +79,9 @@ flowchart TD
   Store --> Catalog
   Store --> OrderPort["store.OrderGateway (consumer port)"]
   OrderPort -.->|"implemented by"| Order
-  Settlement --> OrderPort2["settlement.PendingGateway (consumer port)"]
-  OrderPort2 -.->|"implemented by"| Order
-  Provider --> BalancePort["provider.BalanceGateway (consumer port)"]
-  BalancePort -.->|"implemented by"| Settlement
+  Settlement --> PendingPort["settlement.PendingGateway (consumer port)"]
+  PendingPort -.->|"implemented by"| Order
+  Settlement --> Provider
 ```
 
 Rules this view enforces:
@@ -90,7 +89,9 @@ Rules this view enforces:
 - `provider`, `catalog`, `wallet`, `settlement`, `store`, and `provisioning` never import `order`.
 - `order.service` is the only writer of `orders`, `order_events`, and the Wallet debit for checkout.
 - The acknowledgement handler in `provisioning` depends on `ResultSink`, registered by `order` in
-  `providers.go`; `provider` and `wallet` are leaves.
+  `providers.go`; `wallet` and `provider` are leaves. `settlement` reads the pending figure
+  through a port `order.Module` implements, asks `provider` for the withdrawable gate, and fills
+  `provider.BalanceGateway`, so neither `provider` nor `order` imports `settlement`.
 - `store` reads the Order and asks for the credential binding through its own `OrderGateway`, which
   `order.Module` implements: `store` never imports `order`, and the credential-visible-while-active
   rule stays beside the Order status.
@@ -189,7 +190,9 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
 
 ### Persistence
 
-Tables (all with `created_at`/`updated_at`; soft delete only where history is required):
+Tables (all with `created_at`/`updated_at`, except `provider_members` and `withdrawal_claims`,
+which record only `created_at` because a row is never edited; soft delete only where history is
+required):
 
 | Table | Key columns and constraints |
 |---|---|
@@ -223,8 +226,12 @@ are `paid`, `provisioning`, or `manual_review`, read through the order port. A n
 representable and blocks withdrawals.
 
 A withdrawal reserves whole earnings, oldest first, and succeeds only when their total equals the
-requested amount and meets the threshold; otherwise nothing is reserved. The stored amount is
-therefore the requested amount and the paid amount ([ADR 0010](../../adr/0010-reserve-whole-earnings-and-pay-what-was-reserved.md)).
+requested amount and meets the threshold; otherwise nothing is reserved. The scan skips an earning
+it cannot fit and continues, so a later smaller earning can still complete the total. The stored
+amount is therefore the requested amount and the paid amount
+([ADR 0010](../../adr/0010-reserve-whole-earnings-and-pay-what-was-reserved.md)). A repeated
+idempotency key is answered from the stored row before the policy runs, so a freeze or a changed
+balance after the request does not change its answer.
 `API-SETTLE-002` requires an idempotency key: the same key and amount answers `200` with the stored
 withdrawal, and the same key with another amount is `409 IDEMPOTENCY_CONFLICT`.
 
