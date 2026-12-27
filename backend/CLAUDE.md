@@ -94,7 +94,7 @@ internal/application/user  | REFERENCE domain — mirror this                   
 internal/application/payment | 2nd example; cross-domain dep on user            | same shape
 internal/application/provider | marketplace Provider aggregate: applications, decisions, switches (wifi-2) | entity, dto, repository, service, handler, scope.go, module.go
 internal/application/catalog | marketplace Products, one visible price, public Storefront (wifi-2) | entity, dto, repository, service, handler, module.go
-internal/application/wallet | marketplace ledger, derived Wallet, checkout debit (wifi-2) | entity, repository, service, handler, module.go
+internal/application/wallet | marketplace ledger, derived Wallet, checkout debit (wifi-2) | entity, repository, service, handler, wallettest (service double), module.go
 internal/application/store | marketplace captive sessions (wifi-2)              | entity, dto, repository, service (RequireLive), handler, module.go
 internal/application/order | marketplace checkout, timeline, cancellation (wifi-2) | entity, dto, repository, service, handler, ordertest (service double), module.go
 internal/application/provisioning | marketplace credentials + adapters (wifi-2)  | module.go
