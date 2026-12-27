@@ -786,8 +786,9 @@ func TestCancel_IsIdempotent(t *testing.T) {
 // conditional move, without needing a second connection.
 type staleReadRepo struct {
 	repository.OrderRepository
-	stale *entity.Order
-	once  bool
+	stale  *entity.Order
+	once   bool
+	served bool
 }
 
 func (r *staleReadRepo) GetByAccountAndID(
@@ -796,6 +797,7 @@ func (r *staleReadRepo) GetByAccountAndID(
 	if !r.once {
 		r.once = true
 		if r.stale != nil {
+			r.served = true
 			return r.stale, nil
 		}
 	}
@@ -822,6 +824,7 @@ func TestCancel_LostRaceToDispatchConflicts(t *testing.T) {
 		Where("id = ?", order.ID).Update("status", entity.OrderStatusProvisioning).Error)
 
 	res, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{})
+	require.True(t, reads.served, "the stale read is what stages the window this test names")
 	assert.Nil(t, res)
 	assertCode(t, err, enum.CodeConflict)
 
@@ -858,6 +861,7 @@ func TestCancel_LostRaceAnswersFromStoredRow(t *testing.T) {
 	}))
 
 	res, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{})
+	require.True(t, reads.served, "the stale read is what stages the window this test names")
 	require.NoError(t, err)
 	assert.False(t, res.Refunded, "the winner's refund is the only one")
 	assert.Equal(t, entity.OrderStatusCanceled.String(), res.Status)

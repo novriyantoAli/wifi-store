@@ -325,20 +325,14 @@ func (s *orderService) Cancel(
 		return nil, response.NewBadRequestException("reason must be at most 200 characters")
 	}
 
-	order, err := s.repo.GetByAccountAndID(ctx, accountID, orderID)
+	order, err := s.readOrder(ctx, accountID, orderID)
 	if err != nil {
-		if database.IsNotFound(err) {
-			return nil, response.NewNotFoundException("order not found")
-		}
-		return nil, response.NewInternalServerException("failed to read order").WithCause(err)
-	}
-	if order.Status == entity.OrderStatusCanceled {
-		// A repeated cancel is a success and writes nothing (API-ORDER-002). The
-		// refund already happened, so this answer reports refunded: false.
-		return s.canceledResponse(ctx, order)
+		return nil, err
 	}
 	if order.Status != entity.OrderStatusPaid {
-		return nil, cancelWindowClosed()
+		// A repeat of a landed cancel and an Order past paid are both answered from
+		// the stored row, by the same rule the lost-race re-read uses (AC-ORDER-014).
+		return s.answerStoredCancel(ctx, order)
 	}
 
 	quote, err := s.catalog.Price(ctx, order.ProductID)
@@ -353,9 +347,13 @@ func (s *orderService) Cancel(
 			errors.Is(err, repository.ErrOrderPreconditionChanged) {
 			// A concurrent cancel moved the Order out from under this one. Its refund
 			// is committed, so this call refunded nothing and answers from the row.
-			return s.canceledElsewhere(ctx, accountID, order.ID)
+			current, readErr := s.readOrder(ctx, accountID, order.ID)
+			if readErr != nil {
+				return nil, readErr
+			}
+			return s.answerStoredCancel(ctx, current)
 		}
-		return nil, mapCancelError(err)
+		return nil, mapServiceError(err, "failed to cancel order")
 	}
 
 	// Answer from what committed: the status this transaction moved and the timeline
@@ -414,23 +412,34 @@ func (s *orderService) cancelOrder(
 	return events, refunded, err
 }
 
-// canceledElsewhere resolves a cancel that lost the conditional move, or repeated
-// one: the stored row is the answer, a canceled row is a 200 that refunded
-// nothing, and a row past paid is a conflict (API-ORDER-002, AC-ORDER-014).
-func (s *orderService) canceledElsewhere(
+// readOrder reads the Order scoped to the calling Account. Both cancellation paths
+// read through it, so a foreign or missing id answers one 404 and a failed read one
+// 500 (API-ORDER-002).
+func (s *orderService) readOrder(
 	ctx context.Context, accountID, orderID uint,
-) (*dto.CancelResponse, error) {
-	current, err := s.repo.GetByAccountAndID(ctx, accountID, orderID)
+) (*entity.Order, error) {
+	order, err := s.repo.GetByAccountAndID(ctx, accountID, orderID)
 	if err != nil {
 		if database.IsNotFound(err) {
 			return nil, response.NewNotFoundException("order not found")
 		}
 		return nil, response.NewInternalServerException("failed to read order").WithCause(err)
 	}
-	if current.Status != entity.OrderStatusCanceled {
+	return order, nil
+}
+
+// answerStoredCancel is cancellation's whole classification of a row this call did
+// not move: a row already in OrderStatusCanceled is a 200 that refunded nothing, and
+// any other state is the one refusal. The read before the transaction and the re-read
+// after a lost move both answer through it, so the two cannot classify the same state
+// differently (API-ORDER-002, AC-ORDER-014, ADR 0009).
+func (s *orderService) answerStoredCancel(
+	ctx context.Context, stored *entity.Order,
+) (*dto.CancelResponse, error) {
+	if stored.Status != entity.OrderStatusCanceled {
 		return nil, cancelWindowClosed()
 	}
-	return s.canceledResponse(ctx, current)
+	return s.canceledResponse(ctx, stored)
 }
 
 // canceledResponse answers a cancel this call did not perform: the stored Order,
@@ -515,11 +524,4 @@ func mapServiceError(err error, failure string) error {
 // caller cannot tell which place noticed.
 func cancelWindowClosed() *response.AppError {
 	return response.NewConflictException("order cannot be canceled after dispatch")
-}
-
-func mapCancelError(err error) error {
-	if errors.Is(err, repository.ErrOrderGone) {
-		return response.NewNotFoundException("order not found")
-	}
-	return mapServiceError(err, "failed to cancel order")
 }
