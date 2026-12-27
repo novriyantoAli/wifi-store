@@ -30,6 +30,8 @@ EVIDENCE_ROW = re.compile(r"^\| `(E-\d{2})` \|")
 EVIDENCE_REF = re.compile(r"\b(E-\d{2})\b")
 BACKTICKED_COMMIT = re.compile(r"`([0-9a-f]{7,40})`")
 STATUS = re.compile(r"Status:\s*([^\n·]+)")
+# A coverage row's test-to-round pairing: `TestX` (`E-xx`).
+COVERAGE_PAIR = re.compile(r"(Test[A-Za-z0-9_]+)`?\s*\(`(E-\d{2})`\)")
 
 SHOWN_PER_FILE = 5
 
@@ -83,6 +85,11 @@ def tests_at(sha: str) -> set[str]:
                 names.add(match.group(1))
         _tests_at[sha] = names
     return _tests_at[sha]
+
+
+def coverage_pairs(text: str) -> list[tuple[str, str]]:
+    """The `TestX` (`E-xx`) pairs a multi-row coverage row declares."""
+    return COVERAGE_PAIR.findall(text)
 
 
 def cited_test_names(text: str) -> set[str]:
@@ -310,14 +317,50 @@ for path in specs:
 
     # The Coverage table's Verification column names the tests that prove an AC. Its
     # Evidence record column names the rows that contain them.
+    #
+    # A row that cites more than one round must say which round proves which test:
+    # unioning every cited row's commits lets one correct row launder a test another
+    # round added, so `AC-ORDER-014` pointed at `E-09` for tests `E-11` and `E-12`
+    # define. Pair them as `TestX` (`E-xx`) and each pair resolves against that row.
     for line in lines:
         if not COVERAGE_ROW.match(line):
             continue
+        columns = [column.strip() for column in line.strip().strip("|").split("|")]
+        if len(columns) < 6:
+            fail(path, f"coverage row is malformed (want AC | op | task | issue | tests | evidence): {line}")
+            continue
+        tests_cell, evidence_cell = columns[4], columns[5]
+        cited = sorted(set(EVIDENCE_REF.findall(evidence_cell)))
+        criterion = line.split("`")[1]
+        if len(cited) > 1:
+            paired = coverage_pairs(tests_cell)
+            paired_names = {name for name, _ in paired}
+            for name in sorted(cited_test_names(tests_cell) - planned):
+                if name not in paired_names:
+                    fail(
+                        path,
+                        f"coverage row {criterion} cites {name} without the evidence row "
+                        f"that proves it; pair it as `{name}` (`E-xx`) since the row cites "
+                        f"{', '.join(cited)}",
+                    )
+            for name, reference in paired:
+                commits = row_commits.get(reference)
+                if commits is None:
+                    fail(
+                        path,
+                        f"coverage row {criterion} pairs {name} with {reference}, "
+                        f"which has no evidence row",
+                    )
+                    continue
+                check_cited_tests(
+                    path, f"coverage row {criterion} ({name} -> {reference})",
+                    f"`{name}`", commits, planned,
+                )
+            continue
         commits = []
-        for reference in set(EVIDENCE_REF.findall(line)):
+        for reference in cited:
             commits.extend(row_commits.get(reference, []))
         if commits:
-            criterion = line.split("`")[1]
             check_cited_tests(path, f"coverage row {criterion}", line, commits, planned)
 
     # tasks.md pins the revisions it was drafted from; the artifacts pin their own.
