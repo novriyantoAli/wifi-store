@@ -94,6 +94,13 @@ spent `20644d7` as "the state the round closes at" while three of its four proof
 row described a tree that never contained them — and that sentence was added by a fix meant to make
 the row more precise.
 
+**A review round is one row.** The fixes a round produces, and the docs commit that closes it, are one
+`E-xx` row: its Command is what that round ran, its Commit is the fix that round shipped, and its
+Result names the mutants that round turned red. A round folded into its neighbour's row loses the
+round it belongs to — `T-008` ran three rounds and recorded all three in `E-19` beside the ticket's
+own verification, so no row said which proof arrived in which round, while `T-007`'s `E-10`–`E-18`
+kept one round per row.
+
 **A test is evidence only once it can fail.** Remove the rule the test covers and the test must go
 red; until that has been seen, the test is a description of the code beside it. A round's `make
 verify`, its CI, and the ticket's own verification command were all green over two tests that could
