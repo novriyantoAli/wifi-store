@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"vibe-ddd-golang/internal/application/provider"
+	"vibe-ddd-golang/internal/application/provider/dto"
 	"vibe-ddd-golang/internal/application/provider/handler"
 	"vibe-ddd-golang/internal/application/provider/service"
 	userRepository "vibe-ddd-golang/internal/application/user/repository"
@@ -19,6 +20,16 @@ import (
 	"go.uber.org/zap"
 )
 
+// stubBalanceGateway is the settlement port; the settlement module supplies the
+// real implementation in the composed API.
+type stubBalanceGateway struct{}
+
+func (stubBalanceGateway) ProviderBalance(
+	context.Context, uint,
+) (*dto.ProviderBalance, error) {
+	return &dto.ProviderBalance{Currency: "IDR"}, nil
+}
+
 // TestModule_BuildsGraph catches fx wiring errors that compile fine: a service
 // parameter that the module never binds fails here, not only in the booted API.
 func TestModule_BuildsGraph(t *testing.T) {
@@ -28,6 +39,7 @@ func TestModule_BuildsGraph(t *testing.T) {
 			func() *zap.Logger { return testutil.NewSilentLogger() },
 			func() userRepository.UserRepository { return new(testutil.MockUserRepository) },
 			func() database.Transactor { return testutil.PassthroughTransactor{} },
+			func() service.BalanceGateway { return stubBalanceGateway{} },
 			func() *config.Config { return &config.Config{} },
 			fx.Annotate(
 				func() context.Context { return context.Background() },

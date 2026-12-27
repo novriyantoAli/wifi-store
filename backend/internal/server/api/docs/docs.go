@@ -316,6 +316,82 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/withdrawals/{id}/decision": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Approves or rejects a requested withdrawal and records the acting Account id.\nRepeating the same decision returns the stored row unchanged.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "settlement"
+                ],
+                "summary": "Decide a withdrawal",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Withdrawal ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Approve or reject",
+                        "name": "decision",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.WithdrawalDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Decision recorded",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid decision, missing reason, or invalid path id",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "Admin role required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "Withdrawal not found",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "409": {
+                        "description": "Withdrawal is not requested",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/login": {
             "post": {
                 "consumes": [
@@ -1475,6 +1551,43 @@ const docTemplate = `{
                 }
             }
         },
+        "/provider/balance": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the Provider's earnings split into available, pending, held, and claimed,\nwith the base-price entries behind them. The Provider is resolved from the token's\nmembership.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "settlement"
+                ],
+                "summary": "Read my Provider Balance",
+                "responses": {
+                    "200": {
+                        "description": "Derived Provider Balance with entries",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "provider Role with a live membership required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
         "/provider/me": {
             "get": {
                 "security": [
@@ -1644,6 +1757,117 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "The Product moved on since it was read; retry",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
+        "/provider/withdrawals": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the authenticated Provider's withdrawal history, newest first. Read-only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "settlement"
+                ],
+                "summary": "List my withdrawals",
+                "responses": {
+                    "200": {
+                        "description": "Withdrawal history",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "provider Role with a live membership required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Reserves available earnings and records a ` + "`" + `requested` + "`" + ` withdrawal. The hold,\nthreshold, freeze, and balance rules answer 409 SETTLEMENT_BLOCKED and reserve nothing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "settlement"
+                ],
+                "summary": "Request a withdrawal",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "8–128 characters; the same key and amount returns the stored request",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Withdrawal amount",
+                        "name": "withdrawal",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.WithdrawRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Replay of the same key and amount",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "201": {
+                        "description": "Withdrawal requested",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Missing or invalid Idempotency-Key, or invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "provider Role with a live membership required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "409": {
+                        "description": "SETTLEMENT_BLOCKED, or an idempotency conflict",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
@@ -2493,6 +2717,37 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 20,
                     "minLength": 9
+                }
+            }
+        },
+        "dto.WithdrawRequest": {
+            "type": "object",
+            "required": [
+                "amount"
+            ],
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.WithdrawalDecisionRequest": {
+            "type": "object",
+            "required": [
+                "decision"
+            ],
+            "properties": {
+                "decision": {
+                    "type": "string",
+                    "enum": [
+                        "approve",
+                        "reject"
+                    ]
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "minLength": 5
                 }
             }
         },

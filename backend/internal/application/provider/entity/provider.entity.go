@@ -97,6 +97,14 @@ type Provider struct {
 
 func (Provider) TableName() string { return "providers" }
 
+// Withdrawable reports whether the Provider may take money out: approved, and
+// its settlement switch not frozen (AC-PROV-006, AC-PROV-009). It is a predicate
+// on the aggregate so the withdrawal gate and the provider service cannot
+// disagree about it.
+func (p *Provider) Withdrawable() bool {
+	return p.Status == ProviderStatusApproved && !p.SettlementFrozen
+}
+
 // ProviderMember binds one Account to one Provider. user_id is unique on its own:
 // one person operates one Provider, so a token's Role can always resolve to
 // exactly one membership (ADR 0006).

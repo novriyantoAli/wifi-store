@@ -34,6 +34,13 @@ type AccountRepository interface {
 	Update(ctx context.Context, user *userEntity.User) error
 }
 
+// BalanceGateway is the settlement read `API-PROV-005` embeds. Provider does not
+// own the ledger, so the totals arrive through this consumer-defined port; the
+// settlement module provides the implementation.
+type BalanceGateway interface {
+	ProviderBalance(ctx context.Context, providerID uint) (*dto.ProviderBalance, error)
+}
+
 // NewAccountRepository adapts the user repository to the smaller interface above.
 // Fx matches exact types, so this binding is what makes the graph buildable.
 func NewAccountRepository(repo userRepository.UserRepository) AccountRepository {
@@ -67,6 +74,7 @@ type ProviderService interface {
 type providerService struct {
 	repo     repository.ProviderRepository
 	accounts AccountRepository
+	balance  BalanceGateway
 	tx       database.Transactor
 	config   *config.Config
 	logger   *zap.Logger
@@ -75,6 +83,7 @@ type providerService struct {
 func NewProviderService(
 	repo repository.ProviderRepository,
 	accounts AccountRepository,
+	balance BalanceGateway,
 	tx database.Transactor,
 	cfg *config.Config,
 	logger *zap.Logger,
@@ -82,6 +91,7 @@ func NewProviderService(
 	return &providerService{
 		repo:     repo,
 		accounts: accounts,
+		balance:  balance,
 		tx:       tx,
 		config:   cfg,
 		logger:   logger,
@@ -274,14 +284,20 @@ func (s *providerService) Me(
 		return nil, response.NewInternalServerException("failed to read provider").WithCause(err)
 	}
 
+	// The four totals are settlement's derivation over the Provider's ledger, read
+	// through the port so this domain never imports settlement (ADR 0004).
+	balance, err := s.balance.ProviderBalance(ctx, providerID)
+	if err != nil {
+		return nil, err
+	}
+
 	return &dto.ProviderProfileResponse{
 		ID:               provider.ID,
 		Name:             provider.Name,
 		Status:           string(provider.Status),
 		SalesSuspended:   provider.SalesSuspended,
 		SettlementFrozen: provider.SettlementFrozen,
-		// The four totals belong to the settlement domain (T-009); zero until then.
-		Balance: dto.ProviderBalance{Currency: "IDR"},
+		Balance:          *balance,
 	}, nil
 }
 
@@ -527,7 +543,7 @@ func (s *providerService) AssertWithdrawable(ctx context.Context, providerID uin
 		}
 		return response.NewInternalServerException("failed to read provider").WithCause(err)
 	}
-	if provider.Status != entity.ProviderStatusApproved || provider.SettlementFrozen {
+	if !provider.Withdrawable() {
 		return response.NewSettlementBlockedException("settlement is blocked")
 	}
 	return nil

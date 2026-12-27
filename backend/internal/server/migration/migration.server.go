@@ -7,6 +7,7 @@ import (
 	paymentEntity "vibe-ddd-golang/internal/application/payment/entity"
 	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
 	provisioningEntity "vibe-ddd-golang/internal/application/provisioning/entity"
+	settlementEntity "vibe-ddd-golang/internal/application/settlement/entity"
 	storeEntity "vibe-ddd-golang/internal/application/store/entity"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	walletEntity "vibe-ddd-golang/internal/application/wallet/entity"
@@ -32,6 +33,8 @@ func entities() []any {
 		orderEntity.Order{},
 		orderEntity.OrderEvent{},
 		provisioningEntity.Credential{},
+		settlementEntity.Withdrawal{},
+		settlementEntity.WithdrawalClaim{},
 	}
 }
 
@@ -53,6 +56,8 @@ func ListTableEntity() []string {
 		orderEntity.Order{}.TableName(),
 		orderEntity.OrderEvent{}.TableName(),
 		provisioningEntity.Credential{}.TableName(),
+		settlementEntity.Withdrawal{}.TableName(),
+		settlementEntity.WithdrawalClaim{}.TableName(),
 	}
 }
 

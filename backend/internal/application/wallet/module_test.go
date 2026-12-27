@@ -7,6 +7,7 @@ import (
 	"vibe-ddd-golang/internal/application/wallet"
 	"vibe-ddd-golang/internal/application/wallet/handler"
 	"vibe-ddd-golang/internal/application/wallet/service"
+	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/rabbitmq"
 	"vibe-ddd-golang/internal/pkg/redis"
@@ -24,6 +25,7 @@ func TestModule_BuildsGraph(t *testing.T) {
 		wallet.Module,
 		fx.Provide(
 			func() *zap.Logger { return testutil.NewSilentLogger() },
+			func() *config.Config { return &config.Config{} },
 			func() database.Transactor { return testutil.PassthroughTransactor{} },
 			fx.Annotate(
 				func() context.Context { return context.Background() },

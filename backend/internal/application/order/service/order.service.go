@@ -30,6 +30,7 @@ import (
 type WalletGateway interface {
 	Debit(ctx context.Context, req *walletService.DebitInput) (*walletService.DebitResult, error)
 	Refund(ctx context.Context, req *walletService.RefundInput) (*walletService.RefundResult, error)
+	Credit(ctx context.Context, req *walletService.CreditInput) (*walletService.CreditResult, error)
 }
 
 // CatalogGateway is the price quote read: the snapshot to store beside the live

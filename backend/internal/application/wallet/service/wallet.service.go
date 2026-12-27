@@ -2,10 +2,12 @@ package service
 
 import (
 	"context"
+	"time"
 
 	"vibe-ddd-golang/internal/application/wallet/dto"
 	"vibe-ddd-golang/internal/application/wallet/entity"
 	"vibe-ddd-golang/internal/application/wallet/repository"
+	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/response"
 
@@ -42,6 +44,25 @@ type RefundInput struct {
 	Memo        string
 }
 
+// CreditInput is the acknowledgement seam: one Order the Provider accepted earns
+// its base price, and the margin between base and final never becomes Provider
+// money (AC-SETTLE-001). The amount is the Order's, read by the caller from the
+// row it moved, so it cannot be re-derived from a live Product.
+type CreditInput struct {
+	ProviderID uint
+	OrderID    uint
+	BasePrice  int64
+	Memo       string
+}
+
+// CreditResult reports the earning and the balance after it.
+type CreditResult struct {
+	ProviderID     uint
+	CreditedAmount int64
+	Balance        int64
+	Entry          dto.WalletEntry
+}
+
 // RefundResult reports the reversal and the balance after it.
 type RefundResult struct {
 	AccountID      uint
@@ -63,18 +84,25 @@ type WalletService interface {
 	// reverses the Order's checkout entry, so the amount is the ledger's, and writes
 	// no Provider Balance entry (AC-ORDER-013).
 	Refund(ctx context.Context, req *RefundInput) (*RefundResult, error)
+	// Credit is the acknowledgement seam: it appends the Provider's earning for an
+	// accepted Order at its base price, held until `marketplace.provider_hold`
+	// passes (ADR 0004, AC-SETTLE-001). It joins the caller's transaction, so the
+	// Order's move to active and its earning commit together.
+	Credit(ctx context.Context, req *CreditInput) (*CreditResult, error)
 }
 
 type walletService struct {
 	repo   repository.LedgerRepository
 	tx     database.Transactor
+	cfg    *config.Config
 	logger *zap.Logger
 }
 
 func NewWalletService(
-	repo repository.LedgerRepository, tx database.Transactor, logger *zap.Logger,
+	repo repository.LedgerRepository, tx database.Transactor, cfg *config.Config,
+	logger *zap.Logger,
 ) WalletService {
-	return &walletService{repo: repo, tx: tx, logger: logger}
+	return &walletService{repo: repo, tx: tx, cfg: cfg, logger: logger}
 }
 
 func (s *walletService) Get(
@@ -187,6 +215,61 @@ func (s *walletService) Refund(
 	}, nil
 }
 
+// Credit appends the Provider's earning for one accepted Order. The kind and the
+// provider owner are fixed here, not caller-supplied, so a checkout seam cannot
+// credit the wrong side of the ledger; the hold is read from configuration, so a
+// changed policy needs no code change (ADR 0004).
+func (s *walletService) Credit(
+	ctx context.Context, req *CreditInput,
+) (*CreditResult, error) {
+	if req == nil {
+		return nil, response.NewBadRequestException("credit request is required")
+	}
+	if err := validateMovementSource("credit", req.ProviderID, req.OrderID); err != nil {
+		return nil, err
+	}
+	if req.BasePrice <= 0 {
+		return nil, response.NewBadRequestException("credit amount must be positive")
+	}
+
+	owner := account(entity.OwnerTypeProvider, req.ProviderID)
+	availableAt := s.holdUntil()
+	entry, balance, err := s.move(ctx, owner, "credit",
+		func(context.Context) (*entity.LedgerEntry, error) {
+			return &entity.LedgerEntry{
+				OwnerType:     owner.Type,
+				OwnerID:       owner.ID,
+				Kind:          entity.KindEarning,
+				Amount:        req.BasePrice,
+				Currency:      entity.CurrencyIDR,
+				ReferenceType: entity.ReferenceTypeOrder,
+				ReferenceID:   req.OrderID,
+				AvailableAt:   availableAt,
+				Memo:          req.Memo,
+			}, nil
+		})
+	if err != nil {
+		return nil, err
+	}
+
+	return &CreditResult{
+		ProviderID:     req.ProviderID,
+		CreditedAmount: req.BasePrice,
+		Balance:        balance,
+		Entry:          entryResponse(entry),
+	}, nil
+}
+
+// holdUntil is the instant a freshly credited earning becomes available. A
+// non-positive hold means the policy is off and the earning is available at once.
+func (s *walletService) holdUntil() *time.Time {
+	if s.cfg == nil || s.cfg.Marketplace.ProviderHold <= 0 {
+		return nil
+	}
+	at := time.Now().UTC().Add(s.cfg.Marketplace.ProviderHold)
+	return &at
+}
+
 // validateMovementSource is the shape every movement refuses: no owner, or no
 // source aggregate to point at. The noun keeps the message naming the operation the
 // caller invoked rather than the shared path behind it.
@@ -238,7 +321,7 @@ func (s *walletService) move(
 		if appErr, ok := response.As(err); ok {
 			return nil, 0, appErr
 		}
-		return nil, 0, response.NewInternalServerException("failed to " + noun + " wallet").WithCause(err)
+		return nil, 0, response.NewInternalServerException("failed to " + noun + " ledger").WithCause(err)
 	}
 	return entry, balance, nil
 }

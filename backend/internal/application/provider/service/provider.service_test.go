@@ -27,11 +27,23 @@ func testConfig() *config.Config {
 	return cfg
 }
 
+// stubBalance is the settlement read API-PROV-005 embeds; the settlement domain
+// proves the derivation, and this double proves the port is wired into the body.
+type stubBalance struct{ balance dto.ProviderBalance }
+
+func (s stubBalance) ProviderBalance(
+	context.Context, uint,
+) (*dto.ProviderBalance, error) {
+	balance := s.balance
+	return &balance, nil
+}
+
 func newService(
 	repo *testutil.MockProviderRepository, users *testutil.MockUserRepository,
 ) service.ProviderService {
 	return service.NewProviderService(
-		repo, users, testutil.PassthroughTransactor{}, testConfig(), testutil.NewSilentLogger(),
+		repo, users, stubBalance{}, testutil.PassthroughTransactor{},
+		testConfig(), testutil.NewSilentLogger(),
 	)
 }
 
@@ -259,7 +271,7 @@ func TestProviderDecision_GrantsProviderRole(t *testing.T) {
 	require.NoError(t, providers.Create(context.Background(), provider))
 
 	svc := service.NewProviderService(
-		providers, users, db, testConfig(), testutil.NewSilentLogger(),
+		providers, users, stubBalance{}, db, testConfig(), testutil.NewSilentLogger(),
 	)
 	fingerprint := "sha256:abcdef"
 	res, err := svc.Decide(context.Background(), 99, provider.ID, &dto.DecisionRequest{
@@ -298,7 +310,7 @@ func TestProviderApply_CreatesPending(t *testing.T) {
 	require.NoError(t, users.Create(context.Background(), account))
 
 	svc := service.NewProviderService(
-		providers, users, db, testConfig(), testutil.NewSilentLogger(),
+		providers, users, stubBalance{}, db, testConfig(), testutil.NewSilentLogger(),
 	)
 	res, err := svc.Apply(context.Background(), account.ID, applyRequest())
 	require.NoError(t, err)
@@ -337,7 +349,7 @@ func TestProviderApply_SecondApplicationConflicts(t *testing.T) {
 	require.NoError(t, users.Create(context.Background(), account))
 
 	svc := service.NewProviderService(
-		providers, users, db, testConfig(), testutil.NewSilentLogger(),
+		providers, users, stubBalance{}, db, testConfig(), testutil.NewSilentLogger(),
 	)
 	_, err = svc.Apply(context.Background(), account.ID, applyRequest())
 	require.NoError(t, err)
@@ -363,7 +375,7 @@ func TestProviderApply_DuplicateNameConflicts(t *testing.T) {
 	require.NoError(t, users.Create(context.Background(), second))
 
 	svc := service.NewProviderService(
-		providers, users, db, testConfig(), testutil.NewSilentLogger(),
+		providers, users, stubBalance{}, db, testConfig(), testutil.NewSilentLogger(),
 	)
 	_, err = svc.Apply(context.Background(), first.ID, applyRequest())
 	require.NoError(t, err)
@@ -390,7 +402,7 @@ func TestProviderApply_ExistingMembershipConflicts(t *testing.T) {
 	}))
 
 	svc := service.NewProviderService(
-		providers, users, db, testConfig(), testutil.NewSilentLogger(),
+		providers, users, stubBalance{}, db, testConfig(), testutil.NewSilentLogger(),
 	)
 	_, err = svc.Apply(context.Background(), account.ID, applyRequest())
 	assertCode(t, err, enum.CodeConflict)
@@ -408,7 +420,14 @@ func TestProviderMe_ReturnsTheMembershipProvider(t *testing.T) {
 		SettlementFrozen: false,
 	}, nil)
 
-	res, err := newService(repo, new(testutil.MockUserRepository)).Me(context.Background(), 42)
+	svc := service.NewProviderService(
+		repo, new(testutil.MockUserRepository),
+		stubBalance{balance: dto.ProviderBalance{
+			Available: 250000, Pending: 5000, Held: 10000, Claimed: 100000, Currency: "IDR",
+		}},
+		testutil.PassthroughTransactor{}, testConfig(), testutil.NewSilentLogger(),
+	)
+	res, err := svc.Me(context.Background(), 42)
 
 	require.NoError(t, err)
 	assert.Equal(t, uint(42), res.ID)
@@ -417,6 +436,11 @@ func TestProviderMe_ReturnsTheMembershipProvider(t *testing.T) {
 	assert.True(t, res.SalesSuspended)
 	assert.False(t, res.SettlementFrozen)
 	assert.Equal(t, "IDR", res.Balance.Currency)
+	// API-PROV-005 embeds the settlement derivation, not a second copy of it.
+	assert.Equal(t, int64(250000), res.Balance.Available)
+	assert.Equal(t, int64(5000), res.Balance.Pending)
+	assert.Equal(t, int64(10000), res.Balance.Held)
+	assert.Equal(t, int64(100000), res.Balance.Claimed)
 }
 
 // A membership that outlives its Provider has nothing to show; the response is a

@@ -1,11 +1,22 @@
-// Package settlement is part of the provider marketplace (wifi-2).
-//
-// Module is registered in internal/server/api/providers.go before the domain
-// lands so composition lives in one place; the domain ticket adds its
-// repository, service, and handler providers to this file.
+// Package settlement is the provider marketplace's money-out domain (wifi-2):
+// the derived Provider Balance, the hold and threshold policy, and withdrawals
+// an Admin decides. It reads ledger entries and writes no balance (ADR 0004).
 package settlement
 
-import "go.uber.org/fx"
+import (
+	"vibe-ddd-golang/internal/application/settlement/handler"
+	"vibe-ddd-golang/internal/application/settlement/repository"
+	"vibe-ddd-golang/internal/application/settlement/service"
+
+	"go.uber.org/fx"
+)
 
 // Module provides the settlement domain's dependencies.
-var Module = fx.Options()
+var Module = fx.Options(
+	fx.Provide(
+		repository.NewWithdrawalRepository,
+		service.NewSettlementService,
+		handler.NewSettlementHandler,
+		NewProviderBalanceGateway,
+	),
+)

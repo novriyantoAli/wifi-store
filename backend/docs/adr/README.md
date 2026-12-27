@@ -23,6 +23,7 @@ If you are a new engineer, read the ADR index below before diving into code or t
 | [0007](0007-let-catalog-write-the-admin-margin.md) | Let the catalog domain write the Admin-owned margin | Accepted | 2026-12-25 |
 | [0008](0008-report-a-write-that-matched-nothing.md) | Report a write that matched nothing, and carry its precondition from the service | Accepted | 2026-12-25 |
 | [0009](0009-answer-a-cancel-miss-from-the-scoped-row.md) | Answer a cancel miss from the scoped row, and treat the target state as an error | Accepted | 2026-12-27 |
+| [0010](0010-reserve-whole-earnings-and-pay-what-was-reserved.md) | Reserve whole earnings, and pay exactly what was reserved | Accepted | 2026-12-27 |
 
 ## How to add an ADR
 

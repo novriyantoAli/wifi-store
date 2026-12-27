@@ -15,6 +15,7 @@ import (
 	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/common/params"
 	types "vibe-ddd-golang/internal/common/type"
+	"vibe-ddd-golang/internal/config"
 	"vibe-ddd-golang/internal/pkg/reqctx"
 	"vibe-ddd-golang/internal/testutil"
 
@@ -38,7 +39,7 @@ func setup(t *testing.T, userID uint) (*gin.Engine, repository.LedgerRepository)
 	repo := repository.NewLedgerRepository(
 		params.Params{MainDB: db}, testutil.NewSilentLogger(),
 	)
-	svc := service.NewWalletService(repo, db, testutil.NewSilentLogger())
+	svc := service.NewWalletService(repo, db, &config.Config{}, testutil.NewSilentLogger())
 
 	r := testutil.NewTestRouter()
 	r.Use(withPrincipal(userID))
@@ -137,7 +138,7 @@ func TestWallet_GetRequiresPrincipal(t *testing.T) {
 	repo := repository.NewLedgerRepository(
 		params.Params{MainDB: db}, testutil.NewSilentLogger(),
 	)
-	svc := service.NewWalletService(repo, db, testutil.NewSilentLogger())
+	svc := service.NewWalletService(repo, db, &config.Config{}, testutil.NewSilentLogger())
 	r := testutil.NewTestRouter()
 	h := handler.NewWalletHandler(svc, testutil.NewSilentLogger())
 	h.RegisterRoutes(r.Group("/api/v1"))

@@ -352,6 +352,27 @@ definitions:
     - otp
     - phone
     type: object
+  dto.WithdrawRequest:
+    properties:
+      amount:
+        type: integer
+    required:
+    - amount
+    type: object
+  dto.WithdrawalDecisionRequest:
+    properties:
+      decision:
+        enum:
+        - approve
+        - reject
+        type: string
+      reason:
+        maxLength: 300
+        minLength: 5
+        type: string
+    required:
+    - decision
+    type: object
   enum.ResultCode:
     enum:
     - OK
@@ -638,6 +659,57 @@ paths:
       summary: Set the two Provider switches
       tags:
       - provider
+  /admin/withdrawals/{id}/decision:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Approves or rejects a requested withdrawal and records the acting Account id.
+        Repeating the same decision returns the stored row unchanged.
+      parameters:
+      - description: Withdrawal ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Approve or reject
+        in: body
+        name: decision
+        required: true
+        schema:
+          $ref: '#/definitions/dto.WithdrawalDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Decision recorded
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Invalid decision, missing reason, or invalid path id
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "403":
+          description: Admin role required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "404":
+          description: Withdrawal not found
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "409":
+          description: Withdrawal is not requested
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
+      summary: Decide a withdrawal
+      tags:
+      - settlement
   /auth/login:
     post:
       consumes:
@@ -1413,6 +1485,32 @@ paths:
       summary: Fetch the provisioning script (pull adapter)
       tags:
       - provisioning
+  /provider/balance:
+    get:
+      description: |-
+        Returns the Provider's earnings split into available, pending, held, and claimed,
+        with the base-price entries behind them. The Provider is resolved from the token's
+        membership.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Derived Provider Balance with entries
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "403":
+          description: provider Role with a live membership required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
+      summary: Read my Provider Balance
+      tags:
+      - settlement
   /provider/me:
     get:
       description: Returns the Provider resolved from the caller's membership. The
@@ -1530,6 +1628,81 @@ paths:
       summary: Update, publish, or archive a Product
       tags:
       - catalog
+  /provider/withdrawals:
+    get:
+      description: Returns the authenticated Provider's withdrawal history, newest
+        first. Read-only.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Withdrawal history
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "403":
+          description: provider Role with a live membership required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
+      summary: List my withdrawals
+      tags:
+      - settlement
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Reserves available earnings and records a `requested` withdrawal. The hold,
+        threshold, freeze, and balance rules answer 409 SETTLEMENT_BLOCKED and reserve nothing.
+      parameters:
+      - description: 8–128 characters; the same key and amount returns the stored
+          request
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Withdrawal amount
+        in: body
+        name: withdrawal
+        required: true
+        schema:
+          $ref: '#/definitions/dto.WithdrawRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Replay of the same key and amount
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "201":
+          description: Withdrawal requested
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Missing or invalid Idempotency-Key, or invalid body
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "403":
+          description: provider Role with a live membership required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "409":
+          description: SETTLEMENT_BLOCKED, or an idempotency conflict
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
+      summary: Request a withdrawal
+      tags:
+      - settlement
   /readyz:
     get:
       produces:

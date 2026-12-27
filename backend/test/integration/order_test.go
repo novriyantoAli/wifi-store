@@ -21,6 +21,7 @@ import (
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
 	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/common/params"
+	"vibe-ddd-golang/internal/config"
 	types "vibe-ddd-golang/internal/common/type"
 	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/testutil"
@@ -55,7 +56,7 @@ func setupCheckout(t *testing.T) checkoutStack {
 
 	orders := orderRepository.NewOrderRepository(params.Params{MainDB: stack.db}, log)
 	ledger := walletRepository.NewLedgerRepository(params.Params{MainDB: stack.db}, log)
-	wallets := walletService.NewWalletService(ledger, stack.db, log)
+	wallets := walletService.NewWalletService(ledger, stack.db, &config.Config{}, log)
 
 	catalog := new(testutil.MockCatalogService)
 	catalog.On("Price", mock.Anything, checkoutProductID).
