@@ -248,6 +248,30 @@ func TestCheckout_RejectsInvalidIdempotencyKey(t *testing.T) {
 	assert.Len(t, h.entries(t, testAccount), 1, "validation writes no ledger entry")
 }
 
+// API-ORDER-001's body bounds are the trimmed values the contract states: a session id
+// one rune over the bound is refused, and one padded with whitespace is accepted
+// because the stored id is the trimmed one.
+func TestCheckout_BodyBoundsApplyToTheTrimmedValue(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+
+	bounded := strings.Repeat("s", 32)
+	res, err := h.svc.Checkout(ctx, testAccount, "checkout-key-1", &dto.CheckoutRequest{
+		ProductID:        testProductID,
+		CaptiveSessionID: "  " + bounded + "  ",
+	})
+	require.NoError(t, err, "32 trimmed characters are within the bound")
+	assert.Equal(t, bounded, res.Order.CaptiveSessionID, "the stored id is the trimmed one")
+
+	res, err = h.svc.Checkout(ctx, testAccount, "checkout-key-2", &dto.CheckoutRequest{
+		ProductID:        testProductID,
+		CaptiveSessionID: strings.Repeat("s", 33),
+	})
+	assert.Nil(t, res)
+	assertCode(t, err, enum.CodeInvalidPayload)
+}
+
 // AC-ORDER-003: the same key and intent returns the stored Order and leaves the
 // Wallet debited once.
 func TestCheckout_IdempotentReplay(t *testing.T) {
@@ -685,6 +709,29 @@ func TestCheckout_RefusalsFollowContractPrecedence(t *testing.T) {
 			assert.Empty(t, h.entries(t, testAccount), "a refused checkout writes no ledger entry")
 		})
 	}
+}
+
+// API-ORDER-002's reason bound is the trimmed length: 200 characters plus padding is
+// recorded, 201 is refused before the Order is even read.
+func TestCancel_ReasonBoundAppliesToTheTrimmedValue(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.credit(t, testAccount, 50000)
+	order := h.checkout(t, testAccount, "cancel-key-1")
+
+	reason := strings.Repeat("r", 200)
+	res, err := h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{
+		Reason: "  " + reason + "  ",
+	})
+	require.NoError(t, err)
+	require.Len(t, res.Timeline, 2)
+	assert.Equal(t, reason, res.Timeline[1].Note, "the note is the trimmed reason")
+
+	res, err = h.svc.Cancel(ctx, testAccount, order.ID, &dto.CancelRequest{
+		Reason: strings.Repeat("r", 201),
+	})
+	assert.Nil(t, res)
+	assertCode(t, err, enum.CodeInvalidPayload)
 }
 
 // AC-ORDER-013: a paid, undispatched Order is canceled in full, with one refund

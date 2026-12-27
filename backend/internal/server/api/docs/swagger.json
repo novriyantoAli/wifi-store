@@ -1959,8 +1959,7 @@
             "type": "object",
             "properties": {
                 "reason": {
-                    "type": "string",
-                    "maxLength": 200
+                    "type": "string"
                 }
             }
         },
@@ -1972,8 +1971,7 @@
             ],
             "properties": {
                 "captive_session_id": {
-                    "type": "string",
-                    "maxLength": 32
+                    "type": "string"
                 },
                 "product_id": {
                     "type": "integer"

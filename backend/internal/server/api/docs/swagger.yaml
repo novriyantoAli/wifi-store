@@ -60,13 +60,11 @@ definitions:
   dto.CancelRequest:
     properties:
       reason:
-        maxLength: 200
         type: string
     type: object
   dto.CheckoutRequest:
     properties:
       captive_session_id:
-        maxLength: 32
         type: string
       product_id:
         type: integer

@@ -4,15 +4,17 @@ import "time"
 
 // CheckoutRequest is API-ORDER-001's body. The idempotency key travels in the
 // header, not here, so a body cannot name a different intent than the key did.
+// The bounds on both fields live in the service, so a caller that skips the HTTP
+// seam cannot store a session id the contract refuses.
 type CheckoutRequest struct {
 	ProductID        uint   `json:"product_id" validate:"required"`
-	CaptiveSessionID string `json:"captive_session_id" validate:"required,max=32"`
+	CaptiveSessionID string `json:"captive_session_id" validate:"required"`
 }
 
 // CancelRequest is API-ORDER-002's optional body. The reason is recorded on the
-// timeline and is the only client-supplied field.
+// timeline and is the only client-supplied field; the service owns its bound.
 type CancelRequest struct {
-	Reason string `json:"reason" validate:"omitempty,max=200"`
+	Reason string `json:"reason"`
 }
 
 // OrderProduct is the purchased Product as an Order renders it. It deliberately

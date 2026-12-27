@@ -1965,8 +1965,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "reason": {
-                    "type": "string",
-                    "maxLength": 200
+                    "type": "string"
                 }
             }
         },
@@ -1978,8 +1977,7 @@ const docTemplate = `{
             ],
             "properties": {
                 "captive_session_id": {
-                    "type": "string",
-                    "maxLength": 32
+                    "type": "string"
                 },
                 "product_id": {
                     "type": "integer"
