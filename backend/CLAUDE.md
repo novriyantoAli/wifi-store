@@ -97,7 +97,7 @@ internal/application/catalog | marketplace Products, one visible price, public S
 internal/application/wallet | marketplace ledger, derived Wallet, checkout debit (wifi-2) | entity, repository, service, handler, wallettest (service double), module.go
 internal/application/store | marketplace captive sessions (wifi-2)              | entity, dto, repository, service (RequireLive), handler, module.go
 internal/application/order | marketplace checkout, timeline, cancellation (wifi-2) | entity, dto, repository, service, handler, ordertest (service double), module.go
-internal/application/provisioning | marketplace credentials + adapters (wifi-2)  | module.go
+internal/application/provisioning | marketplace credentials, adapters, retries (wifi-2) | entity, dto, repository, service (adapters, documents, scheduler), handler, module.go
 internal/application/settlement | marketplace earnings + withdrawals (wifi-2)   | module.go
 internal/server/api        | route composition, swagger, health                 | providers.go (register domain Modules), module.go (Server, RegisterRoutes)
 internal/server/grpc       | in-process gRPC server + stubs                     | proto/{user,payment}
