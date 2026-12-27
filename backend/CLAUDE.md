@@ -154,8 +154,9 @@ The marketplace feature adds `config.MarketplaceConfig` (`marketplace.*`): busin
 Tripay keys, and `credential_key` (production must override the development default).
 
 **Routing.** Health (`/healthz`, `/readyz`) mounts at the root; domains mount under
-`/api/v1`. Auth credential routes, the Storefront, and captive sessions mount on the public
-group; every other domain route mounts on the authenticated group. Inside it, the composition
+`/api/v1`. Auth credential routes, the Storefront, captive sessions, and the Provider
+provisioning surface (`/provider-provisioning/{token}/...`, authenticated by its own token) mount on
+the public group; every other domain route mounts on the authenticated group. Inside it, the composition
 root declares one gated group per role — `/provider` (`middleware.ProviderScope`),
 `/admin` (`middleware.RequireRole(admin)`), and `/cs` (`RequireRole(customer_service, admin)`) —
 and handlers mount on them; a handler never re-checks a Role its group already enforced.

@@ -4,10 +4,10 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Requirements revision**: 2
-- **Contract revision**: 15
+- **Contract revision**: 16
 - **Requirements status**: Approved
 - **Contract status**: Approved
-- **Design revision**: 6
+- **Design revision**: 7
 - **Status**: Approved
 
 ## Architecture References
@@ -241,7 +241,10 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
   never a `5xx`. A process that dies between the commit and `Prepare` leaves a `paid` Order with no
   credential row and no retry candidate; support resolves it, and `T-008` records the gap.
 - **Adapter definitive rejection** (`AC-ORDER-010`): one transaction sets `rejected`, writes the
-  Wallet refund entry, and leaves the Provider ledger untouched.
+  Wallet refund entry, and leaves the Provider ledger untouched. A rejection that arrives after the
+  retry window already moved the Order to `manual_review` is `409 CONFLICT`: `API-PROV-007` refuses
+  an Order that is not awaiting provisioning, and only a Customer Service decision moves money from
+  that state.
 - **Retry window exhausted** (`AC-ORDER-012`): `manual_review` and an alert log; no automatic money
   movement. The credential stays open so a late acknowledgement can still move the Order to `active`,
   matching [Diagram 0002](../../diagram/0002-order-and-credential-state-model.md).
