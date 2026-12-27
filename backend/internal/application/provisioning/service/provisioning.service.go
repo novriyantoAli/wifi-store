@@ -19,7 +19,6 @@ import (
 	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
-	"vibe-ddd-golang/internal/pkg/helper/convert"
 	"vibe-ddd-golang/internal/pkg/response"
 	"vibe-ddd-golang/internal/pkg/secretbox"
 
@@ -224,7 +223,11 @@ func (s *provisioningService) Prepare(
 		if err != nil {
 			return nil, response.NewInternalServerException("failed to seal credential").WithCause(err)
 		}
-		credential.Username = newUsername()
+		username, err := newUsername()
+		if err != nil {
+			return nil, response.NewInternalServerException("failed to generate credential").WithCause(err)
+		}
+		credential.Username = username
 		credential.PasswordCiphertext = ciphertext
 
 		err = s.repo.Create(ctx, credential)
@@ -432,12 +435,13 @@ func (s *provisioningService) settle(
 	ctx context.Context, credential *entity.Credential, now time.Time,
 	write func(ctx context.Context) error,
 ) error {
-	return s.tx.Transaction(ctx, func(txCtx context.Context) error {
+	err := s.tx.Transaction(ctx, func(txCtx context.Context) error {
 		if err := s.repo.RecordAttempt(txCtx, credential.ID, "", nil, now); err != nil {
 			return err
 		}
 		return write(txCtx)
 	})
+	return mapSinkError(err)
 }
 
 // await records a dispatch that is waiting for the Provider, keeping the Order's
@@ -445,12 +449,13 @@ func (s *provisioningService) settle(
 func (s *provisioningService) await(
 	ctx context.Context, credential *entity.Credential, now time.Time, reason string,
 ) error {
-	return s.tx.Transaction(ctx, func(txCtx context.Context) error {
+	err := s.tx.Transaction(ctx, func(txCtx context.Context) error {
 		if err := s.repo.RecordAttempt(txCtx, credential.ID, reason, nil, now); err != nil {
 			return err
 		}
 		return s.sink.Awaiting(txCtx, Outcome{OrderID: credential.OrderID, Reason: reason})
 	})
+	return mapSinkError(err)
 }
 
 // retry schedules the next attempt with exponential backoff inside the window,
@@ -476,7 +481,7 @@ func (s *provisioningService) retry(
 		zap.Int("attempts", attempts),
 		zap.Bool("window_open", next != nil))
 
-	return s.tx.Transaction(ctx, func(txCtx context.Context) error {
+	err := s.tx.Transaction(ctx, func(txCtx context.Context) error {
 		if err := s.repo.RecordAttempt(txCtx, credential.ID, reason, next, now); err != nil {
 			return err
 		}
@@ -488,6 +493,7 @@ func (s *provisioningService) retry(
 		}
 		return s.sink.RetriesExhausted(txCtx, credential.OrderID)
 	})
+	return mapSinkError(err)
 }
 
 // retryDelay is the backoff schedule: the configured retry interval doubled per
@@ -532,7 +538,7 @@ func (s *provisioningService) RetryDue(ctx context.Context, now time.Time) error
 func (s *provisioningService) exhaust(
 	ctx context.Context, credential *entity.Credential, now time.Time,
 ) error {
-	return s.tx.Transaction(ctx, func(txCtx context.Context) error {
+	err := s.tx.Transaction(ctx, func(txCtx context.Context) error {
 		claimed, err := s.repo.MarkExhausted(txCtx, credential.ID, now)
 		if err != nil {
 			return err
@@ -542,6 +548,7 @@ func (s *provisioningService) exhaust(
 		}
 		return s.sink.RetriesExhausted(txCtx, credential.OrderID)
 	})
+	return mapSinkError(err)
 }
 
 func (s *provisioningService) Acknowledge(
@@ -576,6 +583,9 @@ func (s *provisioningService) acknowledgeItems(
 		// Body validation precedes the lookup, the contract's precedence.
 		if item.Result != dto.ResultApplied && item.Result != dto.ResultRejected {
 			return response.NewBadRequestException("result must be applied or rejected")
+		}
+		if len([]rune(item.Reason)) > maxAcknowledgeReasonLength {
+			return response.NewBadRequestException("reason must be at most 500 characters")
 		}
 		credential, err := s.repo.GetByOrderAndUsername(ctx, item.OrderID, item.Username)
 		if err != nil {
@@ -623,7 +633,7 @@ func (s *provisioningService) acknowledgeOne(
 	}
 	result.Rejected = append(result.Rejected, dto.RejectedItem{
 		OrderID: credential.OrderID,
-		Reason:  convert.TruncateRunes(item.Reason, maxTimelineReasonLength),
+		Reason:  item.Reason,
 	})
 	return nil
 }
@@ -649,15 +659,18 @@ func (s *provisioningService) claimAcknowledged(
 func (s *provisioningService) reject(
 	ctx context.Context, credential *entity.Credential, reason string, now time.Time,
 ) error {
-	return s.tx.Transaction(ctx, func(txCtx context.Context) error {
+	err := s.tx.Transaction(ctx, func(txCtx context.Context) error {
 		if err := s.sink.Rejected(txCtx, Outcome{
 			OrderID: credential.OrderID, Reason: reason,
 		}); err != nil {
 			return err
 		}
-		_, err := s.repo.MarkAcknowledged(txCtx, credential.ID, now)
-		return err
+		if _, err := s.repo.MarkAcknowledged(txCtx, credential.ID, now); err != nil {
+			return err
+		}
+		return s.repo.ClearScheduledRetry(txCtx, credential.ID, now)
 	})
+	return mapSinkError(err)
 }
 
 func (s *provisioningService) PullScript(
@@ -708,6 +721,9 @@ func (s *provisioningService) PullScript(
 // mapSinkError preserves the refusal a ResultSink produced (an Order that is not
 // awaiting provisioning is CONFLICT) and wraps anything else as internal.
 func mapSinkError(err error) error {
+	if err == nil {
+		return nil
+	}
 	if appErr, ok := response.As(err); ok {
 		return appErr
 	}
@@ -721,10 +737,12 @@ func orderAAD(orderID uint) string {
 // newUsername mints the router login name. The prefix marks the record's origin
 // in a Provider's router; the suffix is random so one Order's name never derives
 // from another's.
-func newUsername() string {
+func newUsername() (string, error) {
 	raw := make([]byte, 8)
-	_, _ = rand.Read(raw)
-	return "hs_" + hex.EncodeToString(raw)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	return "hs_" + hex.EncodeToString(raw), nil
 }
 
 // newPassword mints the router password. It is base64url so it survives RouterOS

@@ -120,3 +120,19 @@ func TestProvisioningRoutes_UnknownTokenRendersTheEnvelope(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &envelope))
 	assert.Equal(t, enum.CodeUnauthorized, envelope.Code)
 }
+
+// API-PROV-006: an unknown format is INVALID_PAYLOAD before the token is
+// resolved, so the query vocabulary never leaks into the domain.
+func TestProvisioningRoutes_UnknownFormatRejectedBeforeTheToken(t *testing.T) {
+	r := setup(&stubService{document: &dto.PullDocument{Body: "ignored"}})
+
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/v1/provider-provisioning/token/script?format=yaml", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	var envelope types.ResponseAPI
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &envelope))
+	assert.Equal(t, enum.CodeInvalidPayload, envelope.Code)
+}

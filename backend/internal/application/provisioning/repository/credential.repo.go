@@ -129,9 +129,6 @@ func (r *credentialRepository) MarkAcknowledged(
 		Where("id = ? AND acknowledged_at IS NULL", id).
 		Updates(map[string]any{
 			"acknowledged_at": at,
-			// The Provider answered, so any scheduled retry is spent
-			// (API-PROV-007: applied clears retries).
-			"next_attempt_at": nil,
 			"updated_at":      at,
 		})
 	if result.Error != nil {

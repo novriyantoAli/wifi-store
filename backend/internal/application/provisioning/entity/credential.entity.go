@@ -49,9 +49,9 @@ type Credential struct {
 	// NextAttemptAt is nil when no retry is scheduled.
 	Attempts      int        `json:"attempts" gorm:"not null;default:0"`
 	LastError     string     `json:"last_error" gorm:"size:500"`
-	NextAttemptAt *time.Time `json:"next_attempt_at,omitempty"`
+	NextAttemptAt *time.Time `json:"next_attempt_at,omitempty" gorm:"index:idx_credentials_next_attempt_at"`
 
-	CreatedAt time.Time `json:"created_at"`
+	CreatedAt time.Time `json:"created_at" gorm:"index:idx_credentials_created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 

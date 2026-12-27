@@ -48,6 +48,13 @@ type PullDocument struct {
 	Body        string
 }
 
+// PullScriptQuery is API-PROV-006's optional query. It is declared so the
+// handler's binding seam can refuse an unknown format before the token is
+// resolved: body/query validation precedes the lookup.
+type PullScriptQuery struct {
+	Format string `form:"format" validate:"omitempty,oneof=rsc json"`
+}
+
 // Formats the pull endpoint serves.
 const (
 	FormatRSC  = "rsc"

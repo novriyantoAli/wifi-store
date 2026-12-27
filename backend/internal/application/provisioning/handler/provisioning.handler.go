@@ -43,8 +43,17 @@ func NewProvisioningHandler(
 // @Failure 403 {object} types.ResponseAPI "Provider rejected"
 // @Router /provider-provisioning/{token}/script [get]
 func (h *ProvisioningHandler) Script(c *gin.Context) {
+	var query dto.PullScriptQuery
+	if err := reqbind.BindQuery(c, &query); err != nil {
+		response.Render(c, response.NewBadRequestException("Invalid query").WithCause(err))
+		return
+	}
+	if err := response.Validate(c, &query); err != nil {
+		return
+	}
+
 	document, err := h.service.PullScript(
-		c.Request.Context(), c.Param("token"), c.Query("format"))
+		c.Request.Context(), c.Param("token"), query.Format)
 	if err != nil {
 		response.Render(c, err)
 		return
