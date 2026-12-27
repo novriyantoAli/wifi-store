@@ -16,8 +16,10 @@ import (
 	"vibe-ddd-golang/internal/application/provisioning/dto"
 	"vibe-ddd-golang/internal/application/provisioning/entity"
 	"vibe-ddd-golang/internal/application/provisioning/repository"
+	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
+	"vibe-ddd-golang/internal/pkg/helper/convert"
 	"vibe-ddd-golang/internal/pkg/response"
 	"vibe-ddd-golang/internal/pkg/secretbox"
 
@@ -50,13 +52,11 @@ type Outcome struct {
 // ProviderConfig is the narrow slice of the provider aggregate provisioning
 // needs: where to send a credential and which pull token names this Provider.
 type ProviderConfig struct {
-	ProviderID     uint
-	ProviderKey    string
-	Status         providerEntity.ProviderStatus
-	SalesSuspended bool
-	AdapterKind    providerEntity.AdapterKind
-	Endpoint       string
-	Fingerprint    *string
+	ProviderID  uint
+	ProviderKey string
+	AdapterKind providerEntity.AdapterKind
+	Endpoint    string
+	Fingerprint *string
 }
 
 // ProviderGateway is the provider seam. It reports facts; provisioning decides
@@ -98,13 +98,11 @@ func (g providerGateway) ProvisioningByToken(
 
 func (providerGateway) fromDto(cfg *providerDto.ProvisioningConfig) *ProviderConfig {
 	return &ProviderConfig{
-		ProviderID:     cfg.ProviderID,
-		ProviderKey:    cfg.ProviderKey,
-		Status:         providerEntity.ProviderStatus(cfg.Status),
-		SalesSuspended: cfg.SalesSuspended,
-		AdapterKind:    providerEntity.AdapterKind(cfg.AdapterKind),
-		Endpoint:       cfg.AdapterEndpoint,
-		Fingerprint:    cfg.CertificateFingerprint,
+		ProviderID:  cfg.ProviderID,
+		ProviderKey: cfg.ProviderKey,
+		AdapterKind: providerEntity.AdapterKind(cfg.AdapterKind),
+		Endpoint:    cfg.AdapterEndpoint,
+		Fingerprint: cfg.CertificateFingerprint,
 	}
 }
 
@@ -302,13 +300,30 @@ func (s *provisioningService) Rebind(ctx context.Context, orderID uint, mac stri
 		}
 		return response.NewInternalServerException("failed to read credential").WithCause(err)
 	}
+	provider, err := s.providers.ProvisioningConfig(ctx, credential.ProviderID)
+	if err != nil {
+		return err
+	}
 	now := time.Now().UTC()
 	if err := s.repo.UpdateBoundMAC(ctx, credential.ID, mac, now); err != nil {
 		return response.NewInternalServerException("failed to update credential binding").WithCause(err)
 	}
-	// The new binding must reach the Provider through the same upsert-by-username
-	// path, so mark an attempt due and dispatch it now.
-	if err := s.repo.RecordAttempt(ctx, credential.ID, "", &now, now); err != nil {
+
+	if provider.AdapterKind == providerEntity.AdapterKindPull {
+		// A pull document only carries credentials the Provider has not answered.
+		// Reopen an answered one so the new binding is served at all; the Order
+		// stays active while the router applies the update (AC-ORDER-016).
+		if credential.HasProviderAnswer() {
+			if err := s.repo.ReopenForRebind(ctx, credential.ID, now); err != nil {
+				return response.NewInternalServerException("failed to reopen credential").WithCause(err)
+			}
+		}
+		return s.Dispatch(ctx, orderID)
+	}
+
+	// A gRPC Provider is upserted by the same call, so schedule the redelivery
+	// without spending an attempt on the scheduling itself.
+	if err := s.repo.ScheduleRetry(ctx, credential.ID, now, now); err != nil {
 		return response.NewInternalServerException("failed to schedule credential update").WithCause(err)
 	}
 	return s.Dispatch(ctx, orderID)
@@ -330,13 +345,21 @@ func (s *provisioningService) Dispatch(ctx context.Context, orderID uint) error 
 		return nil
 	}
 
+	now := time.Now().UTC()
 	provider, err := s.providers.ProvisioningConfig(ctx, credential.ProviderID)
 	if err != nil {
-		return err
+		if appErr, ok := response.As(err); ok && appErr.Code == enum.CodeProductUnavailable {
+			// The Provider can no longer be provisioned for: the contract's
+			// "blocked Provider" is a definitive rejection, not a retry
+			// (AC-ORDER-010).
+			return s.apply(ctx, credential,
+				&DispatchResult{Kind: OutcomeRejected, Reason: "provider is not available"}, now)
+		}
+		return s.recordUnavailable(ctx, credential, "provider configuration unavailable", now)
 	}
 	adapter, err := s.adapters.For(provider.AdapterKind)
 	if err != nil {
-		return response.NewInternalServerException("provider adapter is not usable").WithCause(err)
+		return s.recordUnavailable(ctx, credential, "provider adapter is not usable", now)
 	}
 	password, err := s.box.Open(credential.PasswordCiphertext, orderAAD(credential.OrderID))
 	if err != nil {
@@ -358,7 +381,16 @@ func (s *provisioningService) Dispatch(ctx context.Context, orderID uint) error 
 	if err != nil {
 		return response.NewInternalServerException("failed to dispatch credential").WithCause(err)
 	}
-	return s.apply(ctx, credential, result, time.Now().UTC())
+	return s.apply(ctx, credential, result, now)
+}
+
+// recordUnavailable is the retry path for a failure discovered before any adapter
+// attempt: it still records the attempt, schedules the backoff, and appends the
+// timeline note, so the sweep cannot re-fire it every tick.
+func (s *provisioningService) recordUnavailable(
+	ctx context.Context, credential *entity.Credential, reason string, now time.Time,
+) error {
+	return s.retry(ctx, credential, reason, now)
 }
 
 // apply is the one place an adapter answer becomes an Order state. A definitive
@@ -540,6 +572,10 @@ func (s *provisioningService) acknowledgeItems(
 	now := time.Now().UTC()
 	for i := range items {
 		item := items[i]
+		// Body validation precedes the lookup, the contract's precedence.
+		if item.Result != dto.ResultApplied && item.Result != dto.ResultRejected {
+			return response.NewBadRequestException("result must be applied or rejected")
+		}
 		credential, err := s.repo.GetByOrderAndUsername(ctx, item.OrderID, item.Username)
 		if err != nil {
 			if database.IsNotFound(err) {
@@ -549,9 +585,6 @@ func (s *provisioningService) acknowledgeItems(
 		}
 		if credential.ProviderID != provider.ProviderID {
 			return response.NewConflictException("credential does not belong to this provider")
-		}
-		if item.Result != dto.ResultApplied && item.Result != dto.ResultRejected {
-			return response.NewBadRequestException("result must be applied or rejected")
 		}
 		if credential.HasProviderAnswer() {
 			result.AlreadyAcknowledged++
@@ -589,7 +622,7 @@ func (s *provisioningService) acknowledgeOne(
 	}
 	result.Rejected = append(result.Rejected, dto.RejectedItem{
 		OrderID: credential.OrderID,
-		Reason:  truncate(item.Reason, maxTimelineReasonLength),
+		Reason:  convert.TruncateRunes(item.Reason, maxTimelineReasonLength),
 	})
 	return nil
 }
@@ -675,16 +708,6 @@ func mapSinkError(err error) error {
 		return appErr
 	}
 	return response.NewInternalServerException("failed to record provisioning result").WithCause(err)
-}
-
-// truncate bounds a Provider-supplied string to a column width counted in runes,
-// so a 500-byte column never cuts a multi-byte character in half.
-func truncate(value string, limit int) string {
-	runes := []rune(value)
-	if len(runes) <= limit {
-		return value
-	}
-	return string(runes[:limit])
 }
 
 func orderAAD(orderID uint) string {

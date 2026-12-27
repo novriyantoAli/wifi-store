@@ -88,8 +88,6 @@ type ProviderSwitchesResponse struct {
 type ProvisioningConfig struct {
 	ProviderID             uint
 	ProviderKey            string
-	Status                 string
-	SalesSuspended         bool
 	AdapterKind            string
 	AdapterEndpoint        string
 	CertificateFingerprint *string

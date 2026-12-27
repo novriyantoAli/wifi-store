@@ -44,6 +44,7 @@ func TestStoreModule_BuildsGraph(t *testing.T) {
 				return new(testutil.MockProviderRepository)
 			},
 			func() service.OrderGateway { return stubOrderGateway{} },
+			func() database.Transactor { return testutil.PassthroughTransactor{} },
 			fx.Annotate(
 				func() context.Context { return context.Background() },
 				fx.ResultTags(`name:"app_context"`),

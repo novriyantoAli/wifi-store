@@ -73,3 +73,18 @@ func StringToBool(payload string) bool {
 	}
 	return value
 }
+
+// TruncateRunes bounds a string to a column width counted in characters, so a
+// multi-byte character is never cut in half. One helper because the timeline
+// note, the credential's last error, and the re-bind header all bound a column
+// this way.
+func TruncateRunes(value string, limit int) string {
+	if limit < 0 {
+		return ""
+	}
+	runes := []rune(value)
+	if len(runes) <= limit {
+		return value
+	}
+	return string(runes[:limit])
+}

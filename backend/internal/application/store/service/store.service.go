@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
 	providerRepository "vibe-ddd-golang/internal/application/provider/repository"
@@ -16,6 +15,7 @@ import (
 	"vibe-ddd-golang/internal/application/store/repository"
 	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
+	"vibe-ddd-golang/internal/pkg/helper/convert"
 	"vibe-ddd-golang/internal/pkg/helper/idgen"
 	"vibe-ddd-golang/internal/pkg/portals"
 	"vibe-ddd-golang/internal/pkg/response"
@@ -99,15 +99,16 @@ type storeService struct {
 	providers ProviderLookup
 	orders    OrderGateway
 	config    *config.Config
+	tx        database.Transactor
 	logger    *zap.Logger
 }
 
 func NewStoreService(
 	repo repository.CaptiveSessionRepository, providers ProviderLookup,
-	orders OrderGateway, cfg *config.Config, logger *zap.Logger,
+	orders OrderGateway, cfg *config.Config, tx database.Transactor, logger *zap.Logger,
 ) StoreService {
 	return &storeService{
-		repo: repo, providers: providers, orders: orders, config: cfg, logger: logger,
+		repo: repo, providers: providers, orders: orders, config: cfg, tx: tx, logger: logger,
 	}
 }
 
@@ -143,7 +144,7 @@ func (s *storeService) OpenSession(
 		ID:            idgen.New(idgen.PrefixCaptiveSession),
 		ProviderID:    provider.ID,
 		PortalRuntime: runtime,
-		UserAgent:     truncateRunes(userAgent, maxUserAgentLength),
+		UserAgent:     convert.TruncateRunes(userAgent, maxUserAgentLength),
 		ClientMAC:     mac,
 		ClientIP:      ip,
 		ExpiresAt:     time.Now().Add(s.config.Marketplace.CaptiveSessionTTL),
@@ -230,15 +231,24 @@ func (s *storeService) Rebind(
 
 	// The expiry instant and the budget travel into the statement as preconditions,
 	// so a session that expires or runs out between this read and the write still
-	// cannot be re-bound (design.md:235).
-	rebinds, err := s.repo.Rebind(
-		ctx, sessionID, mac, ip, s.config.Marketplace.RebindBudget, time.Now())
+	// cannot be re-bound (design.md:235). The credential binding is written in the
+	// same transaction, so a failed update does not spend a re-bind on a row that
+	// still points at the old address.
+	var rebinds int
+	err = s.tx.Transaction(ctx, func(txCtx context.Context) error {
+		count, err := s.repo.Rebind(
+			txCtx, sessionID, mac, ip, s.config.Marketplace.RebindBudget, time.Now())
+		if err != nil {
+			return mapRebindError(err)
+		}
+		rebinds = count
+		return s.orders.RebindCredential(txCtx, sessionID, mac)
+	})
 	if err != nil {
+		if appErr, ok := response.As(err); ok {
+			return nil, appErr
+		}
 		return nil, mapRebindError(err)
-	}
-
-	if err := s.orders.RebindCredential(ctx, sessionID, mac); err != nil {
-		return nil, err
 	}
 
 	remaining := s.config.Marketplace.RebindBudget - rebinds
@@ -349,13 +359,4 @@ func mapRebindError(err error) error {
 	default:
 		return response.NewInternalServerException("failed to rebind session").WithCause(err)
 	}
-}
-
-// truncateRunes bounds a header to a column width counted in characters, so a
-// 512-byte limit never cuts a multi-byte character in half.
-func truncateRunes(value string, limit int) string {
-	if utf8.RuneCountInString(value) <= limit {
-		return value
-	}
-	return string([]rune(value)[:limit])
 }

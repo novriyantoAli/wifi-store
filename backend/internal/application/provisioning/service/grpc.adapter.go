@@ -12,6 +12,9 @@ import (
 	"strings"
 	"time"
 
+	"vibe-ddd-golang/internal/application/provisioning/dto"
+	"vibe-ddd-golang/internal/pkg/helper/convert"
+
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 )
@@ -64,9 +67,9 @@ func (a *GRPCAdapter) Dispatch(
 	}
 
 	switch answer.Result {
-	case "applied":
+	case dto.ResultApplied:
 		return &DispatchResult{Kind: OutcomeApplied}, nil
-	case "rejected":
+	case dto.ResultRejected:
 		return &DispatchResult{Kind: OutcomeRejected, Reason: answer.Reason}, nil
 	default:
 		// An answer outside the closed vocabulary is not a definitive rejection, so
@@ -76,10 +79,10 @@ func (a *GRPCAdapter) Dispatch(
 }
 
 func unavailable(reason string) *DispatchResult {
-	if len(reason) > maxLastErrorLength {
-		reason = reason[:maxLastErrorLength]
+	return &DispatchResult{
+		Kind:   OutcomeUnavailable,
+		Reason: convert.TruncateRunes(reason, maxLastErrorLength),
 	}
-	return &DispatchResult{Kind: OutcomeUnavailable, Reason: reason}
 }
 
 // dispatchMessage is the request a Provider's endpoint receives. The password is

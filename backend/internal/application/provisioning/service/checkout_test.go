@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -99,6 +100,21 @@ func TestProvisioning_RetryReusesCredential(t *testing.T) {
 	assert.Equal(t, first[0].Password, calls[1].Password)
 	assert.Equal(t, int64(1), h.credentialCount())
 	assert.Equal(t, orderEntity.OrderStatusActive, h.order(orderID).Status)
+}
+
+// A failure between the payment commit and the first dispatch still answers the
+// paid Order, never a 5xx: the contract's accepted response is the stored status.
+func TestCheckout_ProvisioningFailureAnswersThePaidOrder(t *testing.T) {
+	h := newHarness(t)
+	h.adapter.fail(errors.New("adapter could not be reached"))
+	h.credit(10000)
+
+	res := h.mustCheckout(testSessionID)
+
+	assert.Equal(t, orderEntity.OrderStatusPaid.String(), res.Order.Status)
+	assert.Equal(t, orderEntity.OrderStatusPaid, h.order(res.Order.ID).Status)
+	assert.Equal(t, int64(1), h.credentialCount())
+	assert.Equal(t, int64(0), h.refundCount(res.Order.ID))
 }
 
 // AC-ORDER-011: an unreachable Provider leaves the Order provisioning, schedules

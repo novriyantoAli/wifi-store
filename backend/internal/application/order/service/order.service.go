@@ -240,7 +240,12 @@ func (s *orderService) Checkout(
 	// moves the Order. An adapter failure is an expected answer, never a checkout
 	// failure.
 	if err := s.provision(ctx, order, quote, session); err != nil {
-		return nil, err
+		// The payment has committed; the contract's accepted response is the Order's
+		// current status, never a 5xx. The failure is logged for support: a paid
+		// Order with no retry candidate is the recorded crash window (T-008
+		// Deviations).
+		s.logger.Warn("Provisioning did not start after checkout",
+			zap.Uint("order_id", order.ID), zap.Error(err))
 	}
 	return s.checkoutAnswer(ctx, order, quote)
 }

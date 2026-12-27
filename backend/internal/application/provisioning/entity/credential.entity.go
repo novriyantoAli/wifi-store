@@ -64,11 +64,6 @@ func (c *Credential) IsOpen() bool {
 	return c.AcknowledgedAt == nil && c.ClosedAt == nil
 }
 
-// IsTerminal reports whether the credential can no longer be dispatched.
-func (c *Credential) IsTerminal() bool {
-	return c.AcknowledgedAt != nil || c.ClosedAt != nil
-}
-
 // HasProviderAnswer reports whether the Provider already answered, which is what
 // makes a repeated acknowledgement a no-op (API-PROV-007's idempotency note).
 func (c *Credential) HasProviderAnswer() bool {

@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
+	"vibe-ddd-golang/internal/application/provisioning/dto"
 )
 
 // OutcomeKind is the closed set of answers an adapter attempt produces. Only
@@ -18,9 +19,14 @@ import (
 type OutcomeKind string
 
 const (
-	OutcomeApplied     OutcomeKind = "applied"
-	OutcomeRejected    OutcomeKind = "rejected"
-	OutcomeAwaiting    OutcomeKind = "awaiting"
+	// The two definitive answers reuse the wire vocabulary, so the adapter, the
+	// acknowledgement body, and the document cannot drift into two spellings.
+	OutcomeApplied  OutcomeKind = dto.ResultApplied
+	OutcomeRejected OutcomeKind = dto.ResultRejected
+	// OutcomeAwaiting is a pull dispatch: delivery is the Provider's next fetch.
+	OutcomeAwaiting OutcomeKind = "awaiting"
+	// OutcomeUnavailable is a transport failure or an answer outside the closed
+	// vocabulary; it is retried and never refunded.
 	OutcomeUnavailable OutcomeKind = "unavailable"
 )
 

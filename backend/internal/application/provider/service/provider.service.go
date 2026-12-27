@@ -479,17 +479,21 @@ func (s *providerService) ProvisioningConfig(
 		return nil, response.NewProductUnavailableException("provider is not available")
 	}
 
+	return provisioningConfigOf(provider), nil
+}
+
+// provisioningConfigOf is the one projection both provisioning reads return, so a
+// field added to one path cannot silently miss the other.
+func provisioningConfigOf(provider *entity.Provider) *dto.ProvisioningConfig {
 	return &dto.ProvisioningConfig{
 		ProviderID:             provider.ID,
 		ProviderKey:            provider.Key,
-		Status:                 provider.Status.String(),
-		SalesSuspended:         provider.SalesSuspended,
 		AdapterKind:            provider.AdapterKind.String(),
 		AdapterEndpoint:        provider.AdapterEndpoint,
 		CertificateFingerprint: provider.AdapterCertificateFingerprint,
 		ProvisioningTokenHash:  provider.ProvisioningTokenHash,
 		Margin:                 provider.Margin,
-	}, nil
+	}
 }
 
 func (s *providerService) ProvisioningByToken(
@@ -512,17 +516,7 @@ func (s *providerService) ProvisioningByToken(
 		return nil, response.NewForbiddenException("provider is not provisioned")
 	}
 
-	return &dto.ProvisioningConfig{
-		ProviderID:             provider.ID,
-		ProviderKey:            provider.Key,
-		Status:                 provider.Status.String(),
-		SalesSuspended:         provider.SalesSuspended,
-		AdapterKind:            provider.AdapterKind.String(),
-		AdapterEndpoint:        provider.AdapterEndpoint,
-		CertificateFingerprint: provider.AdapterCertificateFingerprint,
-		ProvisioningTokenHash:  provider.ProvisioningTokenHash,
-		Margin:                 provider.Margin,
-	}, nil
+	return provisioningConfigOf(provider), nil
 }
 
 func (s *providerService) AssertWithdrawable(ctx context.Context, providerID uint) error {

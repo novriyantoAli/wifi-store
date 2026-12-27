@@ -245,7 +245,8 @@ func newHarnessWith(t *testing.T, logger *zap.Logger) *harness {
 		stubSellable{}, stubSessions{mac: testMAC}, gateway, db, logger)
 	orderGateway := orderService.NewStoreOrderGateway(orders, catalog, gateway)
 	store := storeService.NewStoreService(
-		storeSessions, storeService.NewProviderLookup(providersRepo), orderGateway, cfg, logger)
+		storeSessions, storeService.NewProviderLookup(providersRepo), orderGateway, cfg,
+		db, logger)
 
 	return &harness{
 		t: t, db: db, cfg: cfg, logger: logger, box: box,
@@ -261,7 +262,6 @@ func providerConfig(kind providerEntity.AdapterKind) *provisioningService.Provid
 	return &provisioningService.ProviderConfig{
 		ProviderID:  testProviderID,
 		ProviderKey: "kopi-net",
-		Status:      providerEntity.ProviderStatusApproved,
 		AdapterKind: kind,
 		Endpoint:    testEndpoint,
 		Fingerprint: &print,

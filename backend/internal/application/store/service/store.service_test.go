@@ -90,7 +90,8 @@ func newHarness(t *testing.T) *harness {
 
 	return &harness{
 		svc: service.NewStoreService(
-			sessions, service.NewProviderLookup(providers), orders, cfg, logger),
+			sessions, service.NewProviderLookup(providers), orders, cfg,
+			testutil.PassthroughTransactor{}, logger),
 		orders:    orders,
 		sessions:  sessions,
 		providers: providers,
@@ -429,4 +430,66 @@ func TestSessionStatus_ExpiredGone(t *testing.T) {
 
 	_, err := h.svc.SessionStatus(context.Background(), session.ID)
 	assertCode(t, err, enum.CodeCaptiveSessionExpired)
+}
+
+// API-STORE-003: the store maps the order domain's view into the public body,
+// including the credential the gateway released, and renders no Provider-private
+// field.
+func TestSessionStatus_ProjectsTheOrderAndCredential(t *testing.T) {
+	h := newHarness(t)
+	h.seedProvider(t, "kopi-net", "Kopi Net")
+	created := h.openBrowser(t, "kopi-net")
+	h.orders.views[created.SessionID] = &service.OrderView{
+		ID:           42,
+		Status:       "active",
+		ProductID:    12,
+		ProductName:  "Harian 10 Mbps",
+		ProviderKey:  "kopi-net",
+		ProviderName: "Kopi Net",
+		Credential:   &service.CredentialView{Username: "hs_alpha", Password: "pass-alpha"},
+	}
+
+	res, err := h.svc.SessionStatus(context.Background(), created.SessionID)
+	require.NoError(t, err)
+	require.NotNil(t, res.Order)
+	assert.Equal(t, uint(42), res.Order.ID)
+	assert.Equal(t, "active", res.Order.Status)
+	assert.Equal(t, "Harian 10 Mbps", res.Order.Product.Name)
+	require.NotNil(t, res.Order.Credential)
+	assert.Equal(t, "hs_alpha", res.Order.Credential.Username)
+	assert.Equal(t, "pass-alpha", res.Order.Credential.Password)
+}
+
+// API-STORE-003 / AC-ORDER-017: a view without a credential renders none, which
+// is the store's half of "no password before active".
+func TestSessionStatus_OrderWithoutCredentialRendersNone(t *testing.T) {
+	h := newHarness(t)
+	h.seedProvider(t, "kopi-net", "Kopi Net")
+	created := h.openBrowser(t, "kopi-net")
+	h.orders.views[created.SessionID] = &service.OrderView{
+		ID: 42, Status: "provisioning", ProductID: 12, ProductName: "Harian 10 Mbps",
+		ProviderKey: "kopi-net", ProviderName: "Kopi Net",
+	}
+
+	res, err := h.svc.SessionStatus(context.Background(), created.SessionID)
+	require.NoError(t, err)
+	require.NotNil(t, res.Order)
+	assert.Equal(t, "provisioning", res.Order.Status)
+	assert.Nil(t, res.Order.Credential)
+}
+
+// API-STORE-004: the re-bind asks the order domain for the credential update in
+// the same call the budget is spent.
+func TestRebind_RecordsTheNewCredentialBinding(t *testing.T) {
+	h := newHarness(t)
+	h.seedProvider(t, "kopi-net", "Kopi Net")
+	created := h.openBrowser(t, "kopi-net")
+
+	res, err := h.svc.Rebind(context.Background(), created.SessionID, &dto.RebindRequest{
+		Client: dto.ClientAddress{MAC: "11:22:33:44:55:66", IP: "10.10.0.9"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.RebindsRemaining)
+	require.Len(t, h.orders.rebound, 1)
+	assert.Equal(t, created.SessionID+"|11:22:33:44:55:66", h.orders.rebound[0])
 }

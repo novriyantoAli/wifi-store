@@ -112,6 +112,48 @@ func TestRebind_UpdatesCredentialBinding(t *testing.T) {
 	assert.Contains(t, document.Body, before.Username)
 }
 
+// AC-ORDER-016 after the router has answered: a pull credential is reopened so the
+// next document serves the new binding with the same password, and the previous
+// MAC stops being served.
+func TestRebind_ReopensAnAnsweredPullCredential(t *testing.T) {
+	h := newHarness(t)
+	h.setKind(providerEntity.AdapterKindPull)
+	h.credit(10000)
+	res := h.mustCheckout(testSessionID)
+	orderID := res.Order.ID
+	answered := h.credential(orderID)
+	_, err := h.acknowledge(dto.AcknowledgeItem{
+		OrderID: orderID, Username: answered.Username, Result: dto.ResultApplied,
+	})
+	require.NoError(t, err)
+	require.Equal(t, orderEntity.OrderStatusActive, h.order(orderID).Status)
+
+	document, err := h.pullScript(dto.FormatRSC)
+	require.NoError(t, err)
+	require.NotContains(t, document.Body, answered.Username,
+		"an answered credential is not served again until it is reopened")
+
+	const newMAC = "11:22:33:44:55:66"
+	require.NoError(t, h.prov.Rebind(context.Background(), orderID, newMAC))
+
+	reopened := h.credential(orderID)
+	assert.Nil(t, reopened.AcknowledgedAt)
+	assert.Equal(t, newMAC, reopened.BoundMAC)
+	assert.Equal(t, answered.PasswordCiphertext, reopened.PasswordCiphertext)
+
+	after, err := h.pullScript(dto.FormatRSC)
+	require.NoError(t, err)
+	assert.Contains(t, after.Body, `"`+newMAC+`"`)
+	assert.NotContains(t, after.Body, `"`+testMAC+`"`)
+	assert.Contains(t, after.Body, answered.Username)
+
+	_, err = h.acknowledge(dto.AcknowledgeItem{
+		OrderID: orderID, Username: answered.Username, Result: dto.ResultApplied,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, orderEntity.OrderStatusActive, h.order(orderID).Status)
+}
+
 // AC-ORDER-016's gRPC half: the re-bind is upserted through the adapter with the
 // same credential pair and the new address.
 func TestRebind_ReDispatchesTheNewBinding(t *testing.T) {

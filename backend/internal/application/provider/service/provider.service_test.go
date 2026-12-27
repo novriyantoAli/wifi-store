@@ -484,8 +484,8 @@ func TestProviderProvisioningByToken_RejectedIsForbidden(t *testing.T) {
 	assertCode(t, err, enum.CodeForbidden)
 }
 
-// API-PROV-006: the resolved config carries the Provider key and the sales switch
-// the document rule needs, and never the token's plaintext (it is not stored).
+// API-PROV-006: the resolved config carries the Provider key and adapter facts, and
+// never the token's plaintext (it is not stored).
 func TestProviderProvisioningByToken_ResolvesTheAdapterConfig(t *testing.T) {
 	repo := new(testutil.MockProviderRepository)
 	users := new(testutil.MockUserRepository)
@@ -504,5 +504,4 @@ func TestProviderProvisioningByToken_ResolvesTheAdapterConfig(t *testing.T) {
 	assert.Equal(t, uint(7), cfg.ProviderID)
 	assert.Equal(t, "kopi-net", cfg.ProviderKey)
 	assert.Equal(t, string(entity.AdapterKindPull), cfg.AdapterKind)
-	assert.True(t, cfg.SalesSuspended)
 }

@@ -41,6 +41,15 @@ type CredentialRepository interface {
 	// RecordAttempt increments attempts, stores the adapter failure, and schedules
 	// (or clears) the next attempt.
 	RecordAttempt(ctx context.Context, id uint, failure string, next *time.Time, at time.Time) error
+	// ScheduleRetry sets a due attempt without counting one. A re-bind asks for a
+	// redelivery of the same credential; it is not a dispatch attempt until the
+	// adapter is actually called.
+	ScheduleRetry(ctx context.Context, id uint, next time.Time, at time.Time) error
+	// ReopenForRebind clears a Provider answer so a pull document serves the
+	// credential again with its new binding. Without it the document's
+	// "not yet acknowledged" rule would keep the old MAC on the router forever
+	// (AC-ORDER-016).
+	ReopenForRebind(ctx context.Context, id uint, at time.Time) error
 	// ListDue returns credentials a retry is due for: open, not exhausted, and
 	// with next_attempt_at at or before now.
 	ListDue(ctx context.Context, now time.Time) ([]entity.Credential, error)
@@ -112,7 +121,20 @@ func (r *credentialRepository) ListOpenByProvider(
 func (r *credentialRepository) MarkAcknowledged(
 	ctx context.Context, id uint, at time.Time,
 ) (bool, error) {
-	return r.claim(ctx, id, "acknowledged_at", at)
+	result := r.db.WithContext(ctx).
+		Model(&entity.Credential{}).
+		Where("id = ? AND acknowledged_at IS NULL", id).
+		Updates(map[string]any{
+			"acknowledged_at": at,
+			// The Provider answered, so any scheduled retry is spent
+			// (API-PROV-007: applied clears retries).
+			"next_attempt_at": nil,
+			"updated_at":      at,
+		})
+	if result.Error != nil {
+		return false, result.Error
+	}
+	return result.RowsAffected > 0, nil
 }
 
 func (r *credentialRepository) MarkClosed(ctx context.Context, id uint, at time.Time) (bool, error) {
@@ -142,6 +164,32 @@ func (r *credentialRepository) claim(
 		return false, result.Error
 	}
 	return result.RowsAffected > 0, nil
+}
+
+func (r *credentialRepository) ScheduleRetry(
+	ctx context.Context, id uint, next time.Time, at time.Time,
+) error {
+	return r.db.WithContext(ctx).
+		Model(&entity.Credential{}).
+		Where("id = ?", id).
+		Updates(map[string]any{
+			"next_attempt_at": next,
+			"updated_at":      at,
+		}).Error
+}
+
+func (r *credentialRepository) ReopenForRebind(
+	ctx context.Context, id uint, at time.Time,
+) error {
+	return r.db.WithContext(ctx).
+		Model(&entity.Credential{}).
+		Where("id = ?", id).
+		Updates(map[string]any{
+			"acknowledged_at": nil,
+			"exhausted_at":    nil,
+			"next_attempt_at": nil,
+			"updated_at":      at,
+		}).Error
 }
 
 func (r *credentialRepository) RecordAttempt(

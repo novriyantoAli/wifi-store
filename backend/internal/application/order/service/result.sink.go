@@ -11,6 +11,7 @@ import (
 	provisioningService "vibe-ddd-golang/internal/application/provisioning/service"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
 	database "vibe-ddd-golang/internal/pkg/db"
+	"vibe-ddd-golang/internal/pkg/helper/convert"
 	"vibe-ddd-golang/internal/pkg/response"
 
 	"go.uber.org/zap"
@@ -220,14 +221,10 @@ func rejectionNote(reason string) string {
 	return "provider rejected credential: " + truncateNote(reason)
 }
 
-// truncateNote bounds a Provider-supplied reason to the timeline column width
-// counted in runes, so a multi-byte character is never cut in half.
+// truncateNote bounds a Provider-supplied reason to the timeline column width.
+// One helper, counted in runes, so a multi-byte character is never cut in half.
 func truncateNote(note string) string {
-	runes := []rune(note)
-	if len(runes) <= maxNoteLength {
-		return note
-	}
-	return string(runes[:maxNoteLength])
+	return convert.TruncateRunes(note, maxNoteLength)
 }
 
 const maxNoteLength = 500
