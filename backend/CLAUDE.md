@@ -248,7 +248,9 @@ CI (`.github/workflows/ci.yml`) enforces on push/PR: vet + race tests + build, R
 freshness (`scripts/repo-map-check.sh`), agentic registry integrity
 (`scripts/agentic-docs-check.sh`), spec task/evidence consistency
 (`scripts/spec-tasks-check.sh`), swagger drift, migration apply + rollback round-trip + entity/
-migration drift, the Postgres row-lock test, and a booted-API smoke probe.
+migration drift, the Postgres row-lock test, and a booted-API smoke probe. The failure modes that
+look like code but are not — a job that never reached a runner — are in
+[`docs/agents/ci.md`](docs/agents/ci.md), with the pre-flight for changing repository visibility.
 
 **Skills** (auto-trigger by topic):
 
