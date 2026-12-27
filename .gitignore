@@ -7,3 +7,7 @@ freeradius-service/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Python scratch from scripts/*.py
+__pycache__/
+*.pyc
