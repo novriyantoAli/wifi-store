@@ -68,7 +68,7 @@ func renderRSC(providerKey string, credentials []scriptCredential) string {
 // is URL-safe, but a Product's profile_ref is Provider-declared, so escaping is
 // the generator's job rather than an assumption about its input.
 func rscQuote(value string) string {
-	replacer := strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+	replacer := strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`)
 	return `"` + replacer.Replace(value) + `"`
 }
 

@@ -75,15 +75,15 @@ func (g *storeOrderGateway) ViewForSession(
 	return view, nil
 }
 
-func (g *storeOrderGateway) RebindCredential(
+func (g *storeOrderGateway) BindCredential(
 	ctx context.Context, sessionID, mac string,
-) error {
+) (bool, error) {
 	order, err := g.repo.GetLatestByCaptiveSessionID(ctx, sessionID)
 	if err != nil {
 		if database.IsNotFound(err) {
-			return nil
+			return false, nil
 		}
-		return response.NewInternalServerException("failed to read order").WithCause(err)
+		return false, response.NewInternalServerException("failed to read order").WithCause(err)
 	}
 	switch order.Status {
 	case entity.OrderStatusPaid, entity.OrderStatusProvisioning,
@@ -91,6 +91,17 @@ func (g *storeOrderGateway) RebindCredential(
 		return g.provisioning.Rebind(ctx, order.ID, mac)
 	default:
 		// A terminal Order's credential is not a live binding.
-		return nil
+		return false, nil
 	}
+}
+
+func (g *storeOrderGateway) DeliverCredential(ctx context.Context, sessionID string) error {
+	order, err := g.repo.GetLatestByCaptiveSessionID(ctx, sessionID)
+	if err != nil {
+		if database.IsNotFound(err) {
+			return nil
+		}
+		return response.NewInternalServerException("failed to read order").WithCause(err)
+	}
+	return g.provisioning.Dispatch(ctx, order.ID)
 }

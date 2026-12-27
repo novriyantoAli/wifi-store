@@ -39,7 +39,7 @@ func (s *stubService) Prepare(
 func (s *stubService) Dispatch(context.Context, uint) error { return s.err }
 func (s *stubService) Release(context.Context, uint) error  { return s.err }
 
-func (s *stubService) Rebind(context.Context, uint, string) error { return s.err }
+func (s *stubService) Rebind(context.Context, uint, string) (bool, error) { return false, s.err }
 
 func (s *stubService) Credential(
 	context.Context, uint,

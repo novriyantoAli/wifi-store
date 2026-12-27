@@ -20,8 +20,9 @@ type ProvisioningGateway interface {
 	Release(ctx context.Context, orderID uint) error
 	// Credential returns the decrypted pair for the owning session's read.
 	Credential(ctx context.Context, orderID uint) (*provisioningService.CredentialView, error)
-	// Rebind rewrites the device binding and re-upserts it (AC-ORDER-016).
-	Rebind(ctx context.Context, orderID uint, mac string) error
+	// Rebind rewrites the device binding and reports whether a Provider delivery is
+	// needed after the caller's transaction commits (AC-ORDER-016).
+	Rebind(ctx context.Context, orderID uint, mac string) (bool, error)
 }
 
 type provisioningGateway struct {
@@ -56,6 +57,8 @@ func (g provisioningGateway) Credential(
 	return g.svc.Credential(ctx, orderID)
 }
 
-func (g provisioningGateway) Rebind(ctx context.Context, orderID uint, mac string) error {
+func (g provisioningGateway) Rebind(
+	ctx context.Context, orderID uint, mac string,
+) (bool, error) {
 	return g.svc.Rebind(ctx, orderID, mac)
 }

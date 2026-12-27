@@ -122,11 +122,13 @@ func (f *fakeProvisioning) Credential(
 	return nil, nil
 }
 
-func (f *fakeProvisioning) Rebind(ctx context.Context, orderID uint, mac string) error {
+func (f *fakeProvisioning) Rebind(ctx context.Context, orderID uint, mac string) (bool, error) {
 	if f.onRebind != nil {
-		return f.onRebind(ctx, orderID, mac)
+		if err := f.onRebind(ctx, orderID, mac); err != nil {
+			return false, err
+		}
 	}
-	return nil
+	return false, nil
 }
 
 type harness struct {

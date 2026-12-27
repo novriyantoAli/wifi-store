@@ -32,7 +32,11 @@ func (stubOrderGateway) ViewForSession(
 	return nil, nil
 }
 
-func (stubOrderGateway) RebindCredential(context.Context, string, string) error { return nil }
+func (stubOrderGateway) BindCredential(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
+func (stubOrderGateway) DeliverCredential(context.Context, string) error { return nil }
 
 func TestStoreModule_BuildsGraph(t *testing.T) {
 	app := fx.New(

@@ -138,8 +138,9 @@ type ProvisioningService interface {
 	Dispatch(ctx context.Context, orderID uint) error
 	// Release retires a credential whose Order was canceled before dispatch.
 	Release(ctx context.Context, orderID uint) error
-	// Rebind rewrites the device binding and re-upserts it (AC-ORDER-016).
-	Rebind(ctx context.Context, orderID uint, mac string) error
+	// Rebind rewrites the device binding and reports whether the Provider needs a
+	// redelivery; a pull Provider's next document carries it (AC-ORDER-016).
+	Rebind(ctx context.Context, orderID uint, mac string) (bool, error)
 	// Credential returns the decrypted credential an active Order shows to its
 	// owning session, or nil when none exists.
 	Credential(ctx context.Context, orderID uint) (*CredentialView, error)
@@ -288,25 +289,28 @@ func (s *provisioningService) Release(ctx context.Context, orderID uint) error {
 	return nil
 }
 
-func (s *provisioningService) Rebind(ctx context.Context, orderID uint, mac string) error {
+func (s *provisioningService) Rebind(
+	ctx context.Context, orderID uint, mac string,
+) (bool, error) {
 	mac = strings.TrimSpace(mac)
 	if mac == "" {
-		return response.NewBadRequestException("bound mac is required")
+		return false, response.NewBadRequestException("bound mac is required")
 	}
 	credential, err := s.repo.GetByOrderID(ctx, orderID)
 	if err != nil {
 		if database.IsNotFound(err) {
-			return nil
+			return false, nil
 		}
-		return response.NewInternalServerException("failed to read credential").WithCause(err)
+		return false, response.NewInternalServerException("failed to read credential").WithCause(err)
 	}
 	provider, err := s.providers.ProvisioningConfig(ctx, credential.ProviderID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	now := time.Now().UTC()
 	if err := s.repo.UpdateBoundMAC(ctx, credential.ID, mac, now); err != nil {
-		return response.NewInternalServerException("failed to update credential binding").WithCause(err)
+		return false, response.NewInternalServerException(
+			"failed to update credential binding").WithCause(err)
 	}
 
 	if provider.AdapterKind == providerEntity.AdapterKindPull {
@@ -315,18 +319,20 @@ func (s *provisioningService) Rebind(ctx context.Context, orderID uint, mac stri
 		// stays active while the router applies the update (AC-ORDER-016).
 		if credential.HasProviderAnswer() {
 			if err := s.repo.ReopenForRebind(ctx, credential.ID, now); err != nil {
-				return response.NewInternalServerException("failed to reopen credential").WithCause(err)
+				return false, response.NewInternalServerException(
+					"failed to reopen credential").WithCause(err)
 			}
 		}
-		return s.Dispatch(ctx, orderID)
+		return false, nil
 	}
 
 	// A gRPC Provider is upserted by the same call, so schedule the redelivery
 	// without spending an attempt on the scheduling itself.
 	if err := s.repo.ScheduleRetry(ctx, credential.ID, now, now); err != nil {
-		return response.NewInternalServerException("failed to schedule credential update").WithCause(err)
+		return false, response.NewInternalServerException(
+			"failed to schedule credential update").WithCause(err)
 	}
-	return s.Dispatch(ctx, orderID)
+	return true, nil
 }
 
 func (s *provisioningService) Dispatch(ctx context.Context, orderID uint) error {
@@ -355,11 +361,11 @@ func (s *provisioningService) Dispatch(ctx context.Context, orderID uint) error 
 			return s.apply(ctx, credential,
 				&DispatchResult{Kind: OutcomeRejected, Reason: "provider is not available"}, now)
 		}
-		return s.recordUnavailable(ctx, credential, "provider configuration unavailable", now)
+		return s.retry(ctx, credential, "provider configuration unavailable", now)
 	}
 	adapter, err := s.adapters.For(provider.AdapterKind)
 	if err != nil {
-		return s.recordUnavailable(ctx, credential, "provider adapter is not usable", now)
+		return s.retry(ctx, credential, "provider adapter is not usable", now)
 	}
 	password, err := s.box.Open(credential.PasswordCiphertext, orderAAD(credential.OrderID))
 	if err != nil {
@@ -384,15 +390,6 @@ func (s *provisioningService) Dispatch(ctx context.Context, orderID uint) error 
 	return s.apply(ctx, credential, result, now)
 }
 
-// recordUnavailable is the retry path for a failure discovered before any adapter
-// attempt: it still records the attempt, schedules the backoff, and appends the
-// timeline note, so the sweep cannot re-fire it every tick.
-func (s *provisioningService) recordUnavailable(
-	ctx context.Context, credential *entity.Credential, reason string, now time.Time,
-) error {
-	return s.retry(ctx, credential, reason, now)
-}
-
 // apply is the one place an adapter answer becomes an Order state. A definitive
 // rejection is the only answer that moves money (design.md Failure Handling).
 func (s *provisioningService) apply(
@@ -404,8 +401,10 @@ func (s *provisioningService) apply(
 			if err := s.sink.Applied(txCtx, Outcome{OrderID: credential.OrderID}); err != nil {
 				return err
 			}
-			_, err := s.repo.MarkAcknowledged(txCtx, credential.ID, now)
-			return err
+			if _, err := s.repo.MarkAcknowledged(txCtx, credential.ID, now); err != nil {
+				return err
+			}
+			return s.repo.ClearScheduledRetry(txCtx, credential.ID, now)
 		})
 	case OutcomeRejected:
 		return s.settle(ctx, credential, now, func(txCtx context.Context) error {
@@ -414,8 +413,10 @@ func (s *provisioningService) apply(
 			}); err != nil {
 				return err
 			}
-			_, err := s.repo.MarkAcknowledged(txCtx, credential.ID, now)
-			return err
+			if _, err := s.repo.MarkAcknowledged(txCtx, credential.ID, now); err != nil {
+				return err
+			}
+			return s.repo.ClearScheduledRetry(txCtx, credential.ID, now)
 		})
 	case OutcomeAwaiting:
 		return s.await(ctx, credential, now, "")
@@ -637,7 +638,10 @@ func (s *provisioningService) claimAcknowledged(
 		}
 		var claimErr error
 		moved, claimErr = s.repo.MarkAcknowledged(txCtx, credential.ID, now)
-		return claimErr
+		if claimErr != nil {
+			return claimErr
+		}
+		return s.repo.ClearScheduledRetry(txCtx, credential.ID, now)
 	})
 	return moved, err
 }

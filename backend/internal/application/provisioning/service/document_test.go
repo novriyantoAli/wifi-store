@@ -17,7 +17,7 @@ import (
 func TestPullScript_RendersTheCommittedDocument(t *testing.T) {
 	h := newHarness(t)
 	h.seedCredential(42, "hs_alpha", "pass-alpha", "10mbps", "aa:bb:cc:dd:ee:ff", false)
-	h.seedCredential(7, "hs_beta", `pa"ss`, `20"mbps`, "11:22:33:44:55:66", false)
+	h.seedCredential(7, "hs_beta", `pa"ss`, `20"$mbps`, "11:22:33:44:55:66", false)
 	h.seedCredential(99, "hs_gamma", "pass-gamma", "10mbps", "aa:bb:cc:dd:ee:ff", true)
 
 	rsc, err := h.pullScript(dto.FormatRSC)

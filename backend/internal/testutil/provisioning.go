@@ -29,7 +29,9 @@ func (NoopProvisioningGateway) Credential(
 	return nil, nil
 }
 
-func (NoopProvisioningGateway) Rebind(context.Context, uint, string) error { return nil }
+func (NoopProvisioningGateway) Rebind(context.Context, uint, string) (bool, error) {
+	return false, nil
+}
 
 // MockProvisioningService is the provisioning service double for fx composition
 // tests. It implements every method as a no-op; a behaviour test uses the real
@@ -46,7 +48,9 @@ func (*MockProvisioningService) Dispatch(context.Context, uint) error { return n
 
 func (*MockProvisioningService) Release(context.Context, uint) error { return nil }
 
-func (*MockProvisioningService) Rebind(context.Context, uint, string) error { return nil }
+func (*MockProvisioningService) Rebind(context.Context, uint, string) (bool, error) {
+	return false, nil
+}
 
 func (*MockProvisioningService) Credential(
 	context.Context, uint,

@@ -70,9 +70,13 @@ var ErrNoOrder = errors.New("captive session has no order")
 type OrderGateway interface {
 	// ViewForSession returns nil when the session has no Order.
 	ViewForSession(ctx context.Context, sessionID string) (*OrderView, error)
-	// RebindCredential upserts the session's credential binding after a re-bind,
-	// and is a no-op when the session has no provisioned credential.
-	RebindCredential(ctx context.Context, sessionID, mac string) error
+	// BindCredential rewrites the session's credential binding inside the caller's
+	// transaction and reports whether the Provider needs a delivery afterwards. It
+	// is a no-op when the session has no live credential.
+	BindCredential(ctx context.Context, sessionID, mac string) (bool, error)
+	// DeliverCredential re-upserts the binding after the transaction committed. A
+	// delivery is an external side effect, so it runs after the commit (ADR 0002).
+	DeliverCredential(ctx context.Context, sessionID string) error
 }
 
 // StoreService owns the captive session: the row that lets an unauthenticated
@@ -231,10 +235,11 @@ func (s *storeService) Rebind(
 
 	// The expiry instant and the budget travel into the statement as preconditions,
 	// so a session that expires or runs out between this read and the write still
-	// cannot be re-bound (design.md:235). The credential binding is written in the
+	// cannot be re-bound (design.md, Re-bind). The credential binding is written in the
 	// same transaction, so a failed update does not spend a re-bind on a row that
 	// still points at the old address.
 	var rebinds int
+	var deliver bool
 	err = s.tx.Transaction(ctx, func(txCtx context.Context) error {
 		count, err := s.repo.Rebind(
 			txCtx, sessionID, mac, ip, s.config.Marketplace.RebindBudget, time.Now())
@@ -242,13 +247,23 @@ func (s *storeService) Rebind(
 			return mapRebindError(err)
 		}
 		rebinds = count
-		return s.orders.RebindCredential(txCtx, sessionID, mac)
+		var bindErr error
+		deliver, bindErr = s.orders.BindCredential(txCtx, sessionID, mac)
+		return bindErr
 	})
 	if err != nil {
 		if appErr, ok := response.As(err); ok {
 			return nil, appErr
 		}
 		return nil, mapRebindError(err)
+	}
+	// Delivery is an external side effect and cannot roll back; it runs after the
+	// commit, and a failure leaves the stored binding for the retry sweep.
+	if deliver {
+		if err := s.orders.DeliverCredential(ctx, sessionID); err != nil {
+			s.logger.Warn("Credential redelivery after re-bind failed",
+				zap.String("session_id", sessionID), zap.Error(err))
+		}
 	}
 
 	remaining := s.config.Marketplace.RebindBudget - rebinds

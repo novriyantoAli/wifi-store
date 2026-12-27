@@ -98,7 +98,8 @@ func TestRebind_UpdatesCredentialBinding(t *testing.T) {
 	before := h.credential(orderID)
 
 	const newMAC = "11:22:33:44:55:66"
-	require.NoError(t, h.prov.Rebind(context.Background(), orderID, newMAC))
+	_, err := h.prov.Rebind(context.Background(), orderID, newMAC)
+	require.NoError(t, err)
 
 	after := h.credential(orderID)
 	assert.Equal(t, newMAC, after.BoundMAC)
@@ -134,7 +135,9 @@ func TestRebind_ReopensAnAnsweredPullCredential(t *testing.T) {
 		"an answered credential is not served again until it is reopened")
 
 	const newMAC = "11:22:33:44:55:66"
-	require.NoError(t, h.prov.Rebind(context.Background(), orderID, newMAC))
+	deliver, err := h.prov.Rebind(context.Background(), orderID, newMAC)
+	require.NoError(t, err)
+	assert.False(t, deliver, "a pull document carries the new binding; nothing is dispatched")
 
 	reopened := h.credential(orderID)
 	assert.Nil(t, reopened.AcknowledgedAt)
@@ -166,7 +169,10 @@ func TestRebind_ReDispatchesTheNewBinding(t *testing.T) {
 	require.Len(t, first, 1)
 
 	const newMAC = "11:22:33:44:55:66"
-	require.NoError(t, h.prov.Rebind(context.Background(), orderID, newMAC))
+	deliver, err := h.prov.Rebind(context.Background(), orderID, newMAC)
+	require.NoError(t, err)
+	require.True(t, deliver)
+	require.NoError(t, h.prov.Dispatch(context.Background(), orderID))
 
 	calls := h.adapter.recorded()
 	require.Len(t, calls, 2)

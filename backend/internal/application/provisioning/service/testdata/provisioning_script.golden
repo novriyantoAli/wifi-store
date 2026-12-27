@@ -1,9 +1,9 @@
 # wifi-store provisioning for kopi-net
 # idempotent by username: a repeated fetch updates the stored user
 :if ([:len [/ip hotspot user find name="hs_beta"]] = 0) do={
-  /ip hotspot user add name="hs_beta" password="pa\"ss" profile="20\"mbps" mac-address="11:22:33:44:55:66" comment="wifi-store order 7"
+  /ip hotspot user add name="hs_beta" password="pa\"ss" profile="20\"\$mbps" mac-address="11:22:33:44:55:66" comment="wifi-store order 7"
 } else={
-  /ip hotspot user set [/ip hotspot user find name="hs_beta"] password="pa\"ss" profile="20\"mbps" mac-address="11:22:33:44:55:66" comment="wifi-store order 7"
+  /ip hotspot user set [/ip hotspot user find name="hs_beta"] password="pa\"ss" profile="20\"\$mbps" mac-address="11:22:33:44:55:66" comment="wifi-store order 7"
 }
 :if ([:len [/ip hotspot user find name="hs_alpha"]] = 0) do={
   /ip hotspot user add name="hs_alpha" password="pass-alpha" profile="10mbps" mac-address="aa:bb:cc:dd:ee:ff" comment="wifi-store order 42"

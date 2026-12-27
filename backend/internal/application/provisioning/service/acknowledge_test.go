@@ -7,6 +7,7 @@ import (
 	orderEntity "vibe-ddd-golang/internal/application/order/entity"
 	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
 	"vibe-ddd-golang/internal/application/provisioning/dto"
+	provisioningService "vibe-ddd-golang/internal/application/provisioning/service"
 	walletEntity "vibe-ddd-golang/internal/application/wallet/entity"
 	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/pkg/response"
@@ -77,6 +78,25 @@ func TestAcknowledge_AppliedMovesActiveAndIsIdempotent(t *testing.T) {
 	assert.Equal(t, 1, repeat.AlreadyAcknowledged)
 	assert.Equal(t, orderEntity.OrderStatusActive, h.order(orderID).Status)
 	assert.Empty(t, h.refundEntries(orderID))
+}
+
+// API-PROV-007: an applied answer clears a retry the failure path scheduled, so an
+// answered credential never carries a stale due time.
+func TestAcknowledge_AppliedClearsScheduledRetry(t *testing.T) {
+	h := newHarness(t)
+	h.adapter.answer(provisioningService.OutcomeUnavailable, "i/o timeout")
+	h.credit(10000)
+	res := h.mustCheckout(testSessionID)
+	orderID := res.Order.ID
+	credential := h.credential(orderID)
+	require.NotNil(t, credential.NextAttemptAt)
+
+	_, err := h.acknowledge(dto.AcknowledgeItem{
+		OrderID: orderID, Username: credential.Username, Result: dto.ResultApplied,
+	})
+	require.NoError(t, err)
+	assert.Nil(t, h.credential(orderID).NextAttemptAt)
+	assert.Equal(t, orderEntity.OrderStatusActive, h.order(orderID).Status)
 }
 
 // API-PROV-007: a username that is not the Order's is CONFLICT and changes

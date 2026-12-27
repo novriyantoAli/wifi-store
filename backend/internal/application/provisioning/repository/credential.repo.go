@@ -41,6 +41,9 @@ type CredentialRepository interface {
 	// RecordAttempt increments attempts, stores the adapter failure, and schedules
 	// (or clears) the next attempt.
 	RecordAttempt(ctx context.Context, id uint, failure string, next *time.Time, at time.Time) error
+	// ClearScheduledRetry removes a due attempt after the Provider answered, even
+	// when the answer was not the first one (a re-bind delivery).
+	ClearScheduledRetry(ctx context.Context, id uint, at time.Time) error
 	// ScheduleRetry sets a due attempt without counting one. A re-bind asks for a
 	// redelivery of the same credential; it is not a dispatch attempt until the
 	// adapter is actually called.
@@ -164,6 +167,18 @@ func (r *credentialRepository) claim(
 		return false, result.Error
 	}
 	return result.RowsAffected > 0, nil
+}
+
+func (r *credentialRepository) ClearScheduledRetry(
+	ctx context.Context, id uint, at time.Time,
+) error {
+	return r.db.WithContext(ctx).
+		Model(&entity.Credential{}).
+		Where("id = ?", id).
+		Updates(map[string]any{
+			"next_attempt_at": nil,
+			"updated_at":      at,
+		}).Error
 }
 
 func (r *credentialRepository) ScheduleRetry(

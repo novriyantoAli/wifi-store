@@ -27,7 +27,7 @@ type CaptiveSessionRepository interface {
 	// Rebind rewrites client_mac/client_ip and increments rebinds in ONE statement
 	// that also carries the preconditions the service decided on: the session is
 	// not past expires_at and rebinds is below budget. budget is a precondition,
-	// not a rule of this package (design.md:235, ADR 0008).
+	// not a rule of this package (design.md, Re-bind, ADR 0008).
 	//
 	// Repeating the stored client matches nothing, so it consumes no re-bind and
 	// reports the count unchanged (API-STORE-004's idempotency note). It returns
@@ -89,7 +89,7 @@ func (r *captiveSessionRepository) Rebind(
 
 	// One statement carries the address, the counter, and every precondition the
 	// service decided on. A read-then-write would let two concurrent re-binds read
-	// the same rebinds value and both spend the last unit (design.md:235).
+	// the same rebinds value and both spend the last unit (design.md, Re-bind).
 	result := r.db.WithContext(ctx).
 		Model(&entity.CaptiveSession{}).
 		Where("id = ? AND expires_at > ? AND rebinds < ? AND (client_mac <> ? OR client_ip <> ?)",
