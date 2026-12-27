@@ -5,8 +5,8 @@
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Design**: [design.md](design.md)
 - **Requirements revision**: 2
-- **Contract revision**: 16
-- **Design revision**: 7
+- **Contract revision**: 17
+- **Design revision**: 8
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Design status**: Approved
@@ -27,8 +27,8 @@
 Every acceptance criterion appears once. The foundation task recorded its verification in `E-01`,
 `T-001` in `E-02`, `T-002` in `E-03`, `T-004` in `E-04`, `T-003` in `E-05`–`E-06`, `T-006` in
 `E-08` (its review rounds in `E-08`'s two commits), `T-007` in `E-09` with its review rounds in
-`E-10`–`E-18`, and `T-008` in `E-19`; every other acceptance criterion still awaits its owner's
-evidence.
+`E-10`–`E-18`, `T-008` in `E-19`, and `T-009` in `E-20`; every other acceptance criterion still
+awaits its owner's evidence.
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
 | `AC-PROV-001` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | E-02 |
@@ -36,7 +36,7 @@ evidence.
 | `AC-PROV-003` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_GrantsProviderRole | E-02 |
 | `AC-PROV-004` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_BankHolderMismatchRejected | E-02 |
 | `AC-PROV-005` | API-PROV-003 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderDecision_RejectRecordsReason | E-02 |
-| `AC-PROV-006` | API-SETTLE-002 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_UnapprovedProviderBlocked | — |
+| `AC-PROV-006` | API-SETTLE-002 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_UnapprovedProviderBlocked | `E-20` |
 | `AC-PROV-007` | API-PROV-004, API-ORDER-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_SalesSuspendedBlocksCheckout | E-02 |
 | `AC-PROV-008` | API-PROV-004 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_SuspendedProviderStillProvisions | E-02 |
 | `AC-PROV-009` | API-PROV-004, API-SETTLE-002 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderSwitches_FrozenSettlementBlocksWithdrawal | E-02 |
@@ -100,17 +100,17 @@ evidence.
 | `AC-ORDER-018` | API-ORDER-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestOrder_ExpiresAfterActivePeriod | `E-19` |
 | `AC-ORDER-019` | API-ORDER-003, API-ORDER-004, API-CS-001 | `T-010` | [#37](https://github.com/novriyantoAli/wifi-store/issues/37) | TestOrderTimeline_VisibleToOwnerAndCustomerService | — |
 | `AC-ORDER-020` | API-ORDER-003, API-CS-001 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestLogs_CarryNoCredentialOrAdapterSecret | `E-19` |
-| `AC-SETTLE-001` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_CreditsBasePriceOnly | — |
-| `AC-SETTLE-002` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_PendingUntilAccepted | — |
-| `AC-SETTLE-003` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_NoEntryOnRejection | — |
+| `AC-SETTLE-001` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_CreditsBasePriceOnly | `E-20` |
+| `AC-SETTLE-002` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_PendingUntilAccepted | `E-20` |
+| `AC-SETTLE-003` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_NoEntryOnRejection | `E-20` |
 | `AC-SETTLE-004` | API-CS-002 | `T-010` | [#37](https://github.com/novriyantoAli/wifi-store/issues/37) | TestOrderRefund_WritesReversalEntry | — |
-| `AC-SETTLE-005` | API-SETTLE-002, API-SETTLE-003 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_RequestWithinPolicy | — |
-| `AC-SETTLE-006` | API-SETTLE-002 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_HoldAndThresholdBlock | — |
-| `AC-SETTLE-007` | API-SETTLE-002 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_NegativeBalanceBlocked | — |
-| `AC-SETTLE-008` | API-SETTLE-004 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_ProviderCannotDecide | — |
-| `AC-SETTLE-009` | API-SETTLE-004 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_DecisionRecordsActor | — |
+| `AC-SETTLE-005` | API-SETTLE-002, API-SETTLE-003 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_RequestWithinPolicy | `E-20` |
+| `AC-SETTLE-006` | API-SETTLE-002 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_HoldAndThresholdBlock | `E-20` |
+| `AC-SETTLE-007` | API-SETTLE-002 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_NegativeBalanceBlocked | `E-20` |
+| `AC-SETTLE-008` | API-SETTLE-004 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_ProviderCannotDecide | `E-20` |
+| `AC-SETTLE-009` | API-SETTLE-004 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_DecisionRecordsActor | `E-20` |
 | `AC-SETTLE-010` | API-SETTLE-002 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestWithdrawal_ConcurrentClaimsPostgres | — |
-| `AC-SETTLE-011` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_ClaimedIsNotAvailable | — |
+| `AC-SETTLE-011` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_ClaimedIsNotAvailable | `E-20` |
 
 ## Evidence Log
 
@@ -142,6 +142,7 @@ owns more than one row (`T-003` has `E-05` and `E-06`).
 | `E-17` | `go test ./internal/application/order/... ./test/integration/`, `go vet ./...`, `make swagger-gen`, `make check` | `0008b10` | Eighth review round: the order packages and `test/integration` `ok`; `go vet` silent; Swagger regenerated so the two body bounds leave the schema, with no drift; `make check` passes. Mutants: counting the raw `captive_session_id` against the bound -> `TestCheckout_BodyBoundsApplyToTheTrimmedValue` red; counting the raw `reason` -> `TestCancel_ReasonBoundAppliesToTheTrimmedValue` red; dropping the session bound -> `TestCheckout_BodyBoundsApplyToTheTrimmedValue` red. Proofs: those two tests. The same round points `AC-ORDER-002`, `AC-ORDER-003`, and `AC-ORDER-004` at the tests the cited rows name, so no coverage row cites a proof its evidence row never lists. |
 | `E-18` | `go test ./internal/application/order/... ./internal/application/wallet/... ./test/integration/`, `go vet ./...`, `make check` | `ad03b6a` | Ninth review round: order, wallet, and integration packages `ok`; `go vet` silent; `make check` passes. Mutant: making `MatchesIntent` answer true for every intent -> `TestCheckout_IdempotencyConflict` red, so the bundled intent carries the same rule the two arguments did. The round also states the persistence table's target-state scope, records the cancel answer's read-time dependency, and gives `AC-WALLET-002` one owner. Proofs: `TestCheckout_IdempotencyConflict`, `TestCheckout_IdempotentReplay`. |
 | `E-19` | `go test ./internal/pkg/secretbox/... ./internal/application/provisioning/...`, `go test -race -count=1 ./internal/application/provisioning/... ./internal/application/order/... ./internal/application/store/... ./internal/application/provider/... ./internal/pkg/secretbox/... ./test/integration/`, `python3 scripts/mutant_run.py scripts/t008_mutants.py`, `make verify`, `make swagger-gen`, `make migrate-diff NAME=add_credentials`, `make migrate-diff NAME=add_credential_sweep_indexes`, `make migrate-apply`, `make migrate-rollback` then reapply, `make check-migrations` | `ae7cb11`, `d359b5e`, `cef0d35`, `26068bf`, `6970f4a`, `d6b1ea4` | provisioning, order, store, provider, and secretbox packages `ok` including `test/integration` under `-race`; `make verify` clean (gofmt silent, vet silent, lint `0 issues`, every repo check passes); Swagger regenerated with no drift; migrations `20261227064357_add_credentials` and `20261227081423_add_credential_sweep_indexes` apply, roll back, and reapply cleanly, and `make check-migrations` reports no changes. All 26 mutants turned their test red: storing the password unsealed -> `TestCheckout_CredentialStoredEncrypted`; writing `provisioning` instead of the transition's target -> `TestCheckout_GrpcAdapterReturnsActive`; routing a pull Provider through gRPC -> `TestCheckout_PullAdapterReturnsProvisioning`; minting a new username on retry -> `TestProvisioning_RetryReusesCredential`; refusing a rejection from provisioning -> `TestProvisioning_DefinitiveRejectionRefundsOnce`; exhausting the window on the first failure -> `TestProvisioning_TimeoutKeepsOrderProvisioning`; making `MarkExhausted` a no-op -> `TestProvisioning_RetryWindowExhausted`; resolving any session's latest Order -> `TestSessionStatus_CredentialOnlyForOwningSession`; not rewriting the bound MAC -> `TestRebind_UpdatesCredentialBinding`; serving a credential before active -> `TestSessionStatus_NoCredentialBeforeActive`; rendering every stored Order active -> `TestOrder_ExpiresAfterActivePeriod`; logging the ciphertext -> `TestLogs_CarryNoCredentialOrAdapterSecret`; serving answered credentials -> `TestPullScript_RendersTheCommittedDocument`; serving released credentials -> `TestPullScript_OmitsReleasedCredentials`; ordering the document newest first -> `TestPullScript_RendersTheCommittedDocument`; accepting another Order's username -> `TestAcknowledge_UsernameMustBelongToOrder`; reporting every credential already answered -> `TestAcknowledge_AppliedMovesActiveAndIsIdempotent`; acknowledging a released credential -> `TestAcknowledge_CancelledOrderConflicts`; dropping the credential from the store's projection -> `TestSessionStatus_ProjectsTheOrderAndCredential`; re-binding without writing the credential binding -> `TestRebind_RecordsTheNewCredentialBinding`; re-binding a pull credential without reopening it -> `TestRebind_ReopensAnAnsweredPullCredential`; failing checkout after the payment commit -> `TestCheckout_ProvisioningFailureAnswersThePaidOrder`; leaving the retry scheduled after an applied answer -> `TestAcknowledge_AppliedClearsScheduledRetry`; swallowing a failed credential write during re-bind -> `TestRebind_CredentialFailureRollsBackTheBudget`; skipping the redelivery after a re-bind -> `TestRebind_RecordsTheNewCredentialBinding`; leaving a dollar unescaped in the RouterOS document -> `TestPullScript_RendersTheCommittedDocument` |
+| `E-20` | `go test ./internal/application/settlement/...`, `go test -race -count=1 ./internal/application/settlement/... ./internal/application/wallet/... ./internal/application/order/... ./internal/application/provider/... ./test/integration/`, `python3 scripts/mutant_run.py scripts/t009_mutants.py`, `make verify`, `make swagger-gen`, `make migrate-diff NAME=add_withdrawals`, `make migrate-apply`, `make migrate-rollback` then reapply, `make check-migrations` | `bf40868` | settlement (package, handler, repository, service), wallet, order, provider, and `test/integration` packages `ok`; the settlement, wallet, order, and provider packages `ok` under `-race`; `make verify` clean (gofmt silent, vet silent, lint `0 issues`, the full suite `ok` under `-race`, every repo check passes); Swagger regenerated so `GET /provider/balance`, `POST /provider/withdrawals`, `GET /provider/withdrawals`, and `POST /admin/withdrawals/{id}/decision` appear with no drift; migration `20261227120354_add_withdrawals` applies, rolls back, and reapplies cleanly and `make check-migrations` reports no changes. All 28 mutants turned their test red: crediting the final price -> `TestProviderBalance_CreditsBasePriceOnly`; crediting on a rejection -> `TestProviderBalance_NoEntryOnRejection`; dropping a provisioning Order from pending -> `TestProviderBalance_PendingUntilAccepted`; counting a claimed earning as available -> `TestProviderBalance_ClaimedIsNotAvailable`; claiming or counting a held earning as available, and dropping the threshold -> `TestWithdrawal_HoldAndThresholdBlock`; letting a negative balance withdraw -> `TestWithdrawal_NegativeBalanceBlocked`; skipping the approval/freeze gate -> `TestWithdrawal_UnapprovedProviderBlocked`; reserving a partial amount -> `TestWithdrawal_ReservesWholeEarningsOnly`; reporting a repeat as fresh -> `TestWithdrawal_ReplayedKeyAnswersTheStoredRequest`; answering a reused key with another amount as a replay -> `TestWithdrawal_ReusedKeyWithAnotherAmountConflicts`; recording a withdrawal without its claims -> `TestWithdrawal_RequestWithinPolicy`; dropping the unique claim index -> `TestWithdrawalRepository_ClaimsAreUniqueAndAtomic`; reading every Provider's claims -> `TestWithdrawalRepository_ClaimedEntryIDsScopesByProvider`; answering a decision miss as success -> `TestWithdrawalRepository_DecideAnswersFromTheRow`; releasing no claims -> `TestWithdrawalRepository_ReleaseClaims`; deciding without the actor and re-deciding a stored state -> `TestWithdrawal_DecisionRecordsActor`; accepting a rejection without a reason -> `TestWithdrawal_DecisionRefusesOtherStates`; mounting the decision on the provider group -> `TestWithdrawal_ProviderCannotDecide`; renaming the balance route -> `TestSettlementProviderRoutes_UseTheScopedProvider`; deciding as account zero -> `TestWithdrawalDecision_RecordsTheTokenActor`; dropping the balance port -> `TestModule_BuildsGraph`; serving a zero balance on the profile -> `TestProviderMe_ReturnsTheMembershipProvider`; crediting with no hold -> `TestWalletCredit_WritesHeldEarning`; renaming a withdrawal or claim column -> `TestWithdrawalRepository_EveryColumnHasAWriter` and `TestWithdrawalClaimRepository_EveryColumnHasAWriter` |
 
 ## Task Graph
 
@@ -638,7 +639,7 @@ the block stays where it is; the graph below shows the real order.
         document serves the new MAC with the same password; without that, `API-PROV-006`'s "not yet
         acknowledged" rule would leave the router on the previous binding (revision 14 records it).
 
-- [ ] `T-009` Build `settlement`: earnings view, withdrawal policy, decisions
+- [x] `T-009` Build `settlement`: earnings view, withdrawal policy, decisions
   - Jira: [#36](https://github.com/novriyantoAli/wifi-store/issues/36)
   - Depends on: `T-008`
   - Requirements: `REQ-SETTLE-001`, `REQ-SETTLE-002`
@@ -649,7 +650,77 @@ the block stays where it is; the graph below shows the real order.
     actor recording; negative balance handling.
   - Verification: `go test ./internal/application/settlement/...`
     Registers `Withdrawal`, `WithdrawalClaim` in `internal/server/migration` and adds its Atlas migration.
-  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `go test ./internal/application/settlement/...`,
+      `go test -race -count=1 ./internal/application/settlement/... ./internal/application/wallet/...
+      ./internal/application/order/... ./internal/application/provider/... ./test/integration/`,
+      `python3 scripts/mutant_run.py scripts/t009_mutants.py`, `make verify`, `make swagger-gen`,
+      `make migrate-diff NAME=add_withdrawals`, `make migrate-apply`, `make migrate-rollback` then
+      reapply, `make check-migrations`
+    - Result: settlement (package, handler, repository, service), wallet, order, provider, and
+      `test/integration` `ok`, the settlement, wallet, order, and provider packages under `-race`;
+      `make verify` clean (gofmt silent, vet silent, lint `0 issues`, the full suite `ok` under
+      `-race`, every repo check passes); Swagger lists `GET /provider/balance`,
+      `POST /provider/withdrawals`, `GET /provider/withdrawals`, and
+      `POST /admin/withdrawals/{id}/decision` with no drift; migration
+      `20261227120354_add_withdrawals` applies, rolls back, and reapplies cleanly, and
+      `make check-migrations` reports no changes. All 28 mutants in `scripts/t009_mutants.py` turned
+      their test red: crediting the final price -> `TestProviderBalance_CreditsBasePriceOnly`;
+      crediting on a rejection -> `TestProviderBalance_NoEntryOnRejection`; dropping a provisioning
+      Order from pending -> `TestProviderBalance_PendingUntilAccepted`; counting a claimed earning
+      as available -> `TestProviderBalance_ClaimedIsNotAvailable`; claiming a held earning and
+      counting it as available -> `TestWithdrawal_HoldAndThresholdBlock`; dropping the threshold ->
+      `TestWithdrawal_HoldAndThresholdBlock`; letting a negative balance withdraw ->
+      `TestWithdrawal_NegativeBalanceBlocked`; skipping the approval/freeze gate ->
+      `TestWithdrawal_UnapprovedProviderBlocked`; reserving a partial amount ->
+      `TestWithdrawal_ReservesWholeEarningsOnly`; reporting a repeat as fresh, or a reused key with
+      another amount as a replay -> `TestWithdrawal_ReplayedKeyAnswersTheStoredRequest` and
+      `TestWithdrawal_ReusedKeyWithAnotherAmountConflicts`; recording a withdrawal without its
+      claims -> `TestWithdrawal_RequestWithinPolicy`; dropping the unique claim index, reading every
+      Provider's claims, and answering a decision miss as success ->
+      `TestWithdrawalRepository_ClaimsAreUniqueAndAtomic`,
+      `TestWithdrawalRepository_ClaimedEntryIDsScopesByProvider`, and
+      `TestWithdrawalRepository_DecideAnswersFromTheRow`; releasing no claims on a rejection ->
+      `TestWithdrawalRepository_ReleaseClaims`; deciding without the actor, or re-deciding a stored
+      state -> `TestWithdrawal_DecisionRecordsActor`; accepting a rejection without a reason ->
+      `TestWithdrawal_DecisionRefusesOtherStates`; mounting the decision on the provider group,
+      renaming the balance route, or deciding as account zero -> `TestWithdrawal_ProviderCannotDecide`,
+      `TestSettlementProviderRoutes_UseTheScopedProvider`, and
+      `TestWithdrawalDecision_RecordsTheTokenActor`; dropping the balance port ->
+      `TestModule_BuildsGraph`; serving a zero balance on the profile ->
+      `TestProviderMe_ReturnsTheMembershipProvider`; crediting with no hold ->
+      `TestWalletCredit_WritesHeldEarning`; and renaming a withdrawal or claim column ->
+      `TestWithdrawalRepository_EveryColumnHasAWriter` and
+      `TestWithdrawalClaimRepository_EveryColumnHasAWriter`. Proofs: those tests plus
+      `TestWithdrawal_UnapprovedProviderBlocked` and `TestWithdrawal_RequestWithinPolicy`
+    - PR/commit: `bf40868`
+    - Deviations: `AC-SETTLE-010` is the block's only criterion the coverage table assigns a
+      different primary owner (T-013, PostgreSQL). The exclusivity it names is implemented and
+      proved here at the layers SQLite can observe: `withdrawal_claims.ledger_entry_id` is unique
+      in the migration and the entity (`TestWithdrawalRepository_ClaimsAreUniqueAndAtomic`), the
+      reservation runs under `LedgerOwner` inside one transaction, and a claimed earning leaves
+      available (`TestProviderBalance_ClaimedIsNotAvailable`); the PostgreSQL row-lock proof stays
+      `T-013`'s as the coverage row says, and no `TEST_POSTGRES_DSN` test is added here.
+      `AC-SETTLE-004` (a refund writes the reversal) is `T-010`'s and is not implemented: the
+      settlement derivation pairs a reversal with its earning and a negative balance blocks a
+      withdrawal, proved by `TestWithdrawal_NegativeBalanceBlocked`, but nothing writes a reversal
+      in this ticket. `ADR 0010` records the reservation rule the contract left open: a withdrawal
+      reserves whole earnings oldest first and succeeds only when their total equals the requested
+      amount, so the stored, requested, and paid amounts are one number; an amount the whole
+      earnings cannot hit exactly is `409 SETTLEMENT_BLOCKED` instead of being rounded, and a
+      repeated key with the same amount answers `200` with the stored row (contract revision 17).
+      `API-SETTLE-004`'s `reason` is validated (5–300 on a rejection) and logged with the actor, not
+      stored: the design's `withdrawals` table has no column for it and `API-SETTLE-003` does not
+      render it. The earning entry is written by `wallet.Credit`, called from `order`'s `Applied`
+      acknowledgement inside the same transaction, so a crash cannot leave an active Order without
+      its earning; `NewWalletService` gained `*config.Config` for `marketplace.provider_hold`, and
+      `wallet` remains the only writer of the ledger. `ProviderBalance.pending` counts the Orders
+      that can still be credited (`paid`, `provisioning`, `manual_review`) through a
+      `settlement.PendingGateway` that `order.Module` implements. `API-PROV-005`'s embedded balance
+      is now the settlement derivation through a `provider.BalanceGateway` that
+      `settlement.Module` implements, so the two balance surfaces cannot disagree; design revision
+      8 records both ports.
 
 - [ ] `T-010` Add the Order timeline and Customer-Service surfaces
   - Jira: [#37](https://github.com/novriyantoAli/wifi-store/issues/37)
