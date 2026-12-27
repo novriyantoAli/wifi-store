@@ -1350,6 +1350,125 @@
                 }
             }
         },
+        "/provider-provisioning/{token}/ack": {
+            "post": {
+                "description": "Public, authenticated by the Provider's provisioning token in the path.\n`applied` moves the Order to active; `rejected` rejects it and refunds the Wallet once.\nRepeats are no-ops and are counted in already_acknowledged.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "provisioning"
+                ],
+                "summary": "Acknowledge provisioning (pull and gRPC adapters)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Opaque, rotatable per-Provider provisioning token",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "1-200 provider results",
+                        "name": "results",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.AcknowledgeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "accepted, already_acknowledged, and any rejected results",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Empty or oversized item list, or an unknown result",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Unknown or rotated token",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "Provider rejected",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "409": {
+                        "description": "Username does not belong to the Order, or the Order is not awaiting provisioning",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
+        "/provider-provisioning/{token}/script": {
+            "get": {
+                "description": "Public, authenticated by the Provider's provisioning token in the path.\nReturns the RouterOS script (default) or the JSON document the Provider's agent applies.",
+                "produces": [
+                    "text/plain",
+                    "application/json"
+                ],
+                "tags": [
+                    "provisioning"
+                ],
+                "summary": "Fetch the provisioning script (pull adapter)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Opaque, rotatable per-Provider provisioning token",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "rsc (default) or json",
+                        "name": "format",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "RouterOS script or JSON document",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Unknown format",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Unknown or rotated token",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "Provider rejected",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
         "/provider/me": {
             "get": {
                 "security": [
@@ -1878,6 +1997,51 @@
         }
     },
     "definitions": {
+        "dto.AcknowledgeItem": {
+            "type": "object",
+            "required": [
+                "order_id",
+                "result",
+                "username"
+            ],
+            "properties": {
+                "order_id": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "result": {
+                    "type": "string",
+                    "enum": [
+                        "applied",
+                        "rejected"
+                    ]
+                },
+                "username": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "minLength": 1
+                }
+            }
+        },
+        "dto.AcknowledgeRequest": {
+            "type": "object",
+            "required": [
+                "items"
+            ],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/dto.AcknowledgeItem"
+                    }
+                }
+            }
+        },
         "dto.Adapter": {
             "type": "object",
             "required": [

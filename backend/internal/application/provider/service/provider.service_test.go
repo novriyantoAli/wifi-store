@@ -455,3 +455,54 @@ func TestProviderDecision_AdminCannotApproveOwnProvider(t *testing.T) {
 	repo.AssertNotCalled(t, "CreateMember", mock.Anything, mock.Anything)
 	users.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
 }
+
+// API-PROV-006/007's authentication: an unknown or rotated pull token is
+// UNAUTHORIZED before any credential can be named.
+func TestProviderProvisioningByToken_UnknownIsUnauthorized(t *testing.T) {
+	repo := new(testutil.MockProviderRepository)
+	users := new(testutil.MockUserRepository)
+	repo.On("GetByProvisioningTokenHash", mock.Anything, mock.Anything).
+		Return(nil, gorm.ErrRecordNotFound)
+
+	_, err := newService(repo, users).ProvisioningByToken(context.Background(), "rotated")
+	assertCode(t, err, enum.CodeUnauthorized)
+}
+
+// API-PROV-006: a rejected Provider is FORBIDDEN even when its token still
+// resolves, so rotation and rejection answer differently.
+func TestProviderProvisioningByToken_RejectedIsForbidden(t *testing.T) {
+	repo := new(testutil.MockProviderRepository)
+	users := new(testutil.MockUserRepository)
+	repo.On("GetByProvisioningTokenHash", mock.Anything, mock.Anything).
+		Return(&entity.Provider{
+			ID:     7,
+			Key:    "kopi-net",
+			Status: entity.ProviderStatusRejected,
+		}, nil)
+
+	_, err := newService(repo, users).ProvisioningByToken(context.Background(), "still-stored")
+	assertCode(t, err, enum.CodeForbidden)
+}
+
+// API-PROV-006: the resolved config carries the Provider key and the sales switch
+// the document rule needs, and never the token's plaintext (it is not stored).
+func TestProviderProvisioningByToken_ResolvesTheAdapterConfig(t *testing.T) {
+	repo := new(testutil.MockProviderRepository)
+	users := new(testutil.MockUserRepository)
+	repo.On("GetByProvisioningTokenHash", mock.Anything, mock.Anything).
+		Return(&entity.Provider{
+			ID:                    7,
+			Key:                   "kopi-net",
+			Status:                entity.ProviderStatusApproved,
+			SalesSuspended:        true,
+			AdapterKind:           entity.AdapterKindPull,
+			ProvisioningTokenHash: new(string),
+		}, nil)
+
+	cfg, err := newService(repo, users).ProvisioningByToken(context.Background(), "token")
+	require.NoError(t, err)
+	assert.Equal(t, uint(7), cfg.ProviderID)
+	assert.Equal(t, "kopi-net", cfg.ProviderKey)
+	assert.Equal(t, string(entity.AdapterKindPull), cfg.AdapterKind)
+	assert.True(t, cfg.SalesSuspended)
+}

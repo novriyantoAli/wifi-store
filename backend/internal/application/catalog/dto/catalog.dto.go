@@ -94,8 +94,12 @@ type PriceQuote struct {
 	ProviderID    uint
 	ProductName   string
 	ProductStatus string
-	ProviderKey   string
-	ProviderName  string
+	// ProfileRef is the router profile the Product declared, copied onto the
+	// credential at checkout so a later Product edit cannot change what an
+	// already-paid Order is provisioned into.
+	ProfileRef   string
+	ProviderKey  string
+	ProviderName string
 }
 
 // StorefrontResponse is API-STORE-001. It is an explicit allow-list projection:

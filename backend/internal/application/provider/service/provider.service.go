@@ -56,6 +56,10 @@ type ProviderService interface {
 	// ProvisioningConfig deliberately ignores both switches; Orders accepted
 	// before a switch still provision and still earn.
 	ProvisioningConfig(ctx context.Context, providerID uint) (*dto.ProvisioningConfig, error)
+	// ProvisioningByToken is the pull adapter's authentication: it hashes the
+	// presented token and resolves its Provider. An unknown or rotated token is
+	// UNAUTHORIZED; a rejected Provider is FORBIDDEN.
+	ProvisioningByToken(ctx context.Context, token string) (*dto.ProvisioningConfig, error)
 	// AssertWithdrawable is the settlement gate for the settlement_frozen switch.
 	AssertWithdrawable(ctx context.Context, providerID uint) error
 }
@@ -477,6 +481,42 @@ func (s *providerService) ProvisioningConfig(
 
 	return &dto.ProvisioningConfig{
 		ProviderID:             provider.ID,
+		ProviderKey:            provider.Key,
+		Status:                 provider.Status.String(),
+		SalesSuspended:         provider.SalesSuspended,
+		AdapterKind:            provider.AdapterKind.String(),
+		AdapterEndpoint:        provider.AdapterEndpoint,
+		CertificateFingerprint: provider.AdapterCertificateFingerprint,
+		ProvisioningTokenHash:  provider.ProvisioningTokenHash,
+		Margin:                 provider.Margin,
+	}, nil
+}
+
+func (s *providerService) ProvisioningByToken(
+	ctx context.Context, token string,
+) (*dto.ProvisioningConfig, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return nil, response.NewUnauthorizedException("invalid provisioning token")
+	}
+
+	provider, err := s.repo.GetByProvisioningTokenHash(ctx, hashToken(token))
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, response.NewUnauthorizedException("invalid provisioning token")
+		}
+		return nil, response.NewInternalServerException(
+			"failed to read provider").WithCause(err)
+	}
+	if provider.Status == entity.ProviderStatusRejected {
+		return nil, response.NewForbiddenException("provider is not provisioned")
+	}
+
+	return &dto.ProvisioningConfig{
+		ProviderID:             provider.ID,
+		ProviderKey:            provider.Key,
+		Status:                 provider.Status.String(),
+		SalesSuspended:         provider.SalesSuspended,
 		AdapterKind:            provider.AdapterKind.String(),
 		AdapterEndpoint:        provider.AdapterEndpoint,
 		CertificateFingerprint: provider.AdapterCertificateFingerprint,

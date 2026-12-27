@@ -13,6 +13,7 @@ import (
 	"vibe-ddd-golang/internal/application/order/entity"
 	"vibe-ddd-golang/internal/application/order/repository"
 	"vibe-ddd-golang/internal/application/order/service"
+	provisioningService "vibe-ddd-golang/internal/application/provisioning/service"
 	walletEntity "vibe-ddd-golang/internal/application/wallet/entity"
 	walletRepository "vibe-ddd-golang/internal/application/wallet/repository"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
@@ -64,9 +65,68 @@ type fakeSessions struct {
 	calls int
 }
 
-func (f *fakeSessions) RequireLiveForCheckout(_ context.Context, _ string, _ uint) error {
+func (f *fakeSessions) RequireLiveForCheckout(
+	_ context.Context, _ string, _ uint,
+) (*service.SessionFacts, error) {
 	f.calls++
-	return f.err
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &service.SessionFacts{ClientMAC: "aa:bb:cc:dd:ee:ff"}, nil
+}
+
+// fakeProvisioning is the provisioning gateway double. The default does nothing,
+// so the T-007 checkout tests keep seeing the Order exactly as it committed; a
+// test that exercises provisioning supplies hooks.
+type fakeProvisioning struct {
+	prepared   []provisioningService.PrepareInput
+	dispatched []uint
+	onPrepare  func(context.Context, *provisioningService.PrepareInput) error
+	onDispatch func(context.Context, uint) error
+	onRelease  func(context.Context, uint) error
+	onRebind   func(context.Context, uint, string) error
+	credential func(context.Context, uint) (*provisioningService.CredentialView, error)
+}
+
+func (f *fakeProvisioning) Prepare(
+	ctx context.Context, input *provisioningService.PrepareInput,
+) error {
+	f.prepared = append(f.prepared, *input)
+	if f.onPrepare != nil {
+		return f.onPrepare(ctx, input)
+	}
+	return nil
+}
+
+func (f *fakeProvisioning) Dispatch(ctx context.Context, orderID uint) error {
+	f.dispatched = append(f.dispatched, orderID)
+	if f.onDispatch != nil {
+		return f.onDispatch(ctx, orderID)
+	}
+	return nil
+}
+
+func (f *fakeProvisioning) Release(ctx context.Context, orderID uint) error {
+	if f.onRelease != nil {
+		return f.onRelease(ctx, orderID)
+	}
+	return nil
+}
+
+func (f *fakeProvisioning) Credential(
+	ctx context.Context, orderID uint,
+) (*provisioningService.CredentialView, error) {
+	if f.credential != nil {
+		return f.credential(ctx, orderID)
+	}
+	return nil, nil
+}
+
+func (f *fakeProvisioning) Rebind(ctx context.Context, orderID uint, mac string) error {
+	if f.onRebind != nil {
+		return f.onRebind(ctx, orderID, mac)
+	}
+	return nil
 }
 
 type harness struct {
@@ -76,6 +136,7 @@ type harness struct {
 	catalog   *fakeCatalog
 	providers *fakeProviders
 	sessions  *fakeSessions
+	provision *fakeProvisioning
 	db        *database.Database
 	creditRef uint
 }
@@ -104,6 +165,7 @@ func newHarnessWithOrders(
 	catalog := &fakeCatalog{quote: defaultQuote()}
 	providers := &fakeProviders{}
 	sessions := &fakeSessions{}
+	provision := &fakeProvisioning{}
 	serviceOrders := repository.OrderRepository(orders)
 	if wrap != nil {
 		serviceOrders = wrap(orders)
@@ -114,6 +176,7 @@ func newHarnessWithOrders(
 		catalog,
 		providers,
 		sessions,
+		provision,
 		db,
 		logger,
 	)
@@ -125,6 +188,7 @@ func newHarnessWithOrders(
 		catalog:   catalog,
 		providers: providers,
 		sessions:  sessions,
+		provision: provision,
 		db:        db,
 	}
 }

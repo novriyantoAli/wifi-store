@@ -17,6 +17,7 @@ import (
 	orderService "vibe-ddd-golang/internal/application/order/service"
 	paymentHandler "vibe-ddd-golang/internal/application/payment/handler"
 	providerHandler "vibe-ddd-golang/internal/application/provider/handler"
+	provisioningHandler "vibe-ddd-golang/internal/application/provisioning/handler"
 	storeHandler "vibe-ddd-golang/internal/application/store/handler"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	userHandler "vibe-ddd-golang/internal/application/user/handler"
@@ -74,6 +75,7 @@ func setupServer(
 		&storeHandler.StoreHandler{},
 		&walletHandler.WalletHandler{},
 		order,
+		&provisioningHandler.ProvisioningHandler{},
 		roleOnlyResolver{},
 		tokens,
 		testutil.NewSilentLogger(),

@@ -1,5 +1,37 @@
 basePath: /api/v1
 definitions:
+  dto.AcknowledgeItem:
+    properties:
+      order_id:
+        type: integer
+      reason:
+        maxLength: 500
+        type: string
+      result:
+        enum:
+        - applied
+        - rejected
+        type: string
+      username:
+        maxLength: 64
+        minLength: 1
+        type: string
+    required:
+    - order_id
+    - result
+    - username
+    type: object
+  dto.AcknowledgeRequest:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dto.AcknowledgeItem'
+        maxItems: 200
+        minItems: 1
+        type: array
+    required:
+    - items
+    type: object
   dto.Adapter:
     properties:
       endpoint:
@@ -1296,6 +1328,91 @@ paths:
       summary: Read my Provider application
       tags:
       - provider
+  /provider-provisioning/{token}/ack:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Public, authenticated by the Provider's provisioning token in the path.
+        `applied` moves the Order to active; `rejected` rejects it and refunds the Wallet once.
+        Repeats are no-ops and are counted in already_acknowledged.
+      parameters:
+      - description: Opaque, rotatable per-Provider provisioning token
+        in: path
+        name: token
+        required: true
+        type: string
+      - description: 1-200 provider results
+        in: body
+        name: results
+        required: true
+        schema:
+          $ref: '#/definitions/dto.AcknowledgeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: accepted, already_acknowledged, and any rejected results
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Empty or oversized item list, or an unknown result
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Unknown or rotated token
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "403":
+          description: Provider rejected
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "409":
+          description: Username does not belong to the Order, or the Order is not
+            awaiting provisioning
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      summary: Acknowledge provisioning (pull and gRPC adapters)
+      tags:
+      - provisioning
+  /provider-provisioning/{token}/script:
+    get:
+      description: |-
+        Public, authenticated by the Provider's provisioning token in the path.
+        Returns the RouterOS script (default) or the JSON document the Provider's agent applies.
+      parameters:
+      - description: Opaque, rotatable per-Provider provisioning token
+        in: path
+        name: token
+        required: true
+        type: string
+      - description: rsc (default) or json
+        in: query
+        name: format
+        type: string
+      produces:
+      - text/plain
+      - application/json
+      responses:
+        "200":
+          description: RouterOS script or JSON document
+          schema:
+            type: string
+        "400":
+          description: Unknown format
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Unknown or rotated token
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "403":
+          description: Provider rejected
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      summary: Fetch the provisioning script (pull adapter)
+      tags:
+      - provisioning
   /provider/me:
     get:
       description: Returns the Provider resolved from the caller's membership. The

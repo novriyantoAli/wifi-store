@@ -169,6 +169,9 @@ type MarketplaceConfig struct {
 	WithdrawalThreshold int64         `mapstructure:"withdrawal_threshold" validate:"gte=0" default:"100000"`
 
 	ProvisioningRetryWindow time.Duration `mapstructure:"provisioning_retry_window" validate:"gt=0" default:"24h"`
+	// ProvisioningRetryInterval is how often the retry sweep looks for due
+	// dispatches. Requirements D16 bounds the pull pump at 30 seconds.
+	ProvisioningRetryInterval time.Duration `mapstructure:"provisioning_retry_interval" validate:"gt=0" default:"30s"`
 
 	MarginMin int64 `mapstructure:"margin_min" validate:"gte=0" default:"0"`
 	MarginMax int64 `mapstructure:"margin_max" validate:"gte=0" default:"100000"`

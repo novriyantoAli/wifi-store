@@ -42,6 +42,13 @@ type OrderRepository interface {
 	// GetByAccountAndID scopes the read to the owning Account, so another
 	// Account's Order is NOT_FOUND, never a cross-Account read.
 	GetByAccountAndID(ctx context.Context, accountID, id uint) (*entity.Order, error)
+	// GetByID reads an Order without an Account scope, for the provisioning
+	// paths whose caller is the Provider adapter or the internal retry sweep.
+	GetByID(ctx context.Context, id uint) (*entity.Order, error)
+	// GetLatestByCaptiveSessionID answers the Order a Captive Session owns, for
+	// the public status read. The session id is the lookup key, so one session
+	// can never address another session's Order (AC-ORDER-015).
+	GetLatestByCaptiveSessionID(ctx context.Context, sessionID string) (*entity.Order, error)
 	// ListTimeline returns the Order's events in the order they happened.
 	ListTimeline(ctx context.Context, orderID uint) ([]entity.OrderEvent, error)
 	// AppendEvent writes one timeline row. It joins the caller's transaction, so
@@ -54,6 +61,15 @@ type OrderRepository interface {
 	CancelIfPaid(
 		ctx context.Context, orderID, accountID uint, from entity.OrderStatus, at time.Time,
 	) error
+	// MoveProvisioning applies one provisioning transition the service decided
+	// on: it writes `to` while the stored status is one of `from`, and sets the
+	// failure kind when failureKind is not empty. It returns whether the move
+	// landed and, when it did not, the stored status, so the service can classify
+	// the miss (ADR 0008). It holds no transition rule of its own.
+	MoveProvisioning(
+		ctx context.Context, orderID uint, from []entity.OrderStatus, to entity.OrderStatus,
+		failureKind entity.FailureKind, at time.Time,
+	) (entity.OrderStatus, bool, error)
 }
 
 type orderRepository struct {
@@ -105,6 +121,28 @@ func (r *orderRepository) GetByAccountAndID(
 	return &order, nil
 }
 
+func (r *orderRepository) GetByID(ctx context.Context, id uint) (*entity.Order, error) {
+	var order entity.Order
+	if err := r.db.WithContext(ctx).First(&order, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &order, nil
+}
+
+func (r *orderRepository) GetLatestByCaptiveSessionID(
+	ctx context.Context, sessionID string,
+) (*entity.Order, error) {
+	var order entity.Order
+	err := r.db.WithContext(ctx).
+		Where("captive_session_id = ?", sessionID).
+		Order("id DESC").
+		First(&order).Error
+	if err != nil {
+		return nil, err
+	}
+	return &order, nil
+}
+
 func (r *orderRepository) ListTimeline(
 	ctx context.Context, orderID uint,
 ) ([]entity.OrderEvent, error) {
@@ -145,6 +183,43 @@ func (r *orderRepository) CancelIfPaid(
 		return nil
 	}
 	return r.explainCancelMiss(ctx, orderID, accountID)
+}
+
+func (r *orderRepository) MoveProvisioning(
+	ctx context.Context, orderID uint, from []entity.OrderStatus, to entity.OrderStatus,
+	failureKind entity.FailureKind, at time.Time,
+) (entity.OrderStatus, bool, error) {
+	columns := map[string]any{
+		"status":     to,
+		"updated_at": at,
+	}
+	if failureKind != "" {
+		columns["failure_kind"] = failureKind.String()
+	}
+	result := r.db.WithContext(ctx).
+		Model(&entity.Order{}).
+		Where("id = ? AND status IN ?", orderID, from).
+		Updates(columns)
+	if result.Error != nil {
+		return "", false, result.Error
+	}
+	if result.RowsAffected > 0 {
+		return to, true, nil
+	}
+	// The rows-affected count alone cannot say whether the Order is gone or moved
+	// on, so the miss is answered from the row (ADR 0008). This read is unscoped:
+	// the caller is the Provider acknowledgment path, not an Account request.
+	var stored entity.Order
+	err := r.db.WithContext(ctx).
+		Select("status").
+		First(&stored, "id = ?", orderID).Error
+	if database.IsNotFound(err) {
+		return "", false, ErrOrderGone
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return stored.Status, false, nil
 }
 
 // explainCancelMiss answers a zero-row conditional move from the row, as ADR 0009

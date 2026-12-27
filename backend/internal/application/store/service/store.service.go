@@ -37,6 +37,44 @@ func NewProviderLookup(repo providerRepository.ProviderRepository) ProviderLooku
 	return repo
 }
 
+// OrderView is the Order + credential projection API-STORE-003 renders. It is
+// built by the order domain, which owns the Order and the rule that a credential
+// is shown only while the Order is active and only to its owning session; store
+// maps it into its own DTO and adds nothing.
+type OrderView struct {
+	ID           uint
+	Status       string
+	ProductID    uint
+	ProductName  string
+	ProviderKey  string
+	ProviderName string
+	Credential   *CredentialView
+}
+
+// CredentialView is the decrypted hotspot login. It exists only in the response
+// of the session that paid (AC-ORDER-015, AC-ORDER-017).
+type CredentialView struct {
+	Username string
+	Password string
+}
+
+// ErrNoOrder is the port's absence sentinel: the session has no Order, which
+// API-STORE-003 renders as `"order": null`. It is exported so the order domain's
+// implementation answers exactly this value, and store maps it once.
+var ErrNoOrder = errors.New("captive session has no order")
+
+// OrderGateway is the consumer-defined port order.Module implements. Store asks
+// by its own identity — the Captive Session id — so it can never address another
+// session's Order, and the credential filter stays in the domain that owns the
+// Order status.
+type OrderGateway interface {
+	// ViewForSession returns nil when the session has no Order.
+	ViewForSession(ctx context.Context, sessionID string) (*OrderView, error)
+	// RebindCredential upserts the session's credential binding after a re-bind,
+	// and is a no-op when the session has no provisioned credential.
+	RebindCredential(ctx context.Context, sessionID, mac string) error
+}
+
 // StoreService owns the captive session: the row that lets an unauthenticated
 // portal page carry its visit through checkout. It decides expiry and the re-bind
 // budget; the repository applies those decisions inside one statement (ADR 0008).
@@ -59,15 +97,18 @@ type StoreService interface {
 type storeService struct {
 	repo      repository.CaptiveSessionRepository
 	providers ProviderLookup
+	orders    OrderGateway
 	config    *config.Config
 	logger    *zap.Logger
 }
 
 func NewStoreService(
 	repo repository.CaptiveSessionRepository, providers ProviderLookup,
-	cfg *config.Config, logger *zap.Logger,
+	orders OrderGateway, cfg *config.Config, logger *zap.Logger,
 ) StoreService {
-	return &storeService{repo: repo, providers: providers, config: cfg, logger: logger}
+	return &storeService{
+		repo: repo, providers: providers, orders: orders, config: cfg, logger: logger,
+	}
 }
 
 // maxUserAgentLength is the captive_sessions.user_agent width. The header is
@@ -131,15 +172,49 @@ func (s *storeService) SessionStatus(
 		return nil, err
 	}
 
+	view, err := s.orders.ViewForSession(ctx, session.ID)
+	if err != nil && !errors.Is(err, ErrNoOrder) {
+		return nil, err
+	}
+	if errors.Is(err, ErrNoOrder) {
+		view = nil
+	}
+
 	return &dto.SessionStatusResponse{
 		SessionID:      session.ID,
 		PortalRuntime:  session.PortalRuntime.String(),
 		HandoffAllowed: session.PortalRuntime.HandoffAllowed(),
 		ExpiresAt:      session.ExpiresAt,
-		// A session with no Order is exactly what the contract's "session live, no
-		// Order" row describes. order is T-007's to fill.
-		Order: nil,
+		Order:          sessionOrder(view),
 	}, nil
+}
+
+// sessionOrder projects the gateway's view. A session with no Order is the
+// contract's "order: null" row; a credential is carried only when the view has
+// one, which the order domain decided (AC-ORDER-015, AC-ORDER-017).
+func sessionOrder(view *OrderView) *dto.SessionOrder {
+	if view == nil {
+		return nil
+	}
+	order := &dto.SessionOrder{
+		ID:     view.ID,
+		Status: view.Status,
+		Product: dto.SessionProduct{
+			ID:   view.ProductID,
+			Name: view.ProductName,
+		},
+		Provider: dto.SessionProvider{
+			Key:  view.ProviderKey,
+			Name: view.ProviderName,
+		},
+	}
+	if view.Credential != nil {
+		order.Credential = &dto.OrderCredential{
+			Username: view.Credential.Username,
+			Password: view.Credential.Password,
+		}
+	}
+	return order
 }
 
 func (s *storeService) Rebind(
@@ -160,6 +235,10 @@ func (s *storeService) Rebind(
 		ctx, sessionID, mac, ip, s.config.Marketplace.RebindBudget, time.Now())
 	if err != nil {
 		return nil, mapRebindError(err)
+	}
+
+	if err := s.orders.RebindCredential(ctx, sessionID, mac); err != nil {
+		return nil, err
 	}
 
 	remaining := s.config.Marketplace.RebindBudget - rebinds

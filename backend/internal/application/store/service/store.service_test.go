@@ -37,6 +37,31 @@ const (
 		"CaptiveNetworkSupport-357.1.1 wispr"
 )
 
+// fakeOrders is the order.Module side of store's port. The default answers "no
+// Order", which is the T-006 state every existing test expects.
+type fakeOrders struct {
+	views   map[string]*service.OrderView
+	rebound []string
+	err     error
+}
+
+func (f *fakeOrders) ViewForSession(
+	_ context.Context, sessionID string,
+) (*service.OrderView, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.views[sessionID], nil
+}
+
+func (f *fakeOrders) RebindCredential(_ context.Context, sessionID, mac string) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.rebound = append(f.rebound, sessionID+"|"+mac)
+	return nil
+}
+
 type harness struct {
 	svc       service.StoreService
 	sessions  repository.CaptiveSessionRepository
@@ -44,6 +69,7 @@ type harness struct {
 	db        *gorm.DB
 	cfg       *config.Config
 	ownerID   uint
+	orders    *fakeOrders
 }
 
 func newHarness(t *testing.T) *harness {
@@ -60,9 +86,12 @@ func newHarness(t *testing.T) *harness {
 	cfg.Marketplace.CaptiveSessionTTL = 30 * time.Minute
 	cfg.Marketplace.RebindBudget = 2
 
+	orders := &fakeOrders{views: map[string]*service.OrderView{}}
+
 	return &harness{
 		svc: service.NewStoreService(
-			sessions, service.NewProviderLookup(providers), cfg, logger),
+			sessions, service.NewProviderLookup(providers), orders, cfg, logger),
+		orders:    orders,
 		sessions:  sessions,
 		providers: providers,
 		db:        db.DB,

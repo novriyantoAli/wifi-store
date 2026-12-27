@@ -90,6 +90,7 @@ func setupCheckout(t *testing.T) checkoutStack {
 		orderService.NewCatalogGateway(catalog),
 		orderService.NewProviderGateway(providers),
 		orderService.NewSessionGateway(sessions),
+		testutil.NoopProvisioningGateway{},
 		stack.db, log)
 	orderHandler.NewOrderHandler(svc, log).RegisterRoutes(stack.protected)
 

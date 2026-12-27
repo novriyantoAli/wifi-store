@@ -1,0 +1,2 @@
+# wifi-store provisioning for kopi-net
+# idempotent by username: a repeated fetch updates the stored user

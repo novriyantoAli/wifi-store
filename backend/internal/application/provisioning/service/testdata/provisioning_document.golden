@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "provider_key": "kopi-net",
+  "credentials": [
+    {
+      "order_id": 7,
+      "username": "hs_beta",
+      "password": "pa\"ss",
+      "profile_ref": "20\"mbps",
+      "mac": "11:22:33:44:55:66"
+    },
+    {
+      "order_id": 42,
+      "username": "hs_alpha",
+      "password": "pass-alpha",
+      "profile_ref": "10mbps",
+      "mac": "aa:bb:cc:dd:ee:ff"
+    }
+  ]
+}

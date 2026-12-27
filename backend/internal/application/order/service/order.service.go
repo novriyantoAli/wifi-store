@@ -14,6 +14,7 @@ import (
 	"vibe-ddd-golang/internal/application/order/entity"
 	"vibe-ddd-golang/internal/application/order/repository"
 	providerService "vibe-ddd-golang/internal/application/provider/service"
+	provisioningService "vibe-ddd-golang/internal/application/provisioning/service"
 	storeService "vibe-ddd-golang/internal/application/store/service"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
 	database "vibe-ddd-golang/internal/pkg/db"
@@ -45,10 +46,18 @@ type ProviderGateway interface {
 	Sellable(ctx context.Context, providerID uint) error
 }
 
+// SessionFacts is what checkout reads from the Captive Session it charges: the
+// device address the credential is bound to. Nothing else on the session is
+// checkout's business.
+type SessionFacts struct {
+	ClientMAC string
+}
+
 // SessionGateway is the captive-session guard checkout runs before it debits. It
-// answers with the refusal, not the session.
+// answers with the refusal, never the session record, plus the one fact the
+// credential needs.
 type SessionGateway interface {
-	RequireLiveForCheckout(ctx context.Context, sessionID string, providerID uint) error
+	RequireLiveForCheckout(ctx context.Context, sessionID string, providerID uint) (*SessionFacts, error)
 }
 
 // NewWalletGateway adapts the wallet service to the smaller interface above. Fx
@@ -80,9 +89,12 @@ type sessionGateway struct{ svc storeService.StoreService }
 
 func (g sessionGateway) RequireLiveForCheckout(
 	ctx context.Context, sessionID string, providerID uint,
-) error {
-	_, err := g.svc.RequireLiveForCheckout(ctx, sessionID, providerID)
-	return err
+) (*SessionFacts, error) {
+	session, err := g.svc.RequireLiveForCheckout(ctx, sessionID, providerID)
+	if err != nil {
+		return nil, err
+	}
+	return &SessionFacts{ClientMAC: session.ClientMAC}, nil
 }
 
 // NewSessionGateway binds the adapter above for the fx graph.
@@ -115,13 +127,14 @@ type OrderService interface {
 }
 
 type orderService struct {
-	repo      repository.OrderRepository
-	wallet    WalletGateway
-	catalog   CatalogGateway
-	providers ProviderGateway
-	sessions  SessionGateway
-	tx        database.Transactor
-	logger    *zap.Logger
+	repo         repository.OrderRepository
+	wallet       WalletGateway
+	catalog      CatalogGateway
+	providers    ProviderGateway
+	sessions     SessionGateway
+	provisioning ProvisioningGateway
+	tx           database.Transactor
+	logger       *zap.Logger
 }
 
 func NewOrderService(
@@ -130,17 +143,19 @@ func NewOrderService(
 	catalog CatalogGateway,
 	providers ProviderGateway,
 	sessions SessionGateway,
+	provisioning ProvisioningGateway,
 	tx database.Transactor,
 	logger *zap.Logger,
 ) OrderService {
 	return &orderService{
-		repo:      repo,
-		wallet:    wallet,
-		catalog:   catalog,
-		providers: providers,
-		sessions:  sessions,
-		tx:        tx,
-		logger:    logger,
+		repo:         repo,
+		wallet:       wallet,
+		catalog:      catalog,
+		providers:    providers,
+		sessions:     sessions,
+		provisioning: provisioning,
+		tx:           tx,
+		logger:       logger,
 	}
 }
 
@@ -188,7 +203,8 @@ func (s *orderService) Checkout(
 	if err := s.providers.Sellable(ctx, quote.ProviderID); err != nil {
 		return nil, err
 	}
-	if err := s.sessions.RequireLiveForCheckout(ctx, sessionID, quote.ProviderID); err != nil {
+	session, err := s.sessions.RequireLiveForCheckout(ctx, sessionID, quote.ProviderID)
+	if err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()
@@ -204,7 +220,7 @@ func (s *orderService) Checkout(
 		IdempotencyKey:   key,
 	}
 
-	events, err := s.placeOrder(ctx, order, quote, accountID, now)
+	_, err = s.placeOrder(ctx, order, quote, accountID, now)
 	if err != nil {
 		if errors.Is(err, repository.ErrIdempotencyKeyTaken) {
 			// A concurrent checkout with the same key won the unique index. Its
@@ -218,7 +234,50 @@ func (s *orderService) Checkout(
 		zap.Uint("order_id", order.ID),
 		zap.Uint("account_id", accountID),
 		zap.Int64("final_price", order.FinalPrice))
-	return &CheckoutResult{Order: renderOrder(order, quote, events)}, nil
+
+	// Provisioning runs after the commit (design.md checkout step 5): the
+	// credential is written before any dispatch, then the adapter's answer is what
+	// moves the Order. An adapter failure is an expected answer, never a checkout
+	// failure.
+	if err := s.provision(ctx, order, quote, session); err != nil {
+		return nil, err
+	}
+	return s.checkoutAnswer(ctx, order, quote)
+}
+
+// provision is checkout's one provisioning call pair: Prepare writes the
+// credential, Dispatch attempts delivery. It runs outside the payment
+// transaction, so a slow Provider never holds the Wallet lock.
+func (s *orderService) provision(
+	ctx context.Context, order *entity.Order, quote *catalogDto.PriceQuote, session *SessionFacts,
+) error {
+	if err := s.provisioning.Prepare(ctx, &provisioningService.PrepareInput{
+		OrderID:    order.ID,
+		ProviderID: order.ProviderID,
+		ProfileRef: quote.ProfileRef,
+		BoundMAC:   session.ClientMAC,
+	}); err != nil {
+		return err
+	}
+	return s.provisioning.Dispatch(ctx, order.ID)
+}
+
+// checkoutAnswer reports what committed and what provisioning then decided: the
+// Order as stored after dispatch, with the timeline dispatch appended. The body
+// therefore carries paid, provisioning, or active, exactly as the contract's
+// accepted set allows.
+func (s *orderService) checkoutAnswer(
+	ctx context.Context, order *entity.Order, quote *catalogDto.PriceQuote,
+) (*CheckoutResult, error) {
+	current, err := s.repo.GetByID(ctx, order.ID)
+	if err != nil {
+		return nil, response.NewInternalServerException("failed to read order").WithCause(err)
+	}
+	events, err := s.repo.ListTimeline(ctx, order.ID)
+	if err != nil {
+		return nil, response.NewInternalServerException("failed to read order timeline").WithCause(err)
+	}
+	return &CheckoutResult{Order: renderOrder(current, quote, events)}, nil
 }
 
 // placeOrder is checkout's one transaction: the Order row, the wallet debit, the first
@@ -402,6 +461,12 @@ func (s *orderService) cancelOrder(
 			Note:    note,
 			At:      at,
 		}); err != nil {
+			return err
+		}
+		// A credential prepared for an Order canceled before dispatch must never
+		// be served: releasing it in the same transaction closes the pull document
+		// and the acknowledgement path (ADR 0005).
+		if err := s.provisioning.Release(txCtx, order.ID); err != nil {
 			return err
 		}
 		// The timeline is read under the same lock, for the same reason checkout

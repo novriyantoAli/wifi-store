@@ -301,6 +301,7 @@ database:
 		{"topup_max_amount", cfg.Marketplace.TopUpMaxAmount, int64(2000000)},
 		{"adjustment_cap", cfg.Marketplace.AdjustmentCap, int64(250000)},
 		{"provisioning_retry_window", cfg.Marketplace.ProvisioningRetryWindow, 24 * time.Hour},
+		{"provisioning_retry_interval", cfg.Marketplace.ProvisioningRetryInterval, 30 * time.Second},
 		{"provider_hold", cfg.Marketplace.ProviderHold, 7 * 24 * time.Hour},
 		{"withdrawal_threshold", cfg.Marketplace.WithdrawalThreshold, int64(100000)},
 		{"margin_min", cfg.Marketplace.MarginMin, int64(0)},
