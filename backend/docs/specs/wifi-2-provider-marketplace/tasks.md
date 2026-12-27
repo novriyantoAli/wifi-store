@@ -5,8 +5,8 @@
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Design**: [design.md](design.md)
 - **Requirements revision**: 2
-- **Contract revision**: 13
-- **Design revision**: 4
+- **Contract revision**: 14
+- **Design revision**: 5
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Design status**: Approved
@@ -141,7 +141,7 @@ owns more than one row (`T-003` has `E-05` and `E-06`).
 | `E-16` | `go test ./...`, `go test -race -count=1 ./internal/testutil/ ./internal/pkg/middleware/ ./internal/application/catalog/... ./internal/application/order/... ./test/integration/`, `go vet ./...`, `golangci-lint run`, `make check` | `4eca86d` | Seventh review round: full suite `ok`; the touched packages `ok` under `-race` including `test/integration`; `go vet` silent; `golangci-lint run` `0 issues`; `make check` passes (repo map with the moved row, glossary with the new mark, accepted-ADR freeze, Swagger drift). The round moves the harness, deletes `OrderStatus.IsValid` and `PriceSnapshot.Currency`, and corrects two glossary entries; no assertion changed except the deleted `Currency` field, so it claims no mutant. Proofs: `TestPrice_SnapshotMatchesTheStorefront`, `TestCheckout_ChargesDisplayedFinalPrice`, `TestOrder_SnapshotUnaffectedByPriceChange`. |
 | `E-17` | `go test ./internal/application/order/... ./test/integration/`, `go vet ./...`, `make swagger-gen`, `make check` | `0008b10` | Eighth review round: the order packages and `test/integration` `ok`; `go vet` silent; Swagger regenerated so the two body bounds leave the schema, with no drift; `make check` passes. Mutants: counting the raw `captive_session_id` against the bound -> `TestCheckout_BodyBoundsApplyToTheTrimmedValue` red; counting the raw `reason` -> `TestCancel_ReasonBoundAppliesToTheTrimmedValue` red; dropping the session bound -> `TestCheckout_BodyBoundsApplyToTheTrimmedValue` red. Proofs: those two tests. The same round points `AC-ORDER-002`, `AC-ORDER-003`, and `AC-ORDER-004` at the tests the cited rows name, so no coverage row cites a proof its evidence row never lists. |
 | `E-18` | `go test ./internal/application/order/... ./internal/application/wallet/... ./test/integration/`, `go vet ./...`, `make check` | `ad03b6a` | Ninth review round: order, wallet, and integration packages `ok`; `go vet` silent; `make check` passes. Mutant: making `MatchesIntent` answer true for every intent -> `TestCheckout_IdempotencyConflict` red, so the bundled intent carries the same rule the two arguments did. The round also states the persistence table's target-state scope, records the cancel answer's read-time dependency, and gives `AC-WALLET-002` one owner. Proofs: `TestCheckout_IdempotencyConflict`, `TestCheckout_IdempotentReplay`. |
-| `E-19` | `go test ./internal/pkg/secretbox/... ./internal/application/provisioning/...`, `go test -race -count=1 ./internal/application/order/... ./internal/application/store/... ./internal/application/provider/... ./internal/pkg/secretbox/... ./test/integration/`, `python3 scripts/mutant_run.py /tmp/cases_t008.py`, `make verify`, `make swagger-gen`, `make migrate-diff NAME=add_credentials`, `make migrate-apply`, `make migrate-rollback` then reapply, `make check-migrations` | `ae7cb11` | provisioning, order, store, provider, and secretbox packages `ok` including `test/integration` under `-race`; `make verify` clean (gofmt silent, vet silent, lint `0 issues`, every repo check passes); Swagger regenerated with no drift; migration `20261227064357_add_credentials` adds `orders.failure_kind` and `credentials`, applies, rolls back, and reapplies cleanly, and `make check-migrations` reports no changes. All 18 mutants turned their test red: storing the password unsealed -> `TestCheckout_CredentialStoredEncrypted`; writing `provisioning` instead of the transition's target -> `TestCheckout_GrpcAdapterReturnsActive`; routing a pull Provider through gRPC -> `TestCheckout_PullAdapterReturnsProvisioning`; minting a new username on retry -> `TestProvisioning_RetryReusesCredential`; refusing a rejection from provisioning -> `TestProvisioning_DefinitiveRejectionRefundsOnce`; exhausting the window on the first failure -> `TestProvisioning_TimeoutKeepsOrderProvisioning`; making `MarkExhausted` a no-op -> `TestProvisioning_RetryWindowExhausted`; resolving any session's latest Order -> `TestSessionStatus_CredentialOnlyForOwningSession`; not rewriting the bound MAC -> `TestRebind_UpdatesCredentialBinding`; serving a credential before active -> `TestSessionStatus_NoCredentialBeforeActive`; rendering every stored Order active -> `TestOrder_ExpiresAfterActivePeriod`; logging the ciphertext -> `TestLogs_CarryNoCredentialOrAdapterSecret`; serving answered credentials -> `TestPullScript_RendersTheCommittedDocument`; serving released credentials -> `TestPullScript_OmitsReleasedCredentials`; accepting another Order's username -> `TestAcknowledge_UsernameMustBelongToOrder`; reporting every credential already answered -> `TestAcknowledge_AppliedMovesActiveAndIsIdempotent`; acknowledging a released credential -> `TestAcknowledge_CancelledOrderConflicts` |
+| `E-19` | `go test ./internal/pkg/secretbox/... ./internal/application/provisioning/...`, `go test -race -count=1 ./internal/application/provisioning/... ./internal/application/order/... ./internal/application/store/... ./internal/application/provider/... ./internal/pkg/secretbox/... ./test/integration/`, `python3 scripts/mutant_run.py /tmp/cases_t008.py`, `make verify`, `make swagger-gen`, `make migrate-diff NAME=add_credentials`, `make migrate-apply`, `make migrate-rollback` then reapply, `make check-migrations` | `ae7cb11`, `d359b5e`, `cef0d35` | provisioning, order, store, provider, and secretbox packages `ok` including `test/integration` under `-race`; `make verify` clean (gofmt silent, vet silent, lint `0 issues`, every repo check passes); Swagger regenerated with no drift; migration `20261227064357_add_credentials` adds `orders.failure_kind` and `credentials`, applies, rolls back, and reapplies cleanly, and `make check-migrations` reports no changes. All 22 mutants turned their test red: storing the password unsealed -> `TestCheckout_CredentialStoredEncrypted`; writing `provisioning` instead of the transition's target -> `TestCheckout_GrpcAdapterReturnsActive`; routing a pull Provider through gRPC -> `TestCheckout_PullAdapterReturnsProvisioning`; minting a new username on retry -> `TestProvisioning_RetryReusesCredential`; refusing a rejection from provisioning -> `TestProvisioning_DefinitiveRejectionRefundsOnce`; exhausting the window on the first failure -> `TestProvisioning_TimeoutKeepsOrderProvisioning`; making `MarkExhausted` a no-op -> `TestProvisioning_RetryWindowExhausted`; resolving any session's latest Order -> `TestSessionStatus_CredentialOnlyForOwningSession`; not rewriting the bound MAC -> `TestRebind_UpdatesCredentialBinding`; serving a credential before active -> `TestSessionStatus_NoCredentialBeforeActive`; rendering every stored Order active -> `TestOrder_ExpiresAfterActivePeriod`; logging the ciphertext -> `TestLogs_CarryNoCredentialOrAdapterSecret`; serving answered credentials -> `TestPullScript_RendersTheCommittedDocument`; serving released credentials -> `TestPullScript_OmitsReleasedCredentials`; ordering the document newest first -> `TestPullScript_RendersTheCommittedDocument`; accepting another Order's username -> `TestAcknowledge_UsernameMustBelongToOrder`; reporting every credential already answered -> `TestAcknowledge_AppliedMovesActiveAndIsIdempotent`; acknowledging a released credential -> `TestAcknowledge_CancelledOrderConflicts`; dropping the credential from the store's projection -> `TestSessionStatus_ProjectsTheOrderAndCredential`; re-binding without writing the credential binding -> `TestRebind_RecordsTheNewCredentialBinding`; re-binding a pull credential without reopening it -> `TestRebind_ReopensAnAnsweredPullCredential`; failing checkout after the payment commit -> `TestCheckout_ProvisioningFailureAnswersThePaidOrder` |
 
 ## Task Graph
 
@@ -581,7 +581,8 @@ the block stays where it is; the graph below shows the real order.
   - Completion evidence:
     - Status: Complete
     - Command/test: `go test ./internal/pkg/secretbox/... ./internal/application/provisioning/...`,
-      `go test -race -count=1 ./internal/application/order/... ./internal/application/store/...
+      `go test -race -count=1 ./internal/application/provisioning/...
+      ./internal/application/order/... ./internal/application/store/...
       ./internal/application/provider/... ./internal/pkg/secretbox/... ./test/integration/`,
       `python3 scripts/mutant_run.py /tmp/cases_t008.py`, `make verify`, `make swagger-gen`,
       `make migrate-diff NAME=add_credentials`, `make migrate-apply`, `make migrate-rollback` then
@@ -591,25 +592,8 @@ the block stays where it is; the graph below shows the real order.
       `0 issues`, every repo check passes); Swagger regenerated with no drift; migration
       `20261227064357_add_credentials` adds `orders.failure_kind` and `credentials`, applies, rolls
       back, and reapplies cleanly, and `make check-migrations` reports no changes (see `E-19`).
-      Every mutant turned its test red: storing the password unsealed →
-      `TestCheckout_CredentialStoredEncrypted`; writing `provisioning` instead of the move's target →
-      `TestCheckout_GrpcAdapterReturnsActive`; routing a pull Provider through gRPC →
-      `TestCheckout_PullAdapterReturnsProvisioning`; minting a new username on retry →
-      `TestProvisioning_RetryReusesCredential`; refusing a rejection from provisioning →
-      `TestProvisioning_DefinitiveRejectionRefundsOnce`; exhausting the window on the first failure →
-      `TestProvisioning_TimeoutKeepsOrderProvisioning`; making `MarkExhausted` a no-op →
-      `TestProvisioning_RetryWindowExhausted`; resolving any session's latest Order →
-      `TestSessionStatus_CredentialOnlyForOwningSession`; not rewriting the bound MAC →
-      `TestRebind_UpdatesCredentialBinding`; serving a credential before active →
-      `TestSessionStatus_NoCredentialBeforeActive`; rendering every stored Order active →
-      `TestOrder_ExpiresAfterActivePeriod`; logging the ciphertext →
-      `TestLogs_CarryNoCredentialOrAdapterSecret`; serving answered credentials →
-      `TestPullScript_RendersTheCommittedDocument`; serving released credentials →
-      `TestPullScript_OmitsReleasedCredentials`; accepting another Order's username →
-      `TestAcknowledge_UsernameMustBelongToOrder`; reporting every credential already answered →
-      `TestAcknowledge_AppliedMovesActiveAndIsIdempotent`; acknowledging a released credential →
-      `TestAcknowledge_CancelledOrderConflicts`
-    - PR/commit: `ae7cb11`
+      All 22 mutants turned their test red: storing the password unsealed -> `TestCheckout_CredentialStoredEncrypted`; writing `provisioning` instead of the transition's target -> `TestCheckout_GrpcAdapterReturnsActive`; routing a pull Provider through gRPC -> `TestCheckout_PullAdapterReturnsProvisioning`; minting a new username on retry -> `TestProvisioning_RetryReusesCredential`; refusing a rejection from provisioning -> `TestProvisioning_DefinitiveRejectionRefundsOnce`; exhausting the window on the first failure -> `TestProvisioning_TimeoutKeepsOrderProvisioning`; making `MarkExhausted` a no-op -> `TestProvisioning_RetryWindowExhausted`; resolving any session's latest Order -> `TestSessionStatus_CredentialOnlyForOwningSession`; not rewriting the bound MAC -> `TestRebind_UpdatesCredentialBinding`; serving a credential before active -> `TestSessionStatus_NoCredentialBeforeActive`; rendering every stored Order active -> `TestOrder_ExpiresAfterActivePeriod`; logging the ciphertext -> `TestLogs_CarryNoCredentialOrAdapterSecret`; serving answered credentials -> `TestPullScript_RendersTheCommittedDocument`; serving released credentials -> `TestPullScript_OmitsReleasedCredentials`; ordering the document newest first -> `TestPullScript_RendersTheCommittedDocument`; accepting another Order's username -> `TestAcknowledge_UsernameMustBelongToOrder`; reporting every credential already answered -> `TestAcknowledge_AppliedMovesActiveAndIsIdempotent`; acknowledging a released credential -> `TestAcknowledge_CancelledOrderConflicts`; dropping the credential from the store's projection -> `TestSessionStatus_ProjectsTheOrderAndCredential`; re-binding without writing the credential binding -> `TestRebind_RecordsTheNewCredentialBinding`; re-binding a pull credential without reopening it -> `TestRebind_ReopensAnAnsweredPullCredential`; failing checkout after the payment commit -> `TestCheckout_ProvisioningFailureAnswersThePaidOrder`
+    - PR/commit: `ae7cb11`, `cef0d35`
     - Deviations:
       - The `.rsc` prototype verdict belongs to `T-014`, which depends on the unbuilt `T-012`, and no
         `prototype/*` branch exists. The document shape is the one `design.md` and `API-PROV-006`
@@ -636,8 +620,20 @@ the block stays where it is; the graph below shows the real order.
         checkout answers `201` with `provisioning`.
       - `credentials.profile_ref` snapshots the Product's declared profile at checkout, and the
         retry columns (`next_attempt_at`, `exhausted_at`) plus `closed_at` are new facts `design.md`
-        revision 4 records; without the profile snapshot a later Product edit would change which
-        router profile an already-paid credential requests.
+        records; without the profile snapshot a later Product edit would change which router profile
+        an already-paid credential requests.
+      - The credential is prepared after the payment transaction commits, as `T-007`'s and
+        `design.md`'s transaction boundary requires. A process that dies between that commit and
+        `Prepare` leaves a `paid` Order with no credential row, and neither retry sweep scans
+        `orders`; checkout still answers the stored Order rather than a `5xx`, and support resolves
+        the row. Closing that window needs a recovery sweep over `orders`, which no requirement asks
+        for.
+      - `marketplace.provisioning_retry_interval` (default 30 s) is an operational cadence bounded by
+        D16's ≤ 30 s pull pump, not a business amount; it is the scheduler tick and the backoff base,
+        and it changes no price or refund.
+      - A re-bind of an answered pull credential reopens it (`acknowledged_at` cleared) so the next
+        document serves the new MAC with the same password; without that, `API-PROV-006`'s "not yet
+        acknowledged" rule would leave the router on the previous binding (revision 14 records it).
 
 - [ ] `T-009` Build `settlement`: earnings view, withdrawal policy, decisions
   - Jira: [#36](https://github.com/novriyantoAli/wifi-store/issues/36)

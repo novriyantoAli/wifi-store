@@ -4,10 +4,10 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Requirements revision**: 2
-- **Contract revision**: 12
+- **Contract revision**: 14
 - **Requirements status**: Approved
 - **Contract status**: Approved
-- **Design revision**: 4
+- **Design revision**: 5
 - **Status**: Approved
 
 ## Architecture References
@@ -76,6 +76,8 @@ flowchart TD
   Catalog --> Provider
   Store["store.service (captive sessions)"] --> Provider
   Store --> Catalog
+  Store --> OrderPort["store.OrderGateway (consumer port)"]
+  OrderPort -.->|"implemented by"| Order
 ```
 
 Rules this view enforces:
@@ -84,6 +86,9 @@ Rules this view enforces:
 - `order.service` is the only writer of `orders`, `order_events`, and the Wallet debit for checkout.
 - The acknowledgement handler in `provisioning` depends on `ResultSink`, registered by `order` in
   `providers.go`; `provider` and `wallet` are leaves.
+- `store` reads the Order and asks for the credential binding through its own `OrderGateway`, which
+  `order.Module` implements: `store` never imports `order`, and the credential-visible-while-active
+  rule stays beside the Order status.
 
 ## Repository Alignment
 
@@ -232,6 +237,9 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
   stays `provisioning`, retry scheduled with backoff; the response is still `201` with the current
   status, never `5xx`. A transport failure and an unrecognized answer both take this path, because
   only a definitive rejection may refund.
+- **Provisioning failure after the payment commit**: checkout logs it and answers the stored Order,
+  never a `5xx`. A process that dies between the commit and `Prepare` leaves a `paid` Order with no
+  credential row and no retry candidate; support resolves it, and `T-008` records the gap.
 - **Adapter definitive rejection** (`AC-ORDER-010`): one transaction sets `rejected`, writes the
   Wallet refund entry, and leaves the Provider ledger untouched.
 - **Retry window exhausted** (`AC-ORDER-012`): `manual_review` and an alert log; no automatic money
@@ -273,7 +281,11 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
   concurrent requests cannot claim the same earning (`AC-SETTLE-010`), proved by
   `TestWithdrawal_ConcurrentClaimsPostgres`.
 - **Re-bind** — the counter increments in the same statement that rewrites `client_mac`
-  (`AC-STORE-008`), avoiding a read-then-write race.
+  (`AC-STORE-008`), avoiding a read-then-write race. The statement and the credential's binding are
+  one transaction, so a failed credential update does not spend a re-bind on the old address. For a
+  pull Provider whose credential the router already answered, the credential is reopened
+  (`acknowledged_at` cleared) so the next document serves the new MAC with the same password
+  (`AC-ORDER-016`).
 - **Narrow writes** — every write on the Provider and Product aggregates names its columns, so one
   operation cannot carry a value it read earlier back over another's (ADR 0007). The precondition
   travels from the service as a parameter (`ProductPatch.StatusFrom`,
@@ -409,17 +421,17 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
 | `AC-ORDER-004` | unit | `TestCheckout_IdempotencyConflict` |
 | `AC-ORDER-005` | PostgreSQL (`T-013`) | `TestCheckout_ConcurrentIdempotencyPostgres` |
 | `AC-ORDER-006` | unit + repository | `TestCheckout_CredentialStoredEncrypted` |
-| `AC-ORDER-007` | integration | `TestCheckout_GrpcAdapterReturnsActive` |
-| `AC-ORDER-008` | integration | `TestCheckout_PullAdapterReturnsProvisioning` |
+| `AC-ORDER-007` | service + repository | `TestCheckout_GrpcAdapterReturnsActive` |
+| `AC-ORDER-008` | service + repository | `TestCheckout_PullAdapterReturnsProvisioning` |
 | `AC-ORDER-009` | unit | `TestProvisioning_RetryReusesCredential` |
-| `AC-ORDER-010` | integration | `TestProvisioning_DefinitiveRejectionRefundsOnce` |
-| `AC-ORDER-011` | integration | `TestProvisioning_TimeoutKeepsOrderProvisioning` |
-| `AC-ORDER-012` | integration | `TestProvisioning_RetryWindowExhausted` |
+| `AC-ORDER-010` | service + repository | `TestProvisioning_DefinitiveRejectionRefundsOnce` |
+| `AC-ORDER-011` | service + repository | `TestProvisioning_TimeoutKeepsOrderProvisioning` |
+| `AC-ORDER-012` | service + repository | `TestProvisioning_RetryWindowExhausted` |
 | `AC-ORDER-013` | integration | `TestCancel_BeforeDispatchRefunds`, `TestCancel_AnswersFromCommittedFacts` |
 | `AC-ORDER-014` | integration | `TestCancel_AfterDispatchConflicts`, `TestCancel_LostRaceToDispatchConflicts`, `TestCancel_LostRaceAnswersFromStoredRow` |
-| `AC-ORDER-015` | integration | `TestSessionStatus_CredentialOnlyForOwningSession` |
-| `AC-ORDER-016` | integration | `TestRebind_UpdatesCredentialBinding` |
-| `AC-ORDER-017` | integration | `TestSessionStatus_NoCredentialBeforeActive` |
+| `AC-ORDER-015` | service + repository | `TestSessionStatus_CredentialOnlyForOwningSession`, `TestSessionStatus_ProjectsTheOrderAndCredential` |
+| `AC-ORDER-016` | service + repository | `TestRebind_UpdatesCredentialBinding`, `TestRebind_ReopensAnAnsweredPullCredential`, `TestRebind_RecordsTheNewCredentialBinding` |
+| `AC-ORDER-017` | service + repository | `TestSessionStatus_NoCredentialBeforeActive`, `TestSessionStatus_OrderWithoutCredentialRendersNone` |
 | `AC-ORDER-018` | unit | `TestOrder_ExpiresAfterActivePeriod` |
 | `AC-ORDER-019` | integration | `TestOrderTimeline_VisibleToOwnerAndCustomerService` |
 | `AC-ORDER-020` | unit | `TestLogs_CarryNoCredentialOrAdapterSecret` |
