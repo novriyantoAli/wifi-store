@@ -1,0 +1,46 @@
+# Mutants
+
+`CODING_STANDARDS.md` makes a test evidence only once it can fail: remove the rule the test covers,
+and the test must go red. The reviewer then asks which mutant turned each declared test red, and the
+evidence row's `Result` names it. `scripts/mutant_run.py` runs that experiment safely.
+
+## A case file
+
+A case names one exact edit, the package, and the tests the edit should turn red:
+
+```python
+from mutant_run import Case
+
+CASES = [
+    Case(
+        label="repeat answers refunded",
+        file="internal/application/order/service/order.service.go",
+        old="return &dto.CancelResponse{OrderResponse: *res, Refunded: false}, nil",
+        new="return &dto.CancelResponse{OrderResponse: *res, Refunded: true}, nil",
+        package="./internal/application/order/service/",
+        tests=["TestCancel_IsIdempotent"],
+    ),
+]
+```
+
+Run it from `backend/`: `python3 scripts/mutant_run.py /tmp/cases.py`. Keep the case file out of the
+tree unless the mutation is worth repeating on every run.
+
+## Verdicts
+
+| Verdict | Meaning | What it says about the test |
+|---|---|---|
+| `RED` | at least one named test failed | the test can fail on this rule, so it can be evidence |
+| `GREEN` | every named test passed | the test is blind to this rule, or the mutant missed the rule — one of the two is a finding |
+| `BUILD-FAIL` | the mutation did not compile | nothing was tested; fix the mutant and run it again |
+| `SKIP` | the `old` passage matched zero or several times | the case as written names no single site; lengthen the anchor |
+
+The script exits `0` only when every case is `RED`, and prints the failing test for each, so a green
+or uncompiled case cannot pass as evidence by being in the list.
+
+## Safety
+
+The file is restored from the bytes read before the mutation, not from `git`, so a case can run while
+other edits are uncommitted; a restore that does not match byte-for-byte aborts and prints the
+pre-mutation copy. One case runs at a time, and each edit must match exactly once — a second match
+would mutate code the case did not name.
