@@ -889,6 +889,75 @@
                 }
             }
         },
+        "/cs/manual-topups": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Credits a transfer the customer made outside the gateway after verification. Idempotent by evidence_ref.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "wallet"
+                ],
+                "summary": "Record a manual Top-Up",
+                "parameters": [
+                    {
+                        "description": "Account, amount, evidence_ref, optional note",
+                        "name": "topup",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ManualTopUpRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Wallet credited once",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "Role not allowed",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown Account",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "409": {
+                        "description": "evidence_ref already recorded",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
         "/cs/orders": {
             "get": {
                 "security": [
@@ -1041,6 +1110,82 @@
                     },
                     "409": {
                         "description": "Order is not refundable",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
+        "/cs/wallets/{account_id}/adjustments": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Corrects a balance under a cap with an audit trail. Customer Service is capped; Admin is not.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "wallet"
+                ],
+                "summary": "Adjust a Wallet",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Account ID",
+                        "name": "account_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Signed amount and reason",
+                        "name": "adjustment",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.AdjustmentRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Wallet adjusted",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid body or reason",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "403": {
+                        "description": "Above the Customer-Service cap without Admin",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown Account",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "409": {
+                        "description": "Debit would make the balance negative",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
@@ -1450,6 +1595,75 @@
                     },
                     "401": {
                         "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
+        "/payments/tripay/callback": {
+            "post": {
+                "description": "Converts a paid gateway transaction into one Wallet credit. The X-Callback-Signature header\nis HMAC-SHA256 over the raw body with the merchant private key and is verified before parsing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "wallet"
+                ],
+                "summary": "Tripay payment callback",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "HMAC-SHA256 over the raw body",
+                        "name": "X-Callback-Signature",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "payment_status",
+                        "name": "X-Callback-Event",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "credited true on the credit, false for a replay or ignored event",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Body fails validation",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Signature does not verify",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown reference",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "409": {
+                        "description": "Top-Up already expired",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "422": {
+                        "description": "Amount differs from the request",
                         "schema": {
                             "$ref": "#/definitions/types.ResponseAPI"
                         }
@@ -2492,6 +2706,122 @@
                     }
                 }
             }
+        },
+        "/wallet/topups": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Opens a Tripay closed QRIS transaction and returns the QR payload the page renders locally.\nThe Idempotency-Key header is required; one Top-Up row exists per key and no Wallet entry\nexists until a verified callback arrives.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "wallet"
+                ],
+                "summary": "Request a Top-Up",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "8–128 characters",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Top-Up amount in IDR",
+                        "name": "topup",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.TopUpRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Top-Up accepted with locally renderable QR payload",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid body, amount out of bounds, or invalid Idempotency-Key",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "409": {
+                        "description": "Idempotency-Key reused for a different amount",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "502": {
+                        "description": "Tripay unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
+        },
+        "/wallet/topups/{reference}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Lets the portal poll payment state while the QR is on screen. Only the owning Account can read it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "wallet"
+                ],
+                "summary": "Read a Top-Up",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Top-Up reference",
+                        "name": "reference",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Top-Up status (pending, paid, or expired)",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown or another Account's reference",
+                        "schema": {
+                            "$ref": "#/definitions/types.ResponseAPI"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -2556,6 +2886,21 @@
                         "pull",
                         "grpc"
                     ]
+                }
+            }
+        },
+        "dto.AdjustmentRequest": {
+            "type": "object",
+            "required": [
+                "amount",
+                "reason"
+            ],
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
                 }
             }
         },
@@ -2762,6 +3107,28 @@
                 }
             }
         },
+        "dto.ManualTopUpRequest": {
+            "type": "object",
+            "required": [
+                "account_id",
+                "amount",
+                "evidence_ref"
+            ],
+            "properties": {
+                "account_id": {
+                    "type": "integer"
+                },
+                "amount": {
+                    "type": "integer"
+                },
+                "evidence_ref": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.OpenSessionRequest": {
             "type": "object",
             "required": [
@@ -2904,6 +3271,17 @@
                     "type": "string",
                     "maxLength": 60,
                     "minLength": 1
+                }
+            }
+        },
+        "dto.TopUpRequest": {
+            "type": "object",
+            "required": [
+                "amount"
+            ],
+            "properties": {
+                "amount": {
+                    "type": "integer"
                 }
             }
         },

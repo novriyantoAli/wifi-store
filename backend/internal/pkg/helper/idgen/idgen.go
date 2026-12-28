@@ -20,4 +20,5 @@ const (
 	PrefixUser           = "usr"
 	PrefixPayment        = "pay"
 	PrefixCaptiveSession = "cs"
+	PrefixTopUp          = "tu"
 )

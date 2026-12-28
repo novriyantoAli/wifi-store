@@ -47,7 +47,7 @@ var testTables = []string{
 	"credentials",
 	"order_events", "orders",
 	"captive_sessions",
-	"ledger_entries",
+	"ledger_entries", "topups", "adjustments",
 	"products", "provider_members", "providers",
 	"refresh_tokens", "otp_challenges", "payments", "users",
 }
@@ -96,6 +96,8 @@ func setupSQLiteTestDB() (*gorm.DB, error) {
 		&providerEntity.ProviderMember{},
 		&catalogEntity.Product{},
 		&walletEntity.LedgerEntry{},
+		&walletEntity.TopUp{},
+		&walletEntity.Adjustment{},
 		&storeEntity.CaptiveSession{},
 		&orderEntity.Order{},
 		&orderEntity.OrderEvent{},

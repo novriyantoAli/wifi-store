@@ -26,7 +26,7 @@ func newService(t *testing.T) (service.WalletService, repository.LedgerRepositor
 	repo := repository.NewLedgerRepository(
 		params.Params{MainDB: db}, testutil.NewSilentLogger(),
 	)
-	return service.NewWalletService(repo, db, &config.Config{}, testutil.NewSilentLogger()), repo
+	return service.NewWalletService(repo, nil, nil, nil, nil, db, &config.Config{}, testutil.NewSilentLogger()), repo
 }
 
 func owner(ownerType entity.OwnerType, id uint) entity.LedgerOwner {
@@ -249,7 +249,7 @@ func TestWalletCredit_WritesHeldEarning(t *testing.T) {
 	)
 	cfg := &config.Config{}
 	cfg.Marketplace.ProviderHold = 7 * 24 * time.Hour
-	svc := service.NewWalletService(repo, db, cfg, testutil.NewSilentLogger())
+	svc := service.NewWalletService(repo, nil, nil, nil, nil, db, cfg, testutil.NewSilentLogger())
 
 	before := time.Now().UTC()
 	res, err := svc.Credit(context.Background(), &service.CreditInput{

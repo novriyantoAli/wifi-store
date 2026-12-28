@@ -6,7 +6,7 @@
 - **Design**: [design.md](design.md)
 - **Requirements revision**: 2
 - **Contract revision**: 19
-- **Design revision**: 9
+- **Design revision**: 10
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Design status**: Approved

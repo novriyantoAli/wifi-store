@@ -15,6 +15,10 @@ import (
 var Module = fx.Options(
 	fx.Provide(
 		repository.NewLedgerRepository,
+		repository.NewTopUpRepository,
+		repository.NewAdjustmentRepository,
+		service.NewTripayClient,
+		service.NewAccountGateway,
 		service.NewWalletService,
 		handler.NewWalletHandler,
 	),

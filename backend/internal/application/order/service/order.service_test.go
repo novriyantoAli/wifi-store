@@ -182,7 +182,7 @@ func newHarnessWithOrders(
 	orders := repository.NewOrderRepository(params.Params{MainDB: db}, logger)
 	ledger := walletRepository.NewLedgerRepository(params.Params{MainDB: db}, logger)
 	users := userRepository.NewUserRepository(params.Params{MainDB: db}, logger)
-	wallets := walletService.NewWalletService(ledger, db, cfg, logger)
+	wallets := walletService.NewWalletService(ledger, nil, nil, nil, nil, db, cfg, logger)
 
 	catalog := &fakeCatalog{quote: defaultQuote()}
 	providers := &fakeProviders{}

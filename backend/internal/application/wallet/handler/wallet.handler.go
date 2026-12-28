@@ -53,8 +53,18 @@ func (h *WalletHandler) Get(c *gin.Context) {
 	})
 }
 
-// RegisterRoutes mounts the Wallet read on the authenticated group. There is no
-// path identity to widen: the Wallet is always the caller's own.
-func (h *WalletHandler) RegisterRoutes(protected *gin.RouterGroup) {
+// RegisterRoutes mounts the Wallet read and Top-Up lifecycle on the authenticated
+// group, the Tripay callback on the public group (authorized by its raw-body
+// signature), and the Customer-Service money paths on the already-gated CS group.
+func (h *WalletHandler) RegisterRoutes(
+	public, protected, customerService *gin.RouterGroup,
+) {
 	protected.GET("/wallet", h.Get)
+	protected.POST("/wallet/topups", h.RequestTopUp)
+	protected.GET("/wallet/topups/:reference", h.GetTopUp)
+
+	public.POST("/payments/tripay/callback", h.TripayCallback)
+
+	customerService.POST("/manual-topups", h.ManualTopUp)
+	customerService.POST("/wallets/:account_id/adjustments", h.Adjust)
 }

@@ -5,12 +5,14 @@ import (
 	"errors"
 	"time"
 
+	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	"vibe-ddd-golang/internal/application/wallet/dto"
 	"vibe-ddd-golang/internal/application/wallet/entity"
 	"vibe-ddd-golang/internal/application/wallet/repository"
 	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/response"
+	"vibe-ddd-golang/internal/pkg/tripay"
 
 	"go.uber.org/zap"
 )
@@ -120,20 +122,57 @@ type WalletService interface {
 	// transaction, may take the Provider Balance negative, and writes nothing when
 	// the Order was never credited (AC-SETTLE-004).
 	Reverse(ctx context.Context, req *ReverseInput) (*ReverseResult, error)
+	// RequestTopUp is API-WALLET-002: it opens a Tripay QR transaction and stores
+	// one pending Top-Up per idempotency key (AC-WALLET-005, AC-WALLET-011).
+	RequestTopUp(
+		ctx context.Context, accountID uint, rawKey string, req *dto.TopUpRequest,
+	) (*TopUpResult, error)
+	// GetTopUp is API-WALLET-003: the owning Account reads its Top-Up status.
+	GetTopUp(ctx context.Context, accountID uint, reference string) (*dto.TopUpReadResponse, error)
+	// HandleCallback is API-WALLET-004: it verifies the raw-body signature, then
+	// credits the Wallet once in the transaction that marks the Top-Up paid
+	// (AC-WALLET-006 through AC-WALLET-010).
+	HandleCallback(
+		ctx context.Context, rawBody []byte, signature, event string,
+	) (*dto.CallbackResponse, error)
+	// ManualTopUp is API-WALLET-005: one attributed credit per evidence_ref
+	// (AC-WALLET-012).
+	ManualTopUp(
+		ctx context.Context, actorID uint, req *dto.ManualTopUpRequest,
+	) (*dto.AdjustmentResponse, error)
+	// Adjust is API-WALLET-006: an attributed correction capped for Customer
+	// Service and unlimited for Admin (AC-WALLET-013, AC-WALLET-014).
+	Adjust(
+		ctx context.Context, actorID uint, role userEntity.UserRole, accountID uint,
+		req *dto.AdjustmentRequest,
+	) (*dto.AdjustmentResponse, error)
 }
 
 type walletService struct {
-	repo   repository.LedgerRepository
-	tx     database.Transactor
-	cfg    *config.Config
-	logger *zap.Logger
+	repo        repository.LedgerRepository
+	topups      repository.TopUpRepository
+	adjustments repository.AdjustmentRepository
+	gateway     tripay.Client
+	accounts    AccountGateway
+	tx          database.Transactor
+	cfg         *config.Config
+	logger      *zap.Logger
 }
 
 func NewWalletService(
-	repo repository.LedgerRepository, tx database.Transactor, cfg *config.Config,
+	repo repository.LedgerRepository,
+	topups repository.TopUpRepository,
+	adjustments repository.AdjustmentRepository,
+	gateway tripay.Client,
+	accounts AccountGateway,
+	tx database.Transactor,
+	cfg *config.Config,
 	logger *zap.Logger,
 ) WalletService {
-	return &walletService{repo: repo, tx: tx, cfg: cfg, logger: logger}
+	return &walletService{
+		repo: repo, topups: topups, adjustments: adjustments, gateway: gateway,
+		accounts: accounts, tx: tx, cfg: cfg, logger: logger,
+	}
 }
 
 func (s *walletService) Get(
@@ -174,7 +213,7 @@ func (s *walletService) Debit(
 	}
 
 	owner := entity.AccountOwner(req.AccountID)
-	entry, balance, err := s.move(ctx, owner, "debit", true,
+	entry, balance, err := s.move(ctx, owner, "debit", insufficientBalance,
 		func(context.Context) (*entity.LedgerEntry, error) {
 			return &entity.LedgerEntry{
 				OwnerType:     owner.Type,
@@ -209,7 +248,7 @@ func (s *walletService) Refund(
 	}
 
 	owner := entity.AccountOwner(req.AccountID)
-	entry, balance, err := s.move(ctx, owner, "refund", false,
+	entry, balance, err := s.move(ctx, owner, "refund", nil,
 		func(ctx context.Context) (*entity.LedgerEntry, error) {
 			debited, err := s.repo.EntryByReference(ctx, owner,
 				entity.ReferenceTypeOrder, entity.KindCheckout, req.ReferenceID)
@@ -266,7 +305,7 @@ func (s *walletService) Credit(
 
 	owner := entity.ProviderOwner(req.ProviderID)
 	availableAt := s.holdUntil()
-	entry, balance, err := s.move(ctx, owner, "credit", false,
+	entry, balance, err := s.move(ctx, owner, "credit", nil,
 		func(context.Context) (*entity.LedgerEntry, error) {
 			return &entity.LedgerEntry{
 				OwnerType:     owner.Type,
@@ -309,7 +348,7 @@ func (s *walletService) Reverse(
 	}
 
 	owner := entity.ProviderOwner(req.ProviderID)
-	entry, balance, err := s.move(ctx, owner, "reverse", false,
+	entry, balance, err := s.move(ctx, owner, "reverse", nil,
 		func(ctx context.Context) (*entity.LedgerEntry, error) {
 			earning, err := s.repo.EntryByReference(ctx, owner,
 				entity.ReferenceTypeOrder, entity.KindEarning, req.OrderID)
@@ -352,6 +391,12 @@ func (s *walletService) Reverse(
 // exist, so the movement writes no entry instead of inventing one.
 var errNoEntryToReverse = errors.New("no ledger entry to reverse")
 
+// insufficientBalance is the Wallet debit's overdraw refusal: a checkout shortfall
+// answers 402 INSUFFICIENT_BALANCE (AC-WALLET-002).
+func insufficientBalance() *response.AppError {
+	return response.NewInsufficientBalanceException("wallet balance is insufficient")
+}
+
 // holdUntil is the instant a freshly credited earning becomes available. A
 // non-positive hold means the policy is off and the earning is available at once.
 func (s *walletService) holdUntil() *time.Time {
@@ -375,15 +420,17 @@ func validateMovementSource(noun, ownerNoun string, ownerID, referenceID uint) e
 	return nil
 }
 
-// move is the one money-movement path a debit, a refund, a Provider earning, and a
-// reversal share: lock the owner's ledger rows, read the balance, let prepare build
-// the entry, enforce the shortfall policy the caller passes, append the entry, and
-// report the balance - all inside the caller's transaction. reserveOverdraw is true
-// only for a Wallet debit; a Provider reversal may take its balance negative
-// (ADR 0004). prepare runs under the lock so a movement reads what it reverses in
-// the same statement sequence that writes its counterpart.
+// move is the one money-movement path every Wallet and Provider append shares:
+// lock the owner's ledger rows, read the balance, let prepare build the entry,
+// enforce the overdraw refusal the caller passes, append the entry, and report the
+// balance - all inside the caller's transaction. overdraftErr is nil for a
+// movement allowed to overdraw (a Provider reversal, ADR 0004); a Wallet debit and
+// a Customer-Service adjustment each pass their own refusal. prepare runs under
+// the lock so a movement reads what it reverses in the same statement sequence
+// that writes its counterpart.
 func (s *walletService) move(
-	ctx context.Context, owner entity.LedgerOwner, noun string, reserveOverdraw bool,
+	ctx context.Context, owner entity.LedgerOwner, noun string,
+	overdraftErr func() *response.AppError,
 	prepare func(ctx context.Context) (*entity.LedgerEntry, error),
 ) (*entity.LedgerEntry, int64, error) {
 	var entry *entity.LedgerEntry
@@ -404,8 +451,8 @@ func (s *walletService) move(
 		if err != nil {
 			return err
 		}
-		if reserveOverdraw && entry.Amount < 0 && current < -entry.Amount {
-			return response.NewInsufficientBalanceException("wallet balance is insufficient")
+		if overdraftErr != nil && entry.Amount < 0 && current < -entry.Amount {
+			return overdraftErr()
 		}
 		if err := s.repo.Create(ctx, entry); err != nil {
 			return err

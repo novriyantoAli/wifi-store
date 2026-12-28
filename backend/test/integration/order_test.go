@@ -65,7 +65,7 @@ func setupCheckout(t *testing.T) checkoutStack {
 	orders := orderRepository.NewOrderRepository(params.Params{MainDB: stack.db}, log)
 	users := userRepository.NewUserRepository(params.Params{MainDB: stack.db}, log)
 	ledger := walletRepository.NewLedgerRepository(params.Params{MainDB: stack.db}, log)
-	wallets := walletService.NewWalletService(ledger, stack.db, &config.Config{}, log)
+	wallets := walletService.NewWalletService(ledger, nil, nil, nil, nil, stack.db, &config.Config{}, log)
 
 	catalog := new(testutil.MockCatalogService)
 	catalog.On("Price", mock.Anything, checkoutProductID).

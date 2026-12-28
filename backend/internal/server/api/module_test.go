@@ -60,6 +60,11 @@ func TestSetupRoutes_MountsEveryDomain(t *testing.T) {
 		"POST /api/v1/captive-sessions/:id/rebind",
 
 		"GET /api/v1/wallet",
+		"POST /api/v1/wallet/topups",
+		"GET /api/v1/wallet/topups/:reference",
+		"POST /api/v1/payments/tripay/callback",
+		"POST /api/v1/cs/manual-topups",
+		"POST /api/v1/cs/wallets/:account_id/adjustments",
 
 		"POST /api/v1/orders",
 		"POST /api/v1/orders/:id/cancel",
