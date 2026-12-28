@@ -73,7 +73,9 @@ If your output contradicts an existing ADR, surface it explicitly rather than si
   repository. The ADRs numbered 0005 and 0006 now hold unrelated decisions (provisioning port,
   provider identity), so those template comments do **not** point at a file. Do not renumber the
   ADRs to fix it; treat the template references as unresolved history.
-- **The storefront contract in the templates is aspirational.** `KOPINETGO-2024/config/data/voucher.js`
-  exposes `backendBaseUrl`, `packagesPath` (`/packages`) and `activePeriodPath` (`/active-period`),
-  and no backend route has ever implemented them. The marketplace spec replaces that idea with
-  `GET /storefront/{provider_key}`; do not "fix" the old paths.
+- **The storefront contract in the templates is the marketplace one.** `KOPINETGO-2024/config/data/voucher.js`
+  exposes `backendBaseUrl`, `providerKey` and `storefrontPath` (empty by default; the client derives
+  `/storefront/<providerKey>` from `providerKey` when it is empty), and the page talks to
+  `GET /storefront/{provider_key}`, the Captive Session routes, and the portal checkout routes. The
+  old `/packages` and `/active-period` paths were never implemented by any backend and were removed
+  by `T-012`; do not reintroduce them.

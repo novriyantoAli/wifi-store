@@ -1,14 +1,16 @@
 // @ts-check
 /**
- * Voucher client — the single client-side seam for the voucher purchase flow.
+ * Portal client — the single client-side seam for the Storefront, Captive
+ * Session, and checkout flow.
  *
- * This is the only module the Login Page talks to for anything voucher related.
- * It is deliberately transport/DOM agnostic: `fetch`, `md5`, `document` and the
- * navigation/submit hooks are injectable so every behavior can be exercised at
- * this boundary without reaching into RouterOS internals or the page markup.
+ * This is the only module the Login Page talks to for Storefront Products,
+ * Captive Sessions, Wallet Top-Ups, Orders, the local QR renderer, and the
+ * RouterOS Hotspot Login form. It is deliberately transport/DOM agnostic:
+ * `fetch`, `md5`, `document`, the QR encoder and the submit hook are injectable
+ * so every behavior can be exercised at this boundary without reaching into
+ * RouterOS internals or the page markup.
  *
- * Loaded as a classic script on the Login Page (sets `window.VoucherClient`),
- * and as a CommonJS module by the test harness.
+ * Loaded as a classic script on the Login Page (sets `window.VoucherClient`).
  */
 (function (root, factory) {
   var api = factory();
@@ -24,33 +26,49 @@
 
   /**
    * @typedef {Object} VoucherConfig
-   * @property {string} backendBaseUrl Base URL of the backend serving the Package list.
-   * @property {string} packagesPath Path of the public Package list endpoint.
-   * @property {string} activePeriodPath Path of the public Active Period endpoint.
-   * @property {number} expiryWarningHours Hours before the Active Period ends that count as "almost over".
-   * @property {string} appBaseUrl Base URL of the purchase web app (Svelte).
-   * @property {number} packagesFromBackend 1 to read from the backend, 0 for the static list.
-   * @property {Array<Record<string, unknown>>} fallbackPackages Static list used when the toggle is off.
+   * @property {string} backendBaseUrl Base URL of the backend API, including the /api/v1 prefix.
+   * @property {string} providerKey Storefront Key of the Provider this page serves.
+   * @property {string} storefrontPath Path of the public Storefront endpoint (/storefront/<providerKey>).
+   * @property {number} pollIntervalMs Interval between Captive Session status and Top-Up reads.
    */
 
   /**
-   * @typedef {Object} PackageOption
-   * @property {string|number|null} id Package identity used by the purchase app.
-   * @property {string} name Display name.
-   * @property {string} price Display price.
-   * @property {string} activePeriod Display Active Period.
-   * @property {string} speedLimit Display speed limit.
+   * @typedef {Object} Specification
+   * @property {string} label
+   * @property {string} value
+   */
+
+  /**
+   * @typedef {Object} StorefrontProduct
+   * @property {number|null} id
+   * @property {string} name
+   * @property {Specification[]} specifications
+   * @property {number} finalPrice
+   * @property {string} currency
+   * @property {boolean} purchasable
+   */
+
+  /**
+   * @typedef {Object} Storefront
+   * @property {{key: string, name: string}} provider
+   * @property {boolean} salesSuspended
+   * @property {StorefrontProduct[]} products
+   */
+
+  /**
+   * @typedef {Object} CaptiveSession
+   * @property {string} sessionId
+   * @property {string} portalRuntime
+   * @property {boolean} handoffAllowed
+   * @property {string} expiresAt
    */
 
   /** @type {VoucherConfig} */
   var DEFAULT_CONFIG = {
     backendBaseUrl: "",
-    packagesPath: "/packages",
-    activePeriodPath: "/active-period",
-    expiryWarningHours: 24,
-    appBaseUrl: "",
-    packagesFromBackend: 0,
-    fallbackPackages: [],
+    providerKey: "",
+    storefrontPath: "",
+    pollIntervalMs: 3000,
   };
 
   /**
@@ -79,8 +97,8 @@
    * @property {typeof fetch} [fetch]
    * @property {(input: string) => string} [md5]
    * @property {Document} [document]
-   * @property {(url: string) => void} [navigate]
    * @property {((payload: LoginPayload) => void) | null} [submitLogin]
+   * @property {(typeNumber: number, level: string) => any} [qrcode] Local QR encoder factory.
    */
 
   var MESSAGES = {
@@ -90,11 +108,21 @@
     notConfigured: "Daftar paket belum dikonfigurasi. Hubungi admin.",
     packageTitle: "Paket Internet",
     packageSubtitle: "Pilih paket sesuai kebutuhan Anda.",
-    statusUnavailable: "Active Period tidak tersedia.",
-    statusLoading: "Memuat Active Period...",
-    purchaseAppUnavailable: "Pembelian belum dikonfigurasi. Hubungi admin.",
-    packageUnavailable: "Paket ini belum dapat dibeli. Hubungi admin.",
-    expired: "Active Period Anda telah berakhir. Silakan beli paket baru.",
+    packageUnavailable: "Paket ini belum dapat dibeli.",
+    salesSuspended: "Penjualan sedang ditutup oleh penyedia.",
+    expired: "Masa aktif Anda telah berakhir. Silakan beli paket baru.",
+    sessionExpired: "Sesi Anda telah berakhir. Muat ulang halaman untuk memulai lagi.",
+    sessionMissing: "Sesi captive belum dikonfigurasi. Hubungi admin.",
+    sessionUnknown: "Sesi tidak ditemukan. Muat ulang halaman untuk memulai lagi.",
+    orderIdle: "Belum ada pesanan. Pilih paket untuk mulai membeli.",
+    orderWaiting: "Pesanan sedang diproses. Status akan diperbarui otomatis.",
+    orderActive: "Pesanan aktif. Masuk ke hotspot...",
+    orderExpired: "Masa aktif pesanan telah berakhir.",
+    orderCancelled: "Pesanan dibatalkan.",
+    orderRejected: "Pesanan ditolak. Saldo Anda telah dikembalikan.",
+    orderManualReview: "Pesanan sedang diperiksa. Status akan terus dipantau.",
+    credentialUsername: "Username",
+    credentialPassword: "Password",
     wrongPin: "PIN salah. Periksa kembali PIN Anda.",
     generic: "Login gagal. Periksa Phone Number dan PIN Anda.",
     phoneRequired: "Phone Number wajib diisi.",
@@ -415,11 +443,13 @@
       }
     }
 
-    merged.packagesFromBackend = merged.packagesFromBackend ? 1 : 0;
-    merged.packagesPath = normalizePath(merged.packagesPath, DEFAULT_CONFIG.packagesPath);
-    merged.activePeriodPath = normalizePath(merged.activePeriodPath, DEFAULT_CONFIG.activePeriodPath);
-    merged.expiryWarningHours = Number(merged.expiryWarningHours) > 0 ? Number(merged.expiryWarningHours) : DEFAULT_CONFIG.expiryWarningHours;
-    merged.fallbackPackages = Array.isArray(merged.fallbackPackages) ? merged.fallbackPackages : [];
+    merged.providerKey = merged.providerKey == null ? "" : String(merged.providerKey).trim();
+    var derivedStorefront = merged.providerKey ? "/storefront/" + merged.providerKey : "";
+    merged.storefrontPath = normalizePath(merged.storefrontPath || derivedStorefront, "");
+    merged.pollIntervalMs =
+      Number(merged.pollIntervalMs) > 0
+        ? Number(merged.pollIntervalMs)
+        : DEFAULT_CONFIG.pollIntervalMs;
 
     return Object.freeze(/** @type {VoucherConfig} */ (merged));
   }
@@ -449,109 +479,85 @@
   }
 
   /**
-   * @param {unknown} a
-   * @param {unknown} b
-   * @param {unknown} fallback
+   * Render a whole-IDR amount the way the Storefront shows it.
+   * @param {unknown} amount
+   * @param {unknown} [currency]
+   * @returns {string}
    */
-  function firstDefined(a, b, fallback) {
-    if (!isBlank(a)) {
-      return a;
+  function formatPrice(amount, currency) {
+    var value = Number(amount);
+    if (!isFinite(value)) {
+      return String(amount == null ? "" : amount);
     }
-    if (!isBlank(b)) {
-      return b;
+    var sign = value < 0 ? "-" : "";
+    var digits = String(Math.abs(Math.round(value)));
+    var grouped = "";
+    while (digits.length > 3) {
+      grouped = "." + digits.slice(-3) + grouped;
+      digits = digits.slice(0, -3);
     }
-    return fallback;
+    grouped = digits + grouped;
+    var symbol = !currency || String(currency) === "IDR" ? "Rp " : String(currency) + " ";
+    return sign + symbol + grouped;
   }
 
   /**
-   * @param {any} raw
-   * @returns {PackageOption}
+   * The router-reported client address, trimmed and shaped for API-STORE-002/004.
+   * @param {{mac?: unknown, ip?: unknown}|null|undefined} client
+   * @returns {{mac: string, ip: string}}
    */
-  function normalizePackage(raw) {
-    var value = raw || {};
+  function normalizeClientAddress(client) {
+    var value = client || {};
     return {
-      id: value.id != null ? value.id : value.packageId != null ? value.packageId : null,
-      name: String(firstDefined(value.name, value.nama, "")),
-      price: String(firstDefined(value.price, value.harga, "")),
-      activePeriod: String(firstDefined(value.activePeriod, value.durasiActivePeriod, "")),
-      speedLimit: String(firstDefined(value.speedLimit, value.batasKecepatan, "")),
+      mac: String(value.mac || "").trim(),
+      ip: String(value.ip || "").trim(),
     };
   }
 
   /**
-   * Accept either a bare array or a wrapped response and normalize each entry.
+   * Normalize API-STORE-001 into the shape the renderer consumes. An explicit
+   * allow-list: base price, margin, bank, and adapter fields are never copied
+   * and could not be rendered (AC-STORE-003).
    * @param {any} payload
-   * @returns {PackageOption[]}
+   * @returns {Storefront}
    */
-  function normalizePackageList(payload) {
-    var list = payload;
-    if (payload && !Array.isArray(payload)) {
-      if (Array.isArray(payload.data)) {
-        list = payload.data;
-      } else if (Array.isArray(payload.packages)) {
-        list = payload.packages;
-      } else {
-        list = [];
-      }
-    }
-    if (!Array.isArray(list)) {
-      list = [];
-    }
-    return list.map(normalizePackage);
-  }
-
-  /** @param {unknown} value @returns {number|null} */
-  function toMillis(value) {
-    if (value === undefined || value === null || value === "") {
-      return null;
-    }
-    if (value instanceof Date) {
-      return isNaN(value.getTime()) ? null : value.getTime();
-    }
-    if (typeof value === "number") {
-      if (!isFinite(value)) {
-        return null;
-      }
-      // FreeRADIUS Expiration is conventionally epoch seconds; accept ms too.
-      return value < 1e12 ? value * 1000 : value;
-    }
-    var parsed = Date.parse(String(value));
-    return isNaN(parsed) ? null : parsed;
-  }
-
-  /** @param {number} remainingMs @returns {string} */
-  function formatActivePeriod(remainingMs) {
-    var ms = Number(remainingMs);
-    if (!isFinite(ms) || ms <= 0) {
-      return "";
-    }
-    var totalMinutes = Math.floor(ms / 60000);
-    var days = Math.floor(totalMinutes / 1440);
-    var hours = Math.floor((totalMinutes % 1440) / 60);
-    var minutes = totalMinutes % 60;
-    var parts = [];
-    if (days) {
-      parts.push(days + " hari");
-    }
-    if (hours) {
-      parts.push(hours + " jam");
-    }
-    if (minutes && (days === 0 || hours === 0)) {
-      parts.push(minutes + " menit");
-    }
-    if (parts.length === 0) {
-      parts.push("kurang dari 1 menit");
-    }
-    return parts.join(" ");
-  }
-
-  /** @param {any} payload @returns {{expiry: unknown}} */
-  function normalizeActivePeriod(payload) {
-    var value = payload && !Array.isArray(payload) && payload.data ? payload.data : payload;
-    if (!value || typeof value !== "object") {
-      value = {};
-    }
-    return { expiry: firstDefined(value.expiry, value.expiredAt, null) };
+  function normalizeStorefront(payload) {
+    var value = payload || {};
+    var provider = value.provider || {};
+    var list = Array.isArray(value.products) ? value.products : [];
+    var salesSuspended = Boolean(
+      value.sales_suspended !== undefined ? value.sales_suspended : value.salesSuspended
+    );
+    return {
+      provider: {
+        key: provider.key != null ? String(provider.key) : "",
+        name: provider.name != null ? String(provider.name) : "",
+      },
+      salesSuspended: salesSuspended,
+      products: list.map(function (raw) {
+        var product = raw || {};
+        var specs = Array.isArray(product.specifications) ? product.specifications : [];
+        return {
+          id: product.id != null ? Number(product.id) : null,
+          name: product.name != null ? String(product.name) : "",
+          specifications: specs.map(function (spec) {
+            return {
+              label: spec && spec.label != null ? String(spec.label) : "",
+              value: spec && spec.value != null ? String(spec.value) : "",
+            };
+          }),
+          finalPrice: Number(
+            product.final_price != null
+              ? product.final_price
+              : product.finalPrice != null
+                ? product.finalPrice
+                : 0
+          ),
+          currency: product.currency != null ? String(product.currency) : "IDR",
+          purchasable: !salesSuspended && product.purchasable !== false,
+        };
+      }),
+    };
   }
 
   /** @returns {typeof fetch | null} */
@@ -570,54 +576,6 @@
     return null;
   }
 
-  /** @param {string} url */
-  function defaultNavigate(url) {
-    if (typeof globalThis !== "undefined" && globalThis.location) {
-      globalThis.location.href = url;
-    }
-  }
-
-  /** @returns {string} */
-  function currentUrl() {
-    if (typeof globalThis !== "undefined" && globalThis.location) {
-      return String(globalThis.location.href);
-    }
-    return "";
-  }
-
-  /**
-   * @param {VoucherConfig} config
-   * @param {PackageOption} pkg
-   * @param {{ returnUrl?: string }} [context]
-   */
-  function buildPurchaseUrl(config, pkg, context) {
-    if (!config.appBaseUrl) {
-      throw new VoucherError("config_missing", "Purchase app base URL is not configured");
-    }
-
-    var id = pkg && typeof pkg === "object" ? pkg.id : pkg;
-    if (isBlank(id)) {
-      throw new VoucherError("missing_package_id", "A Package identity is required to build a purchase URL");
-    }
-
-    var requestedReturn = context && context.returnUrl !== undefined ? context.returnUrl : currentUrl();
-    var params = ["package=" + encodeURIComponent(String(id))];
-    if (requestedReturn) {
-      params.push("return=" + encodeURIComponent(String(requestedReturn)));
-    }
-
-    var base = String(config.appBaseUrl);
-    // Keep any fragment (e.g. an SPA hash route) after the query parameters.
-    var fragment = "";
-    var hashIndex = base.indexOf("#");
-    if (hashIndex !== -1) {
-      fragment = base.slice(hashIndex);
-      base = base.slice(0, hashIndex);
-    }
-    var separator = base.indexOf("?") === -1 ? "?" : "&";
-    return base + separator + params.join("&") + fragment;
-  }
-
   /**
    * Build the interface consumed by the Login Page and by tests.
    * @param {VoucherClientOptions} [options]
@@ -628,10 +586,9 @@
     var fetchImpl = opts.fetch || null;
     var md5Impl = opts.md5 || null;
     var doc = opts.document || (typeof document !== "undefined" ? document : null);
-    var navigate = opts.navigate || defaultNavigate;
+    var qrFactory = opts.qrcode || null;
     var submitLogin = opts.submitLogin || null;
     var loginConfig = resolveLoginConfig(opts.login);
-
     /** @returns {LoginMode[]} */
     function loginModes() {
       return resolveLoginModes(loginConfig);
@@ -897,187 +854,153 @@
     }
 
     /**
-     * Fetch the Package list from the backend, or the static fallback when the
-     * backend list is disabled.
-     * @returns {Promise<PackageOption[]>}
+     * One transport for every backend call. Cookies are never sent or kept
+     * (AC-STORE-012, D10): `credentials: "omit"` on every request and nothing
+     * writes `document.cookie`.
+     * @param {string} method
+     * @param {string} path
+     * @param {{body?: unknown, token?: string, headers?: Record<string,string>}} [options]
+     * @returns {Promise<any>}
      */
-    function fetchPackages() {
-      if (!config.packagesFromBackend) {
-        return Promise.resolve(normalizePackageList(config.fallbackPackages));
-      }
-
+    function apiRequest(method, path, options) {
+      var opts = options || {};
       if (!config.backendBaseUrl) {
         return Promise.reject(new VoucherError("config_missing", "Backend base URL is not configured"));
       }
-
       var doFetch = fetchImpl || globalFetch();
       if (typeof doFetch !== "function") {
         return Promise.reject(new VoucherError("fetch_unavailable", "No fetch implementation is available"));
       }
 
-      var url = joinUrl(config.backendBaseUrl, config.packagesPath);
-
-      return Promise.resolve()
-        .then(function () {
-          return doFetch(url, {
-            method: "GET",
-            headers: { Accept: "application/json" },
-          });
-        })
-        .then(function (response) {
-          if (response && response.ok === false) {
-            throw new VoucherError("http_error", "Package list request failed with status " + response.status, response);
-          }
-          return response.json();
-        })
-        .then(normalizePackageList)
-        .catch(function (error) {
-          if (error instanceof VoucherError) {
-            throw error;
-          }
-          throw new VoucherError("network_error", "Package list request failed", error);
-        });
-    }
-
-    /**
-     * Fetch the end of the Active Period from the public backend endpoint for a
-     * given Phone Number (see ADR 0005).
-     * @param {string} phoneNumber
-     * @returns {Promise<{expiry: unknown}>}
-     */
-    function fetchActivePeriod(phoneNumber) {
-      if (!config.backendBaseUrl) {
-        return Promise.reject(new VoucherError("config_missing", "Backend base URL is not configured"));
+      var headers = { Accept: "application/json" };
+      if (opts.body !== undefined) {
+        headers["Content-Type"] = "application/json";
       }
-
-      var doFetch = fetchImpl || globalFetch();
-      if (typeof doFetch !== "function") {
-        return Promise.reject(new VoucherError("fetch_unavailable", "No fetch implementation is available"));
+      if (opts.token) {
+        headers.Authorization = "Bearer " + String(opts.token);
       }
-
-      var url = joinUrl(config.backendBaseUrl, config.activePeriodPath) + "?phone=" + encodeURIComponent(String(phoneNumber == null ? "" : phoneNumber));
-
-      return Promise.resolve()
-        .then(function () {
-          return doFetch(url, { method: "GET", headers: { Accept: "application/json" } });
-        })
-        .then(function (response) {
-          if (response && response.ok === false) {
-            throw new VoucherError("http_error", "Active Period request failed with status " + response.status, response);
-          }
-          return response.json();
-        })
-        .then(normalizeActivePeriod)
-        .catch(function (error) {
-          if (error instanceof VoucherError) {
-            throw error;
-          }
-          throw new VoucherError("network_error", "Active Period request failed", error);
-        });
-    }
-
-    /**
-     * Summarize the Active Period from an expiry value: how much is left, how
-     * urgent it is, and what the user should do next.
-     * @param {unknown} expiry
-     * @param {{ now?: unknown, warningMs?: number }} [options]
-     * @returns {{state: "active"|"expiring"|"expired", remainingMs: number, remainingText: string, message: string, actionLabel: string}|null}
-     */
-    function activePeriodStatus(expiry, options) {
-      var opts = options || {};
-      var nowMs = opts.now != null ? toMillis(opts.now) : Date.now();
-      var expiryMs = toMillis(expiry);
-      if (nowMs === null || expiryMs === null) {
-        return null;
-      }
-
-      var warningMs = opts.warningMs != null ? Number(opts.warningMs) : config.expiryWarningHours * 3600000;
-      var remainingMs = expiryMs - nowMs;
-      var state = remainingMs <= 0 ? "expired" : remainingMs <= warningMs ? "expiring" : "active";
-
-      var messages = {
-        active: "Active Period masih berjalan.",
-        expiring: "Active Period hampir habis. Segera Extend.",
-        expired: "Active Period telah berakhir. Beli paket baru untuk kembali online.",
-      };
-      var actionLabels = { active: "Extend", expiring: "Extend", expired: "Beli Paket" };
-
-      return {
-        state: /** @type {"active"|"expiring"|"expired"} */ (state),
-        remainingMs: remainingMs,
-        remainingText: remainingMs > 0 ? formatActivePeriod(remainingMs) : "",
-        message: messages[state],
-        actionLabel: actionLabels[state],
-      };
-    }
-
-    /**
-     * Render the Active Period summary and its Extend / buy-again guidance. The
-     * action points at the Package list so the user can pick a Package.
-     * @param {Element|string} container
-     * @param {ReturnType<typeof activePeriodStatus>} status
-     * @param {{ packagesTarget?: string }} [options]
-     * @returns {Element}
-     */
-    function renderActivePeriod(container, status, options) {
-      var target = resolveContainer(container);
-      var opts = options || {};
-      target.innerHTML = "";
-
-      if (!status) {
-        target.appendChild(createTextElement("p", "active-period__unknown", MESSAGES.statusUnavailable));
-        return target;
-      }
-
-      var wrap = createElement("div", "active-period active-period--" + status.state);
-      if (status.remainingMs > 0) {
-        wrap.appendChild(createTextElement("p", "active-period__remaining", "Sisa Active Period: " + status.remainingText));
-      }
-      wrap.appendChild(createTextElement("p", "active-period__message", status.message));
-
-      var action = createElement("a", "active-period__action");
-      action.setAttribute("href", "#" + (opts.packagesTarget || "paketInternet"));
-      action.textContent = status.actionLabel;
-      wrap.appendChild(action);
-
-      target.appendChild(wrap);
-      return target;
-    }
-
-    /**
-     * @param {Element|string} container
-     * @param {Array<Record<string, unknown>>} packages
-     * @returns {Element}
-     */
-    function renderPackages(container, packages) {
-      var target = resolveContainer(container);
-      var items = normalizePackageList(packages);
-      var labels = readPackageLabels();
-      target.innerHTML = "";
-
-      var section = createElement("section", "package-list");
-      var intro = createElement("div", "package-list__intro");
-      intro.appendChild(createTextElement("p", "package-list__title", labels.title));
-      if (labels.subtitle) {
-        intro.appendChild(createTextElement("p", "package-list__subtitle", labels.subtitle));
-      }
-      section.appendChild(intro);
-
-      var list = createElement("div", "package-list__items");
-      if (items.length === 0) {
-        list.appendChild(createTextElement("p", "package-list__empty", MESSAGES.empty));
-      } else {
-        for (var i = 0; i < items.length; i++) {
-          list.appendChild(buildPackageCard(items[i]));
+      var extra = opts.headers || {};
+      for (var key in extra) {
+        if (Object.prototype.hasOwnProperty.call(extra, key)) {
+          headers[key] = extra[key];
         }
       }
-      section.appendChild(list);
-      target.appendChild(section);
-      return section;
+
+      /** @type {Record<string, any>} */
+      var request = { method: method, credentials: "omit", headers: headers };
+      if (opts.body !== undefined) {
+        request.body = JSON.stringify(opts.body);
+      }
+
+      var url = joinUrl(config.backendBaseUrl, path);
+      return Promise.resolve()
+        .then(function () {
+          return doFetch(url, request);
+        })
+        .then(function (response) {
+          var status = response && typeof response.status === "number" ? response.status : 0;
+          return Promise.resolve()
+            .then(function () {
+              return response && typeof response.json === "function" ? response.json() : null;
+            })
+            .catch(function () {
+              return null;
+            })
+            .then(function (payload) {
+              var envelope = payload && typeof payload === "object" ? payload : {};
+              var ok = response && response.ok === false
+                ? false
+                : status
+                  ? status >= 200 && status < 300
+                  : true;
+              if (ok) {
+                return envelope.data !== undefined ? envelope.data : envelope;
+              }
+              var code = envelope.code ? String(envelope.code) : "http_error";
+              var message = envelope.message
+                ? String(envelope.message)
+                : "Request failed with status " + status;
+              var error = new VoucherError(code, message, response);
+              /** @type {any} */ (error).status = status;
+              throw error;
+            });
+        })
+        .catch(function (error) {
+          if (error instanceof VoucherError) {
+            throw error;
+          }
+          throw new VoucherError("network_error", "Request failed", error);
+        });
     }
 
     /**
-     * Render a transient state (loading / empty / error) into the container.
+     * @param {any} raw
+     * @returns {CaptiveSession}
+     */
+    function normalizeSession(raw) {
+      var value = raw || {};
+      return {
+        sessionId: value.session_id != null ? String(value.session_id) : "",
+        portalRuntime: value.portal_runtime != null ? String(value.portal_runtime) : "unknown",
+        handoffAllowed: Boolean(value.handoff_allowed),
+        expiresAt: value.expires_at != null ? String(value.expires_at) : "",
+      };
+    }
+
+    /**
+     * @param {any} raw
+     * @returns {any}
+     */
+    function normalizeSessionStatus(raw) {
+      var value = raw || {};
+      var order = value.order && typeof value.order === "object" ? value.order : null;
+      var normalizedOrder = null;
+      if (order) {
+        var product = order.product || {};
+        var provider = order.provider || {};
+        var status = order.status != null ? String(order.status) : "unknown";
+        var credential = order.credential && typeof order.credential === "object" ? order.credential : null;
+        // The password is only ever exposed while the Order is active
+        // (AC-ORDER-015, AC-ORDER-017); a status that is not active never
+        // renders one even if a body carried it.
+        normalizedOrder = {
+          id: order.id != null ? Number(order.id) : null,
+          status: status,
+          product: {
+            id: product.id != null ? Number(product.id) : null,
+            name: product.name != null ? String(product.name) : "",
+          },
+          provider: {
+            key: provider.key != null ? String(provider.key) : "",
+            name: provider.name != null ? String(provider.name) : "",
+          },
+          credential:
+            status === "active" && credential
+              ? {
+                  username: credential.username != null ? String(credential.username) : "",
+                  password: credential.password != null ? String(credential.password) : "",
+                }
+              : null,
+        };
+      }
+      var session = normalizeSession(value);
+      session.order = normalizedOrder;
+      return session;
+    }
+
+    /**
+     * Read the Storefront (API-STORE-001). Public: no token, no cookie.
+     * @returns {Promise<Storefront>}
+     */
+    function fetchStorefront() {
+      var path = config.storefrontPath || (config.providerKey ? "/storefront/" + config.providerKey : "");
+      if (!path) {
+        return Promise.reject(new VoucherError("config_missing", "Provider key is not configured"));
+      }
+      return apiRequest("GET", path).then(normalizeStorefront);
+    }
+
+    /**
      * @param {Element|string} container
      * @param {"loading"|"empty"|"error"} state
      * @param {string} [message]
@@ -1092,66 +1015,639 @@
     }
 
     /**
-     * @param {PackageOption} pkg
+     * @param {StorefrontProduct} product
+     * @param {{onBuy?: (product: StorefrontProduct) => void}} opts
+     * @param {boolean} showBuy
      * @returns {Element}
      */
-    function buildPackageCard(pkg) {
+    function buildProductCard(product, opts, showBuy) {
       var card = createElement("div", "package-card");
 
       var head = createElement("div", "package-card__head");
-      head.appendChild(createTextElement("div", "package-card__name", pkg.name));
-      head.appendChild(createTextElement("div", "package-card__price", pkg.price));
+      head.appendChild(createTextElement("div", "package-card__name", product.name));
+      head.appendChild(
+        createTextElement("div", "package-card__price", formatPrice(product.finalPrice, product.currency))
+      );
       card.appendChild(head);
 
-      // The Active Period and the speed limit are attributes of the Package, not
-      // prose: pills keep them scannable next to the price.
-      var meta = createElement("div", "package-card__meta");
-      if (pkg.activePeriod) {
-        meta.appendChild(createTextElement("span", "package-card__period", pkg.activePeriod));
-      }
-      if (pkg.speedLimit) {
-        meta.appendChild(createTextElement("span", "package-card__speed", pkg.speedLimit));
-      }
-      if (meta.childNodes.length > 0) {
+      if (product.specifications.length > 0) {
+        var meta = createElement("div", "package-card__meta");
+        for (var i = 0; i < product.specifications.length; i++) {
+          var spec = product.specifications[i];
+          var pill = createElement("span", "package-card__spec");
+          if (spec.label) {
+            pill.appendChild(createTextElement("span", "package-card__spec-label", spec.label));
+          }
+          pill.appendChild(createTextElement("span", "package-card__spec-value", spec.value));
+          meta.appendChild(pill);
+        }
         card.appendChild(meta);
       }
 
-      var button = createTextElement("button", "package-card__buy", "Beli");
-      button.setAttribute("type", "button");
+      if (showBuy) {
+        var button = createTextElement("button", "package-card__buy", "Beli");
+        button.setAttribute("type", "button");
+        if (!product.purchasable) {
+          button.setAttribute("disabled", "");
+          button.setAttribute("aria-disabled", "true");
+          button.setAttribute("title", MESSAGES.packageUnavailable);
+        }
 
-      // Resolve the destination up front so a missing purchase app (or Package
-      // identity) degrades to a disabled button instead of throwing from a
-      // click handler on the Login Page. The URL is rebuilt on click so the
-      // return target reflects the Login Page at that moment.
-      var destination = null;
-      var unavailableMessage = MESSAGES.purchaseAppUnavailable;
-      try {
-        destination = buildPurchaseUrl(config, pkg);
-      } catch (error) {
-        destination = null;
-        if (error && error.code === "missing_package_id") {
-          unavailableMessage = MESSAGES.packageUnavailable;
-        }
+        button.addEventListener("click", function () {
+          if (!product.purchasable) {
+            return;
+          }
+          if (typeof opts.onBuy === "function") {
+            opts.onBuy(product);
+          }
+        });
+        card.appendChild(button);
       }
-      if (!destination) {
-        button.setAttribute("disabled", "");
-        button.setAttribute("aria-disabled", "true");
-        button.setAttribute("title", unavailableMessage);
-      }
-
-      button.addEventListener("click", function () {
-        var target = null;
-        try {
-          target = buildPurchaseUrl(config, pkg);
-        } catch (error) {
-          target = null;
-        }
-        if (target) {
-          navigate(target);
-        }
-      });
-      card.appendChild(button);
       return card;
+    }
+
+    /**
+     * Render one Storefront: Provider name, each Product's name, specifications,
+     * and final_price. A Product with `purchasable: false` is still listed with
+     * its buy button disabled (AC-STORE-004).
+     * @param {Element|string} container
+     * @param {Storefront|any} storefront
+     * @param {{onBuy?: (product: StorefrontProduct) => void, showBuy?: boolean}} [options]
+     * @returns {Element}
+     */
+    function renderStorefront(container, storefront, options) {
+      var target = resolveContainer(container);
+      var opts = options || {};
+      var store = normalizeStorefront(storefront);
+      var labels = readPackageLabels();
+      target.innerHTML = "";
+
+      var section = createElement("section", "package-list");
+      var intro = createElement("div", "package-list__intro");
+      intro.appendChild(
+        createTextElement("p", "package-list__title", store.provider.name || labels.title || MESSAGES.packageTitle)
+      );
+      if (labels.subtitle) {
+        intro.appendChild(createTextElement("p", "package-list__subtitle", labels.subtitle));
+      }
+      section.appendChild(intro);
+
+      if (store.salesSuspended) {
+        section.appendChild(createTextElement("p", "storefront-notice", MESSAGES.salesSuspended));
+      }
+
+      var list = createElement("div", "package-list__items");
+      if (store.products.length === 0) {
+        list.appendChild(createTextElement("p", "package-list__empty", MESSAGES.empty));
+      } else {
+        for (var i = 0; i < store.products.length; i++) {
+          list.appendChild(buildProductCard(store.products[i], opts, opts.showBuy !== false));
+        }
+      }
+      section.appendChild(list);
+      target.appendChild(section);
+      return section;
+    }
+
+    /**
+     * Load and render the Storefront. A failed fetch never rejects: it degrades
+     * to an error state so the rest of the Login Page keeps working.
+     * @param {Element|string} container
+     * @param {{onBuy?: (product: StorefrontProduct) => void, showBuy?: boolean}} [options]
+     * @returns {Promise<{status: "success"|"empty"|"error", storefront: (Storefront|null), error: (Error|null)}>}
+     */
+    function loadStorefront(container, options) {
+      renderStatus(container, "loading");
+      return fetchStorefront().then(
+        function (storefront) {
+          renderStorefront(container, storefront, options);
+          return {
+            status: storefront.products.length ? "success" : "empty",
+            storefront: storefront,
+            error: null,
+          };
+        },
+        function (error) {
+          var isUnconfigured = Boolean(error && error.code === "config_missing");
+          renderStatus(container, "error", isUnconfigured ? MESSAGES.notConfigured : undefined);
+          return { status: "error", storefront: null, error: error };
+        }
+      );
+    }
+
+    /**
+     * Open a Captive Session (API-STORE-002) for the configured Provider and the
+     * address the router reported (`$(mac)` / `$(ip)`).
+     * @param {{mac: string, ip: string}} client
+     * @returns {Promise<CaptiveSession>}
+     */
+    function openSession(client) {
+      if (!config.providerKey) {
+        return Promise.reject(new VoucherError("config_missing", MESSAGES.sessionMissing));
+      }
+      return apiRequest("POST", "/captive-sessions", {
+        body: { provider_key: config.providerKey, client: normalizeClientAddress(client) },
+      }).then(normalizeSession);
+    }
+
+    /**
+     * Read one Captive Session's status (API-STORE-003).
+     * @param {string} sessionId
+     * @returns {Promise<any>}
+     */
+    function readSession(sessionId) {
+      return apiRequest("GET", "/captive-sessions/" + encodeURIComponent(String(sessionId))).then(
+        normalizeSessionStatus
+      );
+    }
+
+    /**
+     * Re-bind a Captive Session to the address this page load reported
+     * (API-STORE-004). Repeating the stored address spends no budget, so a
+     * resume can always call it.
+     * @param {string} sessionId
+     * @param {{mac: string, ip: string}} client
+     * @returns {Promise<{sessionId: string, rebindsRemaining: number}>}
+     */
+    function rebindSession(sessionId, client) {
+      return apiRequest(
+        "POST",
+        "/captive-sessions/" + encodeURIComponent(String(sessionId)) + "/rebind",
+        { body: { client: normalizeClientAddress(client) } }
+      ).then(function (raw) {
+        var value = raw || {};
+        return {
+          sessionId: value.session_id != null ? String(value.session_id) : String(sessionId),
+          rebindsRemaining: Number(value.rebinds_remaining != null ? value.rebinds_remaining : 0),
+        };
+      });
+    }
+
+    /**
+     * The one interval loop behind Captive Session and Top-Up polling: immediate
+     * first read, one read in flight at a time, pause while the page is hidden,
+     * and a read immediately when it becomes visible again. Background timers are
+     * throttled in captive sheets, so the visibility transition is the reliable
+     * moment to refresh.
+     * @param {() => Promise<any>} read
+     * @param {{
+     *   intervalMs?: number,
+     *   document?: Document,
+     *   setTimeout?: (fn: () => void, ms: number) => any,
+     *   clearTimeout?: (handle: any) => void,
+     *   onResult?: (result: any) => (boolean|void),
+     *   onExpired?: (error: any) => void,
+     *   onError?: (error: any) => void,
+     * }} [options]
+     * @returns {{stop: () => void, isStopped: () => boolean}}
+     */
+    function startPolling(read, options) {
+      var opts = options || {};
+      var visibilityDoc =
+        opts.document || (typeof document !== "undefined" ? document : null);
+      var schedule =
+        opts.setTimeout || (typeof setTimeout === "function" ? setTimeout : null);
+      var cancel =
+        opts.clearTimeout || (typeof clearTimeout === "function" ? clearTimeout : null);
+      var interval = Number(opts.intervalMs) > 0 ? Number(opts.intervalMs) : config.pollIntervalMs;
+      var stopped = false;
+      var timer = null;
+      var inFlight = false;
+
+      function isHidden() {
+        if (!visibilityDoc) {
+          return false;
+        }
+        return visibilityDoc.hidden === true || visibilityDoc.visibilityState === "hidden";
+      }
+
+      function scheduleNext() {
+        if (stopped || isHidden() || typeof schedule !== "function") {
+          return;
+        }
+        timer = schedule(tick, interval);
+      }
+
+      function stop() {
+        stopped = true;
+        if (timer !== null && typeof cancel === "function") {
+          cancel(timer);
+        }
+        timer = null;
+        if (visibilityDoc && typeof visibilityDoc.removeEventListener === "function") {
+          visibilityDoc.removeEventListener("visibilitychange", onVisibilityChange);
+        }
+      }
+
+      function tick() {
+        timer = null;
+        if (stopped || isHidden()) {
+          return;
+        }
+        if (inFlight) {
+          scheduleNext();
+          return;
+        }
+        inFlight = true;
+        read().then(
+          function (result) {
+            inFlight = false;
+            if (stopped) {
+              return;
+            }
+            var keepGoing = true;
+            if (typeof opts.onResult === "function") {
+              keepGoing = opts.onResult(result) !== false;
+            }
+            if (keepGoing === false) {
+              stop();
+              return;
+            }
+            scheduleNext();
+          },
+          function (error) {
+            inFlight = false;
+            if (stopped) {
+              return;
+            }
+            var code = error && error.code ? String(error.code) : "";
+            if (code === "CAPTIVE_SESSION_EXPIRED") {
+              stop();
+              if (typeof opts.onExpired === "function") {
+                opts.onExpired(error);
+              }
+              return;
+            }
+            if (typeof opts.onError === "function") {
+              opts.onError(error);
+            }
+            if (code === "NOT_FOUND") {
+              stop();
+              return;
+            }
+            scheduleNext();
+          }
+        );
+      }
+
+      function onVisibilityChange() {
+        if (stopped) {
+          return;
+        }
+        if (isHidden()) {
+          if (timer !== null && typeof cancel === "function") {
+            cancel(timer);
+          }
+          timer = null;
+          return;
+        }
+        if (timer === null && !inFlight) {
+          tick();
+        }
+      }
+
+      if (visibilityDoc && typeof visibilityDoc.addEventListener === "function") {
+        visibilityDoc.addEventListener("visibilitychange", onVisibilityChange);
+      }
+      if (!isHidden()) {
+        tick();
+      }
+
+      return {
+        stop: stop,
+        isStopped: function () {
+          return stopped;
+        },
+      };
+    }
+
+    /**
+     * Poll API-STORE-003 on the shared interval loop; onStatus returns false to
+     * stop (a terminal Order or a delivered credential).
+     * @param {string} sessionId
+     * @param {{
+     *   intervalMs?: number,
+     *   document?: Document,
+     *   setTimeout?: (fn: () => void, ms: number) => any,
+     *   clearTimeout?: (handle: any) => void,
+     *   onStatus?: (status: any) => (boolean|void),
+     *   onExpired?: (error: any) => void,
+     *   onError?: (error: any) => void,
+     * }} [options]
+     * @returns {{stop: () => void, isStopped: () => boolean}}
+     */
+    function startStatusPolling(sessionId, options) {
+      var opts = options || {};
+      return startPolling(
+        function () {
+          return readSession(sessionId);
+        },
+        {
+          intervalMs: opts.intervalMs,
+          document: opts.document,
+          setTimeout: opts.setTimeout,
+          clearTimeout: opts.clearTimeout,
+          onResult: opts.onStatus,
+          onExpired: opts.onExpired,
+          onError: opts.onError,
+        }
+      );
+    }
+
+    /**
+     * Poll API-WALLET-003 while a Top-Up QR is on screen; onTopUp returns false to
+     * stop (paid or expired).
+     * @param {string} token
+     * @param {string} reference
+     * @param {{
+     *   intervalMs?: number,
+     *   document?: Document,
+     *   setTimeout?: (fn: () => void, ms: number) => any,
+     *   clearTimeout?: (handle: any) => void,
+     *   onTopUp?: (topup: any) => (boolean|void),
+     *   onExpired?: (error: any) => void,
+     *   onError?: (error: any) => void,
+     * }} [options]
+     * @returns {{stop: () => void, isStopped: () => boolean}}
+     */
+    function startTopUpPolling(token, reference, options) {
+      var opts = options || {};
+      return startPolling(
+        function () {
+          return readTopUp(token, reference);
+        },
+        {
+          intervalMs: opts.intervalMs,
+          document: opts.document,
+          setTimeout: opts.setTimeout,
+          clearTimeout: opts.clearTimeout,
+          onResult: opts.onTopUp,
+          onExpired: opts.onExpired,
+          onError: opts.onError,
+        }
+      );
+    }
+
+    /**
+     * Render one API-STORE-003 body: progress while the Order is not active, the
+     * credential while it is (bound to the owning session), and never a password
+     * for any other status (AC-ORDER-015, AC-ORDER-017).
+     * @param {Element|string} container
+     * @param {any} session
+     * @param {{onCredential?: (credential: {username: string, password: string}, order: any) => void}} [options]
+     * @returns {{terminal: boolean, order: any, credential: {username: string, password: string}|null}}
+     */
+    function renderSessionStatus(container, session, options) {
+      var target = resolveContainer(container);
+      var opts = options || {};
+      var status = normalizeSessionStatus(session || {});
+      var order = status.order;
+      target.innerHTML = "";
+
+      var wrap = createElement("div", "session-status");
+
+      if (!order) {
+        wrap.className += " session-status--idle";
+        wrap.appendChild(createTextElement("p", "session-status__message", MESSAGES.orderIdle));
+        target.appendChild(wrap);
+        return { terminal: false, order: null, credential: null };
+      }
+
+      if (order.status === "active") {
+        if (order.credential) {
+          wrap.className += " session-status--active";
+          wrap.appendChild(createTextElement("p", "session-status__message", MESSAGES.orderActive));
+          var credBox = createElement("dl", "credential");
+          credBox.appendChild(createTextElement("dt", "credential__label", MESSAGES.credentialUsername));
+          credBox.appendChild(createTextElement("dd", "credential__value", order.credential.username));
+          credBox.appendChild(createTextElement("dt", "credential__label", MESSAGES.credentialPassword));
+          credBox.appendChild(createTextElement("dd", "credential__value", order.credential.password));
+          wrap.appendChild(credBox);
+          target.appendChild(wrap);
+          if (typeof opts.onCredential === "function") {
+            opts.onCredential(order.credential, order);
+          }
+          return { terminal: true, order: order, credential: order.credential };
+        }
+        wrap.className += " session-status--pending";
+        wrap.appendChild(createTextElement("p", "session-status__message", MESSAGES.orderWaiting));
+        target.appendChild(wrap);
+        return { terminal: false, order: order, credential: null };
+      }
+
+      if (order.status === "paid" || order.status === "provisioning") {
+        wrap.className += " session-status--pending";
+        wrap.appendChild(
+          createTextElement(
+            "p",
+            "session-status__message",
+            MESSAGES.orderWaiting + " (" + order.status + ")"
+          )
+        );
+        target.appendChild(wrap);
+        return { terminal: false, order: order, credential: null };
+      }
+
+      var message = MESSAGES.orderExpired;
+      if (order.status === "cancelled") {
+        message = MESSAGES.orderCancelled;
+      } else if (order.status === "rejected") {
+        message = MESSAGES.orderRejected;
+      } else if (order.status === "manual_review") {
+        message = MESSAGES.orderManualReview;
+      }
+      wrap.className += " session-status--terminal";
+      wrap.appendChild(createTextElement("p", "session-status__message", message));
+      target.appendChild(wrap);
+      return { terminal: order.status !== "manual_review", order: order, credential: null };
+    }
+
+    /**
+     * Start Registration through the existing auth API (D28).
+     * @param {{name: string, phone: string, password: string, email?: string}} input
+     * @returns {Promise<any>}
+     */
+    function registerAccount(input) {
+      return apiRequest("POST", "/auth/register", { body: input });
+    }
+
+    /**
+     * Verify the registration OTP and receive the first token pair.
+     * @param {{phone: string, otp: string}} input
+     * @returns {Promise<any>}
+     */
+    function verifyRegistration(input) {
+      return apiRequest("POST", "/auth/register/verify", { body: input });
+    }
+
+    /**
+     * @param {string} phone
+     * @returns {Promise<any>}
+     */
+    function resendRegistrationOTP(phone) {
+      return apiRequest("POST", "/auth/register/resend-otp", { body: { phone: phone } });
+    }
+
+    /**
+     * @param {string} phone
+     * @param {string} password
+     * @returns {Promise<any>}
+     */
+    function loginAccount(phone, password) {
+      return apiRequest("POST", "/auth/login", { body: { phone: phone, password: password } });
+    }
+
+    /**
+     * Read the authenticated Account's Wallet (API-WALLET-001).
+     * @param {string} token
+     * @returns {Promise<any>}
+     */
+    function fetchWallet(token) {
+      return apiRequest("GET", "/wallet", { token: token });
+    }
+
+    /**
+     * Request a Top-Up (API-WALLET-002) and return the locally renderable
+     * `qr_string` — never a redirect URL.
+     * @param {string} token
+     * @param {number} amount
+     * @param {string} idempotencyKey
+     * @returns {Promise<any>}
+     */
+    function requestTopUp(token, amount, idempotencyKey) {
+      return apiRequest("POST", "/wallet/topups", {
+        token: token,
+        body: { amount: amount },
+        headers: { "Idempotency-Key": idempotencyKey },
+      });
+    }
+
+    /**
+     * Read one Top-Up while its QR is on screen (API-WALLET-003).
+     * @param {string} token
+     * @param {string} reference
+     * @returns {Promise<any>}
+     */
+    function readTopUp(token, reference) {
+      return apiRequest("GET", "/wallet/topups/" + encodeURIComponent(String(reference)), {
+        token: token,
+      });
+    }
+
+    /**
+     * Place an Order (API-ORDER-001). The Idempotency-Key header makes a retry
+     * replay the original Order instead of buying twice.
+     * @param {string} token
+     * @param {number} productId
+     * @param {string} sessionId
+     * @param {string} idempotencyKey
+     * @returns {Promise<any>}
+     */
+    function submitOrder(token, productId, sessionId, idempotencyKey) {
+      return apiRequest("POST", "/orders", {
+        token: token,
+        body: { product_id: productId, captive_session_id: sessionId },
+        headers: { "Idempotency-Key": idempotencyKey },
+      });
+    }
+
+    /**
+     * An Idempotency-Key inside the published 8–128 character window.
+     * @param {string} [prefix]
+     * @returns {string}
+     */
+    function createIdempotencyKey(prefix) {
+      var bytes = [];
+      if (
+        typeof globalThis !== "undefined" &&
+        globalThis.crypto &&
+        typeof globalThis.crypto.getRandomValues === "function"
+      ) {
+        var raw = new Uint8Array(16);
+        globalThis.crypto.getRandomValues(raw);
+        for (var i = 0; i < raw.length; i++) {
+          bytes.push(raw[i]);
+        }
+      } else {
+        for (var j = 0; j < 16; j++) {
+          bytes.push(Math.floor(Math.random() * 256));
+        }
+      }
+      var hex = "";
+      for (var k = 0; k < bytes.length; k++) {
+        hex += (bytes[k] < 16 ? "0" : "") + bytes[k].toString(16);
+      }
+      return (prefix || "idem") + "-" + hex;
+    }
+
+    /** @returns {any} */
+    function globalQrEncoder() {
+      if (typeof globalThis !== "undefined" && typeof globalThis.qrcode === "function") {
+        return globalThis.qrcode;
+      }
+      return null;
+    }
+
+    /**
+     * Render a QR code locally from a `qr_string` payload. No network request,
+     * no third-party image URL: the SVG is built from the text itself (D10).
+     * @param {Element|string} container
+     * @param {string} qrString
+     * @param {{level?: string, margin?: number, label?: string, qrcode?: any}} [options]
+     * @returns {Element}
+     */
+    function renderQr(container, qrString, options) {
+      var target = resolveContainer(container);
+      var opts = options || {};
+      var payload = String(qrString == null ? "" : qrString);
+      if (!payload) {
+        throw new VoucherError("missing_qr", "A QR payload is required");
+      }
+      if (!doc || typeof doc.createElementNS !== "function") {
+        throw new VoucherError("document_unavailable", "A document is required to render a QR");
+      }
+      var encode = opts.qrcode || qrFactory || globalQrEncoder();
+      if (typeof encode !== "function") {
+        throw new VoucherError("qrcode_unavailable", "No local QR encoder is available");
+      }
+
+      var qr = encode(0, opts.level || "M");
+      qr.addData(payload);
+      qr.make();
+      var count = qr.getModuleCount();
+      var margin = opts.margin != null ? Number(opts.margin) : 4;
+      var size = count + margin * 2;
+      var ns = "http://www.w3.org/2000/svg";
+
+      var svg = doc.createElementNS(ns, "svg");
+      svg.setAttribute("viewBox", "0 0 " + size + " " + size);
+      svg.setAttribute("role", "img");
+      svg.setAttribute("class", "qr-code");
+      svg.setAttribute("aria-label", opts.label || "QR");
+
+      var background = doc.createElementNS(ns, "rect");
+      background.setAttribute("width", String(size));
+      background.setAttribute("height", String(size));
+      background.setAttribute("fill", "#ffffff");
+      svg.appendChild(background);
+
+      var segments = [];
+      for (var row = 0; row < count; row++) {
+        for (var col = 0; col < count; col++) {
+          if (qr.isDark(row, col)) {
+            segments.push("M" + (col + margin) + " " + (row + margin) + "h1v1h-1z");
+          }
+        }
+      }
+      var path = doc.createElementNS(ns, "path");
+      path.setAttribute("d", segments.join(""));
+      path.setAttribute("fill", "#000000");
+      path.setAttribute("shape-rendering", "crispEdges");
+      svg.appendChild(path);
+
+      target.innerHTML = "";
+      target.appendChild(svg);
+      return svg;
     }
 
     /** @param {Element|string} container */
@@ -1163,7 +1659,7 @@
         target = container;
       }
       if (!target) {
-        throw new VoucherError("missing_container", "A container element is required to render Packages");
+        throw new VoucherError("missing_container", "A container element is required to render the page");
       }
       return target;
     }
@@ -1190,55 +1686,19 @@
     }
 
     /**
-     * Load the Package list and render it into a container, showing a loading
-     * indicator first. A failed fetch never rejects: it degrades to an empty or
-     * error state so the rest of the Login Page (notably the hotspot login
-     * form) keeps working. An invalid container still throws synchronously,
-     * because that is a programming error, not a runtime condition.
-     * @param {Element|string} container
-     * @returns {Promise<{status: "success"|"empty"|"error", packages: PackageOption[], error: (Error|null)}>}
-     */
-    function loadPackages(container) {
-      renderStatus(container, "loading");
-      return fetchPackages().then(
-        function (packages) {
-          renderPackages(container, packages);
-          return {
-            status: packages.length ? "success" : "empty",
-            packages: packages,
-            error: null,
-          };
-        },
-        function (error) {
-          var isUnconfigured = Boolean(error && error.code === "config_missing");
-          renderStatus(container, "error", isUnconfigured ? MESSAGES.notConfigured : undefined);
-          return {
-            status: "error",
-            packages: [],
-            error: error,
-          };
-        }
-      );
-    }
-
-    /** @param {PackageOption} pkg @param {{ returnUrl?: string }} [context] */
-    function purchaseUrlFor(pkg, context) {
-      return buildPurchaseUrl(config, pkg, context);
-    }
-
-    /**
-     * Hash a PIN for CHAP submission. Never returns the raw PIN.
-     * @param {string} pin
+     * Hash a Hotspot Credential secret for CHAP submission. Never returns the raw
+     * secret.
+     * @param {string} secret
      * @param {string} [chapId]
      * @param {string} [chapChallenge]
      * @returns {string}
      */
-    function hashPin(pin, chapId, chapChallenge) {
+    function chapHash(secret, chapId, chapChallenge) {
       var md5 = md5Impl || globalMd5();
       if (typeof md5 !== "function") {
         throw new VoucherError("md5_unavailable", "No MD5 implementation is available for CHAP hashing");
       }
-      return md5(String(chapId || "") + String(pin == null ? "" : pin) + String(chapChallenge || ""));
+      return md5(String(chapId || "") + String(secret == null ? "" : secret) + String(chapChallenge || ""));
     }
 
     /**
@@ -1261,7 +1721,7 @@
       var pair = descriptor.credentials(input);
       var payload = {
         username: String(pair.username),
-        password: hashPin(String(pair.password), input.chapId, input.chapChallenge),
+        password: chapHash(String(pair.password), input.chapId, input.chapChallenge),
       };
 
       var submit = input.submit || submitLogin;
@@ -1319,16 +1779,27 @@
 
     return {
       config: config,
-      fetchPackages: fetchPackages,
-      fetchActivePeriod: fetchActivePeriod,
-      loadPackages: loadPackages,
-      activePeriodStatus: activePeriodStatus,
-      formatActivePeriod: formatActivePeriod,
-      renderActivePeriod: renderActivePeriod,
-      renderPackages: renderPackages,
+      fetchStorefront: fetchStorefront,
+      loadStorefront: loadStorefront,
+      renderStorefront: renderStorefront,
       renderStatus: renderStatus,
-      buildPurchaseUrl: purchaseUrlFor,
-      hashPin: hashPin,
+      openSession: openSession,
+      readSession: readSession,
+      rebindSession: rebindSession,
+      startStatusPolling: startStatusPolling,
+      startTopUpPolling: startTopUpPolling,
+      renderSessionStatus: renderSessionStatus,
+      registerAccount: registerAccount,
+      verifyRegistration: verifyRegistration,
+      resendRegistrationOTP: resendRegistrationOTP,
+      loginAccount: loginAccount,
+      fetchWallet: fetchWallet,
+      requestTopUp: requestTopUp,
+      readTopUp: readTopUp,
+      submitOrder: submitOrder,
+      createIdempotencyKey: createIdempotencyKey,
+      renderQr: renderQr,
+      chapHash: chapHash,
       loginModes: loginModes,
       defaultLoginMode: defaultLoginMode,
       loginModeDescriptor: loginModeDescriptor,
@@ -1345,6 +1816,7 @@
     resolveConfig: resolveConfig,
     resolveLoginConfig: resolveLoginConfig,
     resolveLoginModes: resolveLoginModes,
+    formatPrice: formatPrice,
     VoucherError: VoucherError,
     DEFAULT_CONFIG: DEFAULT_CONFIG,
     messages: MESSAGES,

@@ -1,5 +1,5 @@
 /**
- * Centralized configuration for the voucher purchase flow.
+ * Centralized configuration for the portal Storefront and Captive Session flow.
  *
  * Deployment-specific values live here and nowhere else. The voucher client
  * module (`assets/voucher-client.js`) reads this object as its default
@@ -9,35 +9,20 @@
  * Keep this file free of behavior — it is data only.
  */
 var cfgVoucher = {
-  // Base URL of the backend that serves the Package list (no trailing slash).
-  // Required when packagesFromBackend is 1; leave empty to disable temporarily.
-  // Must carry the API prefix: the backend mounts every endpoint under /api.
+  // Base URL of the backend API, including the API prefix (no trailing slash).
+  // Every endpoint the portal calls is mounted under /api/v1.
   backendBaseUrl: "",
 
-  // Path of the public Package list endpoint on the backend.
-  packagesPath: "/packages",
+  // Storefront Key of the Provider this hotspot serves (6–40 characters of
+  // [a-z0-9-]). It opens the Captive Session for this Provider.
+  providerKey: "",
 
-  // Path of the public Active Period endpoint on the backend (see ADR 0005).
-  // Contract: GET <backendBaseUrl><activePeriodPath>?phone=<Phone Number> -> { expiry }.
-  activePeriodPath: "/active-period",
+  // Path of the public Storefront endpoint: /storefront/<providerKey>.
+  // Leave empty and the client derives it from providerKey.
+  storefrontPath: "",
 
-  // Hours before the Active Period ends that count as "almost over" (the Extend nudge).
-  expiryWarningHours: 24,
-
-  // Base URL of the purchase web app (Svelte). The "Beli" button links here.
-  // Required for the Beli button; when empty, the button is rendered disabled
-  // and the Package list still loads. Contract with the app: the client appends
-  // `?package=<Package id>&return=<Login Page URL>`.
-  appBaseUrl: "",
-
-  // Feature toggle: 1 = read the Package list from the backend,
-  // 0 = keep the existing static list (graceful degradation).
-  packagesFromBackend: 1,
-
-  // Static Package list used only when the backend list is disabled (toggle 0).
-  // Prefer configuring `backendBaseUrl`/`packagesPath` over this fallback.
-  // Accepts the backend keys { id, nama, harga, durasiActivePeriod,
-  // batasKecepatan } and the normalized { id, name, price, activePeriod,
-  // speedLimit }.
-  fallbackPackages: [],
+  // How often the page polls its Captive Session status (API-STORE-003) and a
+  // pending Top-Up (API-WALLET-003). The contract recommends 3 seconds as a
+  // provisional default for the status read.
+  pollIntervalMs: 3000,
 };

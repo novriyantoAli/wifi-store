@@ -5,7 +5,7 @@
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Design**: [design.md](design.md)
 - **Requirements revision**: 2
-- **Contract revision**: 18
+- **Contract revision**: 19
 - **Design revision**: 9
 - **Requirements status**: Approved
 - **Contract status**: Approved
@@ -27,8 +27,10 @@
 Every acceptance criterion appears once. The foundation task recorded its verification in `E-01`,
 `T-001` in `E-02`, `T-002` in `E-03`, `T-004` in `E-04`, `T-003` in `E-05`–`E-06`, `T-006` in
 `E-08` (its review rounds in `E-08`'s two commits), `T-007` in `E-09` with its review rounds in
-`E-10`–`E-18`, `T-008` in `E-19`, and `T-009` in `E-20` with its review rounds in `E-21`–
-`E-22`; every other acceptance criterion still awaits its owner's evidence.
+`E-10`–`E-18`, `T-008` in `E-19`, `T-009` in `E-20` with its review rounds in `E-21`–`E-22`,
+and `T-010` in `E-23` with its review round in `E-24`; `T-012`'s manual template walk is `E-25`
+and the acceptance criteria it exercises stay owned by `T-003`, `T-006`, `T-007`, and `T-008`;
+every other acceptance criterion still awaits its owner's evidence.
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
 | `AC-PROV-001` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | E-02 |
@@ -147,6 +149,7 @@ owns more than one row (`T-003` has `E-05` and `E-06`).
 | `E-22` | `go test -count=1 ./internal/application/settlement/... ./internal/application/provider/... ./internal/application/order/... ./internal/application/wallet/... ./internal/pkg/idempotency/`, `python3 scripts/mutant_run.py scripts/t009_mutants.py`, `make verify` | `3effb80` | Second review round on T-009. settlement, provider, order, wallet, and idempotency packages `ok`; `make verify` clean (gofmt silent, vet silent, lint `0 issues`, the full suite `ok` under `-race`, every repo check passes); all 36 mutants in `scripts/t009_mutants.py` red. The round fixes the findings: `provider.ProviderService.AssertWithdrawable` (dead after the gate moved into settlement's adapter) and its mock are deleted, so the `Withdrawable` predicate on the aggregate is the one rule and both AC tests assert it directly; the `Idempotency-Key` refusal lives once in `internal/pkg/idempotency.Validate` and both services render it, and `order.Checkout` validates the key once; the withdrawal decision miss uses `db.RowExists` instead of selecting and discarding `status`; the settlement `Balance` and `reserve` paths share `readLedger`; the dead `threshold` parameter and the dead `ledgerView.entries` field are gone; `wallet.validateMovementSource` names the owner it refuses (`provider id is required` on a credit); `ProviderService.Me` guards a nil balance from the port; and the derivation pairs reversals regardless of entry order and sorts claimable earnings by earning instant (ADR 0010). New proofs with red mutants: `TestWithdrawal_ClaimsOldestEarningFirst` (paying the newest earning first -> `pay the newest earning before the oldest`), `TestProviderBalance_ReversalPairsRegardlessOfOrder` (a reversal arriving before its earning left unpaired -> `leave a reversal that arrives before its earning unpaired`), and `TestValidate_RefusesOutsideWindow` (shared by `accept a key outside the published window`); `drop the withdrawal threshold` now mutates without leaving `threshold` unused. Docs: design.md's dependency sentence and `E-21`'s import claim are corrected (order imports settlement only for the `PendingGateway` interface its adapter satisfies; provider imports no settlement and settlement imports no order), `AC-PROV-006`'s Evidence record column cites `E-20` and `E-21` instead of `E-02`, and T-009's result names the regenerated migration and the six review-round mutants. Judgement calls left unchanged and recorded here: the blocked-withdrawal structured warning in design.md's Observability section has no AC and no test; `available_at` stays `omitempty` on an entry whose instant is nil; `API-SETTLE-002`'s `200` replay path is proved in the service but not at the handler; the skip-and-continue rule and the contract's `amount >= 0` wording against signed reversal amounts stay as noted, the latter awaiting `T-010`'s reversal writer. |
 | `E-23` | `go test ./internal/application/order/... ./internal/application/settlement/...`, `go test -race -count=1 ./...`, `python3 scripts/mutant_run.py scripts/t010_mutants.py`, `make verify`, `make swagger-gen` | `d86bef0` | order and settlement packages `ok`; full suite `ok` under `-race`; `make verify` clean (gofmt silent, vet silent, lint `0 issues`, every repo check passes); Swagger regenerated for `GET /orders`, `GET /orders/{id}`, `GET /cs/orders`, and `POST /cs/orders/{id}/refund` with no drift. All 13 mutants in `scripts/t010_mutants.py` red: hiding the timeline from CS -> `TestOrderTimeline_VisibleToOwnerAndCustomerService`; letting a Provider User read another Provider's Order or another Account's Order -> `TestOrderRead_VisibilityRules`; matching the phone filter loosely -> `TestCsOrderSearch_FiltersOrders`; ignoring the list's Account scope -> `TestOrderList_ScopesToOwnerAndPaginates`; letting CS refund a paid Order -> `TestOrderRefund_RefusesIneligibleOrders`; skipping the Wallet refund, writing a positive reversal, leaving the credential open, or reversing an uncredited Order -> `TestOrderRefund_WritesReversalEntry` / `TestOrderRefund_UncreditedOrderWritesNoProviderEntry`; applying the cap to Admin -> `TestOrderRefund_RefusesIneligibleOrders`; reporting a repeat as fresh money -> `TestOrderRefund_RepeatIsIdempotent`; answering a missing membership as internal -> `TestProviderGateway_MapsMembershipAnswers`. Proofs: `TestOrderTimeline_VisibleToOwnerAndCustomerService`, `TestOrderRead_VisibilityRules`, `TestOrderList_ScopesToOwnerAndPaginates`, `TestCsOrderSearch_FiltersOrders`, `TestOrderRefund_WritesReversalEntry`, `TestOrderRefund_RepeatIsIdempotent`, `TestOrderRefund_UncreditedOrderWritesNoProviderEntry`, `TestOrderRefund_RefusesIneligibleOrders`, `TestProviderGateway_MapsMembershipAnswers`, `TestWalletReverse_MayTakeProviderBalanceNegative`, and the handler proofs in `internal/application/order/handler` and `internal/server/api` |
 | `E-24` | `go test -race -count=1 ./...`, `python3 scripts/mutant_run.py scripts/t010_mutants.py`, `make verify`, `make swagger-gen` | `53ba52f` | First review round on T-010. Full suite `ok` under `-race`; `make verify` clean (gofmt silent, vet silent, lint `0 issues`, every repo check passes); Swagger unchanged with no drift; all 17 mutants in `scripts/t010_mutants.py` red, including the four review proofs: dropping a Provider's accepted answer from the timeline -> `TestOrderTimeline_VisibleToOwnerAndCustomerService`; dropping the accepted reason before the ResultSink -> `TestAcknowledge_AppliedMovesActiveAndIsIdempotent`; omitting the refund operator from the Wallet refund or Provider reversal -> `TestOrderRefund_WritesReversalEntry`. The round fixes the review findings: `middleware.ResolveProviderScope` is the one membership authorization decision shared by `ProviderScope` and the order Provider adapter; pagination normalization reuses `db.PaginationQuery.Parse` and the test asserts the literal ceiling; CS phone search resolves the Account through `order.service.AccountGateway` over the user repository instead of querying the users table from the Order repository; `OrderStatus.Refundable` reads the same `RefundableStatuses` set the move uses; the Wallet reversal no longer carries the duplicate nil-entry path or a nil-invalid result field, and records the actor on refund and reversal entries; `ResultSink.Applied` records the Provider's accepted answer and the provisioning acknowledgement forwards it; the refund cap logs a structured warning, refuses ineligible states before the cap, and handler validates the bound request body; `List` fails closed on a zero Account id. Docs: contract revision 18 documents API-CS-002's `400`, precedence, operator attribution, and credential retirement, design revision 9 records the refund transaction, and the repo map row names the new order surfaces. |
+| `E-25` | booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false`, rendered `login.html` with a local RouterOS stub (`$(mac)` `AA:BB:CC:DD:EE:01`, `$(ip)` `192.168.88.10`, `$(chap-id)` `42`, `$(chap-challenge)` `challenge-xyz`, `$(link-login-only)` pointed at the stub's `/router-login`) and walked it in headless Chromium: Storefront render, suspended-Storefront render, Captive Session open and reload-resume with re-bind, status polling with `visibilitychange`, Login + Wallet + Order checkout, pull-script fetch and an `applied` acknowledgement, credential auto-login, a stale-cookie checkout repeat, and a local QR decode with jsQR; `go test ./internal/pkg/middleware/ -count=1`, `make verify`, `make check` | `b743f16`, `cf88c4d`, `0556a51` | `TestCors_PreflightAllowsPortalHeaders` `ok`; `make verify` clean (gofmt silent, vet silent, lint `0 issues`, full suite `ok` under `-race`, every repo check passes); `make check` passes. Storefront (AC-STORE-001): the page rendered `Kopi Net`, `Harian 10 Mbps`, `Rp 6.000`, `Masa aktif 1 hari`, and `Kecepatan 10 Mbps` with no base price or margin in the DOM. Suspended (AC-STORE-004): after `PATCH /admin/providers/1/switches` set `sales_suspended: true`, a fresh context rendered the same Product with `Penjualan sedang ditutup oleh penyedia` and its buy button disabled. Captive Session: one `POST /captive-sessions` returned `cs_…`, written to the URL as `?session=cs_…`; a reload kept the id and called `POST /rebind`, which answered `200` with `rebinds_remaining: 2` and minted no second session. Polling: hiding the page paused `GET /captive-sessions/{id}` for more than 7 s (request count unchanged) and restoring visibility produced an immediate read. Checkout and credentials: the page logged in, showed `Rp 478.000`, submitted the Order with `Idempotency-Key` (`201`), and showed `Pesanan sedang diproses` with no credential or password in the DOM or status body while the Order was `provisioning` (AC-ORDER-017); after the pull script produced credential `hs_…` and `POST /provider-provisioning/{token}/ack` answered `accepted: 1`, the next poll returned the credential, the page rendered it and submitted the hidden RouterOS form with the CHAP-hashed password (`md5(chap-id + password + challenge)`) (AC-ORDER-015); a second Captive Session's status read returned `order: null`. Cookie invariance (AC-STORE-012): `POST /captive-sessions`, `GET /captive-sessions/{id}`, and `POST /orders` with `Cookie: stale=abc` answered the same status, code, and body shape as the same calls without it; the page's requests carried no Cookie header, the browser context held no cookies, and `document.cookie`/`localStorage`/`sessionStorage` stayed empty; every request went only to the router stub or the API, with zero console or page errors. QR: `renderQr` built an SVG from a sample `qr_string` with no network request and jsQR decoded the rendered image back to the exact payload. Not walked here: the live Top-Up request/read (API-WALLET-002/003), whose routes arrive with `T-005`; the walk seeded the Wallet with a `ledger_entries` credit instead |
 
 ## Task Graph
 
@@ -809,7 +812,7 @@ the block stays where it is; the graph below shows the real order.
       the public route group, so domain tickets add providers and routes without touching
       composition again.
 
-- [ ] `T-012` Integrate the hotspot template Storefront and status polling
+- [x] `T-012` Integrate the hotspot template Storefront and status polling
   - Jira: [#35](https://github.com/novriyantoAli/wifi-store/issues/35)
   - Depends on: `T-006`, `T-007`
   - Requirements: `REQ-STORE-001`, `REQ-STORE-002`, `REQ-ORDER-003`
@@ -820,7 +823,41 @@ the block stays where it is; the graph below shows the real order.
     `final_price`; credential status polling with `visibilitychange` handling; no cookies, no
     `localStorage`, no off-site redirect; QR rendered from `qr_string`.
   - Verification: manual page walk against the booted API (recorded in the evidence log)
-  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false`
+      and walked the rendered `login.html` (RouterOS placeholders substituted by a local stub) in
+      headless Chromium — Storefront render, suspended Storefront, Captive Session open and
+      reload-resume with re-bind, `visibilitychange` polling, Login + Wallet + Order checkout,
+      pull-script fetch and `applied` acknowledgement, credential auto-login, stale-cookie
+      checkout repeat, local QR decode with jsQR — then `go test ./internal/pkg/middleware/ -count=1`,
+      `make verify`, `make check`
+    - Result: `TestCors_PreflightAllowsPortalHeaders` `ok`; `make verify` clean (gofmt silent, vet
+      silent, lint `0 issues`, full suite `ok` under `-race`, every repo check passes); `make check`
+      passes. The walk observed: Storefront rendered `final_price` and specifications with no private
+      fields (AC-STORE-001); `sales_suspended` kept the Product listed with the notice and a disabled
+      buy button (AC-STORE-004); the Captive Session id travelled in the URL and a reload re-bound
+      the same session without spending budget or minting a new one; hiding the page paused status
+      reads and returning to it read immediately; the active Order rendered the credential and
+      submitted the hidden RouterOS form with the CHAP-hashed password, while the provisioning Order
+      rendered no password and another session saw `order: null` (AC-ORDER-015, AC-ORDER-017); the
+      checkout calls answered identically with and without a stale cookie, no page request carried a
+      Cookie header, and cookies/localStorage/sessionStorage stayed empty (AC-STORE-012); `renderQr`
+      produced a locally built SVG that jsQR decoded back to the exact `qr_string`. See `E-25`.
+    - PR/commit: `b743f16`, `cf88c4d`, `0556a51`
+    - Deviations: the page also carries the in-page checkout flow (Login, Registration + OTP, Wallet,
+      Top-Up QR, Order submit) because removing the off-site `appBaseUrl` purchase redirect leaves
+      buying in the page and AC-STORE-012 repeats checkout end to end; the Top-Up request/read is
+      wired to API-WALLET-002/003, whose routes arrive with `T-005`, so only the local QR rendering
+      from `qr_string` was walked here and the walk seeded the Wallet with a ledger credit.
+      `middleware.CorsMiddleware` now allows `Idempotency-Key` (contract revision 19) so the
+      router-origin page's preflighted checkout calls are not blocked. The vendor template script
+      reads `document.cookie` and `localStorage['cart']` for its decorative widgets, so
+      `assets/portal-storage.js` runs first on `login.html` and `status.html` and makes both inert
+      without editing `app.min.js`. The old `/packages` and `/active-period` template contract was
+      removed; `status.html` renders the Storefront read-only. The page renders the Hotspot
+      Credential before auto-submitting it, only while the Order is `active`, and `assets/qrcode.js`
+      vendors `qrcode-generator` 1.4.4 (MIT) with `assets/qrcode.LICENSE.txt`.
 
 - [ ] `T-013` Prove the concurrency claims on PostgreSQL
   - Jira: [#38](https://github.com/novriyantoAli/wifi-store/issues/38)
