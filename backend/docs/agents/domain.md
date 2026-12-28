@@ -64,6 +64,13 @@ If your output contradicts an existing ADR, surface it explicitly rather than si
 
 > _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
 
+## Verifying the portal
+
+`KOPINETGO-2024/` is static assets with no build step, so its gate is `scripts/portal-check.sh`
+(run by `make check`): `node --check` over every template script plus the browser-free client
+behaviour tests in `KOPINETGO-2024/test/`. The page-level probe that needs a booted API, seeded
+accounts and headless Chromium is `scripts/portal-walk/` — read its `README.md` before running it.
+
 ## Known discrepancies
 
 - **ADR numbers are reused across two trails.** The hotspot templates cite "ADR 0005" for the

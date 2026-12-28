@@ -71,6 +71,11 @@ jobs:
         run: |
           git fetch origin main
           ADR_BASE=origin/main ./scripts/adr-freeze-check.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Portal template scripts parse and client tests pass
+        run: ./scripts/portal-check.sh
       - name: Swagger docs up to date
         run: |
           go install github.com/swaggo/swag/cmd/swag@v1.16.4
