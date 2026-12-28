@@ -79,6 +79,7 @@ internal/pkg/response      | envelope render + business errors                  
 internal/pkg/reqbind       | body/query binding seam                            | Bind, BindQuery, Query
 internal/pkg/idempotency   | the one Idempotency-Key window                     | MinKeyLength, MaxKeyLength, Key
 internal/pkg/reqctx        | request-scoped accessors                           | RequestID, StartTime, Requested/SelectedVersion, Principal
+internal/pkg/reason        | shared 5–300 character reason window (wifi-2)      | Validate, MinLength, MaxLength, Refusal
 internal/pkg/middleware    | global chain, order matters                        | CorsMiddleware → RequestInit → ResponseInit → Recovery; Auth (protected groups); RequireRole (staff groups); ProviderScope (Provider groups)
 internal/pkg/jwt           | HS256 access tokens                                | Manager.Issue, Manager.Parse, Claims, ErrInvalidToken
 internal/pkg/sms           | transactional SMS delivery port                    | Sender, LogSender

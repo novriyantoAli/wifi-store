@@ -2,8 +2,9 @@ package dto
 
 import "time"
 
-// TopUpRequest is API-WALLET-002's body. The configured bounds live in the
-// service, so a caller that skips HTTP cannot open an out-of-range Top-Up.
+// TopUpRequest is API-WALLET-002's body. The required tag publishes the
+// contract's required field to Swagger; the configured bounds live in the service
+// so a caller that skips HTTP cannot open an out-of-range Top-Up.
 type TopUpRequest struct {
 	Amount int64 `json:"amount" validate:"required"`
 }
@@ -37,7 +38,9 @@ type CallbackResponse struct {
 }
 
 // ManualTopUpRequest is API-WALLET-005's body. evidence_ref is the idempotency
-// key: one credit per evidence_ref, unique across all manual Top-Ups.
+// key: one credit per evidence_ref, unique across all manual Top-Ups. The tags
+// publish the required fields to Swagger; the service owns the trimmed bounds
+// because a direct caller skips HTTP.
 type ManualTopUpRequest struct {
 	AccountID   uint   `json:"account_id" validate:"required"`
 	Amount      int64  `json:"amount" validate:"required,gt=0"`
@@ -46,8 +49,8 @@ type ManualTopUpRequest struct {
 }
 
 // AdjustmentRequest is API-WALLET-006's body. A positive amount credits, a
-// negative amount debits; the reason bound is enforced on the trimmed value by
-// the service, matching API-CS-002's reason rule.
+// negative amount debits. The required tags publish the required fields to
+// Swagger; the service owns the non-zero rule and the shared trimmed reason window.
 type AdjustmentRequest struct {
 	Amount int64  `json:"amount" validate:"required"`
 	Reason string `json:"reason" validate:"required"`

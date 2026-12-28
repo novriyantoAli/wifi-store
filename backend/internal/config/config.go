@@ -185,9 +185,11 @@ type MarketplaceConfig struct {
 	TripayAPIKey       string `mapstructure:"tripay_api_key"`
 	TripayPrivateKey   string `mapstructure:"tripay_private_key"`
 	TripayMerchantCode string `mapstructure:"tripay_merchant_code"`
-	// TripayBaseURL is the gateway origin; the default is Tripay production and a
-	// test or staging deployment overrides it.
-	TripayBaseURL string `mapstructure:"tripay_base_url" validate:"url" default:"https://tripay.co.id"`
+	// TripayBaseURL is the gateway origin; empty falls back to Tripay production.
+	TripayBaseURL string `mapstructure:"tripay_base_url" validate:"omitempty,url"`
+	// TripayCallbackURL is the callback URL sent with a create request; empty lets
+	// Tripay use the merchant dashboard's default callback URL.
+	TripayCallbackURL string `mapstructure:"tripay_callback_url" validate:"omitempty,url"`
 }
 
 // IsProduction reports whether the process is running in the production env.

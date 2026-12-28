@@ -110,7 +110,8 @@ func (h *WalletHandler) GetTopUp(c *gin.Context) {
 // @Failure 422 {object} types.ResponseAPI "Amount differs from the request"
 // @Router /payments/tripay/callback [post]
 func (h *WalletHandler) TripayCallback(c *gin.Context) {
-	raw, err := io.ReadAll(io.LimitReader(c.Request.Body, maxCallbackBody))
+	body := http.MaxBytesReader(c.Writer, c.Request.Body, maxCallbackBody)
+	raw, err := io.ReadAll(body)
 	if err != nil {
 		response.Render(c, response.NewBadRequestException("invalid callback body").WithCause(err))
 		return

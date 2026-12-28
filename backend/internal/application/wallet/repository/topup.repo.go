@@ -22,6 +22,7 @@ var ErrTopUpDuplicate = errors.New("top-up unique key taken")
 // the service, which owns the transaction joining the paid move and the credit.
 type TopUpRepository interface {
 	Create(ctx context.Context, topup *entity.TopUp) error
+	FindByID(ctx context.Context, id uint) (*entity.TopUp, error)
 	FindByReference(ctx context.Context, reference string) (*entity.TopUp, error)
 	FindByAccountAndReference(ctx context.Context, accountID uint, reference string) (*entity.TopUp, error)
 	FindByAccountAndKey(ctx context.Context, accountID uint, key string) (*entity.TopUp, error)
@@ -31,6 +32,12 @@ type TopUpRepository interface {
 	MarkPaid(
 		ctx context.Context, id uint, gatewayReference, rawPayload string, paidAt time.Time,
 	) (bool, error)
+	// AttachGateway records the gateway reference and QR payload after the gateway
+	// accepts the transaction, while the row is still pending.
+	AttachGateway(ctx context.Context, id uint, gatewayReference, qrString string) error
+	// Delete removes a placeholder Top-Up whose gateway create failed, so the same
+	// idempotency key can be retried.
+	Delete(ctx context.Context, id uint) error
 	// StoreRawPayload keeps a rejected callback body for dispute resolution.
 	StoreRawPayload(ctx context.Context, id uint, rawPayload string) error
 }
@@ -56,6 +63,16 @@ func (r *topUpRepository) Create(ctx context.Context, topup *entity.TopUp) error
 		return err
 	}
 	return nil
+}
+
+func (r *topUpRepository) FindByID(
+	ctx context.Context, id uint,
+) (*entity.TopUp, error) {
+	var topup entity.TopUp
+	if err := r.db.WithContext(ctx).First(&topup, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &topup, nil
 }
 
 func (r *topUpRepository) FindByReference(
@@ -113,6 +130,24 @@ func (r *topUpRepository) MarkPaid(
 		return false, result.Error
 	}
 	return result.RowsAffected > 0, nil
+}
+
+func (r *topUpRepository) AttachGateway(
+	ctx context.Context, id uint, gatewayReference, qrString string,
+) error {
+	return r.db.WithContext(ctx).
+		Model(&entity.TopUp{}).
+		Where("id = ? AND status = ?", id, entity.TopUpStatusPending).
+		Updates(map[string]any{
+			"gateway_reference": gatewayReference,
+			"qr_string":         qrString,
+		}).Error
+}
+
+func (r *topUpRepository) Delete(ctx context.Context, id uint) error {
+	return r.db.WithContext(ctx).
+		Where("id = ? AND status = ?", id, entity.TopUpStatusPending).
+		Delete(&entity.TopUp{}).Error
 }
 
 func (r *topUpRepository) StoreRawPayload(

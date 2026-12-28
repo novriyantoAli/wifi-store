@@ -30,7 +30,10 @@ type Config struct {
 	PrivateKey   string
 	MerchantCode string
 	BaseURL      string
-	HTTPClient   *http.Client
+	// CallbackURL is sent as callback_url when set; empty lets Tripay use the
+	// merchant dashboard's default callback URL.
+	CallbackURL string
+	HTTPClient  *http.Client
 }
 
 // CreateRequest opens one closed payment transaction for a Top-Up.
@@ -66,6 +69,7 @@ type client struct {
 	privateKey   string
 	merchantCode string
 	baseURL      string
+	callbackURL  string
 	httpClient   *http.Client
 }
 
@@ -85,6 +89,7 @@ func NewClient(cfg Config) Client {
 		privateKey:   cfg.PrivateKey,
 		merchantCode: cfg.MerchantCode,
 		baseURL:      baseURL,
+		callbackURL:  cfg.CallbackURL,
 		httpClient:   httpClient,
 	}
 }
@@ -97,6 +102,7 @@ type createBody struct {
 	CustomerEmail string            `json:"customer_email,omitempty"`
 	CustomerPhone string            `json:"customer_phone,omitempty"`
 	OrderItems    []createOrderItem `json:"order_items"`
+	CallbackURL   string            `json:"callback_url,omitempty"`
 	ExpiredTime   int64             `json:"expired_time"`
 }
 
@@ -138,6 +144,7 @@ func (c *client) CreateClosedTransaction(
 			Price:    req.Amount,
 			Quantity: 1,
 		}},
+		CallbackURL: c.callbackURL,
 		ExpiredTime: req.ExpiresAt.Unix(),
 	}
 	encoded, err := json.Marshal(body)

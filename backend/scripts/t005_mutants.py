@@ -18,7 +18,7 @@ CASES = [
         label="ignore the configured Top-Up bounds",
         file="internal/application/wallet/service/wallet.money.go",
         old="\tif req.Amount < min || req.Amount > max {",
-        new="\tif req.Amount < min || req.Amount > max || true {",
+        new="\tif min > max {",
         package=WALLET,
         tests=["TestTopUpRequest_Bounds"],
     ),
@@ -75,8 +75,8 @@ CASES = [
     Case(
         label="credit an expired Top-Up",
         file="internal/application/wallet/service/wallet.money.go",
-        old="\tif topup.EffectiveStatus(now) == entity.TopUpStatusExpired {",
-        new="\tif false && topup.EffectiveStatus(now) == entity.TopUpStatusExpired {",
+        old="\tif effectiveTopUpStatus(topup, now) == entity.TopUpStatusExpired {",
+        new="\tif false && effectiveTopUpStatus(topup, now) == entity.TopUpStatusExpired {",
         package=WALLET,
         tests=["TestTripayCallback_ExpiredTopUp"],
     ),
@@ -103,7 +103,10 @@ CASES = [
     Case(
         label="skip the Customer-Service adjustment cap",
         file="internal/application/wallet/service/wallet.money.go",
-        old="\tif role != userEntity.UserRoleAdmin && outsideAdjustmentCap(amount, s.adjustmentCap()) {",
+        old=(
+            "\tif role != userEntity.UserRoleAdmin &&\n"
+            "\t\toutsideAdjustmentCap(amount, s.cfg.Marketplace.AdjustmentCap) {"
+        ),
         new="\tif false {",
         package=WALLET,
         tests=["TestWalletAdjust_CapAppliesToCustomerService"],
@@ -111,8 +114,11 @@ CASES = [
     Case(
         label="apply the adjustment cap to Admin too",
         file="internal/application/wallet/service/wallet.money.go",
-        old="\tif role != userEntity.UserRoleAdmin && outsideAdjustmentCap(amount, s.adjustmentCap()) {",
-        new="\tif outsideAdjustmentCap(amount, s.adjustmentCap()) {",
+        old=(
+            "\tif role != userEntity.UserRoleAdmin &&\n"
+            "\t\toutsideAdjustmentCap(amount, s.cfg.Marketplace.AdjustmentCap) {"
+        ),
+        new="\tif outsideAdjustmentCap(amount, s.cfg.Marketplace.AdjustmentCap) {",
         package=WALLET,
         tests=["TestWalletAdjust_CapAppliesToCustomerService"],
     ),

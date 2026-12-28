@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -15,41 +16,37 @@ import (
 	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/helper/idgen"
 	"vibe-ddd-golang/internal/pkg/idempotency"
+	reasonrule "vibe-ddd-golang/internal/pkg/reason"
 	"vibe-ddd-golang/internal/pkg/response"
 	"vibe-ddd-golang/internal/pkg/tripay"
 
 	"go.uber.org/zap"
 )
 
-// Provisional defaults (requirements D32). Config always loads them through Viper;
-// the fallbacks keep a service constructed with an empty config coherent in tests.
 const (
-	defaultTopUpTTL       = 15 * time.Minute
-	defaultTopUpMinAmount = int64(5000)
-	defaultTopUpMaxAmount = int64(2_000_000)
-	defaultAdjustmentCap  = int64(250_000)
-
 	minEvidenceRefLength = 3
 	maxEvidenceRefLength = 100
 	maxNoteLength        = 300
-	minReasonLength      = 5
-	maxReasonLength      = 300
+
+	// manualEvidenceKeyPrefix keeps manual evidence references in their own
+	// idempotency-key space, apart from a customer's gateway Idempotency-Key.
+	manualEvidenceKeyPrefix = "evidence:"
 
 	callbackEventPaymentStatus = "payment_status"
 	callbackStatusPaid         = "PAID"
 )
 
-// TopUpResult reports the stored Top-Up and whether this call replayed an existing
-// one. The handler renders the same 201 body for both, because one row per key is
-// the published guarantee (API-WALLET-002).
+// TopUpResult bundles the stored Top-Up so the handler renders one 201 body for a
+// fresh request and a key replay alike (API-WALLET-002).
 type TopUpResult struct {
 	TopUp *dto.TopUpResponse
 }
 
 // RequestTopUp is API-WALLET-002. It validates the key and configured bounds,
 // answers a replayed key from its stored row (or 409 for a different amount),
-// opens a closed Tripay transaction, and stores a pending Top-Up. A gateway
-// failure stores nothing, so a retry can try again.
+// claims the key with a pending row before calling Tripay, and attaches the QR
+// payload once the gateway accepts. A gateway failure removes the placeholder, so
+// the same key can retry and only one gateway transaction can exist per key.
 func (s *walletService) RequestTopUp(
 	ctx context.Context, accountID uint, rawKey string, req *dto.TopUpRequest,
 ) (*TopUpResult, error) {
@@ -73,44 +70,78 @@ func (s *walletService) RequestTopUp(
 		return nil, response.NewInternalServerException("failed to read top-up").WithCause(err)
 	}
 
+	profile, found, err := s.accounts.Account(ctx, accountID)
+	if err != nil {
+		return nil, response.NewInternalServerException("failed to resolve account").WithCause(err)
+	}
+	if !found {
+		return nil, response.NewNotFoundException("account not found")
+	}
+
 	now := time.Now().UTC()
-	expiresAt := now.Add(s.topUpTTL())
+	expiresAt := now.Add(s.cfg.Marketplace.TopUpTTL)
 	reference := idgen.New(idgen.PrefixTopUp)
+	topup := &entity.TopUp{
+		Reference:      reference,
+		AccountID:      accountID,
+		IdempotencyKey: key,
+		Amount:         amount,
+		Status:         entity.TopUpStatusPending,
+		ExpiresAt:      expiresAt,
+	}
+	if err := s.topups.Create(ctx, topup); err != nil {
+		if errors.Is(err, repository.ErrTopUpDuplicate) {
+			return s.resolveLostTopUpKey(ctx, accountID, key, amount)
+		}
+		return nil, response.NewInternalServerException("failed to store top-up").WithCause(err)
+	}
+
 	tx, err := s.gateway.CreateClosedTransaction(ctx, tripay.CreateRequest{
-		MerchantRef: reference,
-		Amount:      amount,
-		ExpiresAt:   expiresAt,
+		MerchantRef:   reference,
+		Amount:        amount,
+		ExpiresAt:     expiresAt,
+		CustomerName:  tripayCustomerName(profile, accountID),
+		CustomerEmail: tripayCustomerEmail(profile, accountID),
+		CustomerPhone: strings.TrimSpace(profile.Phone),
 	})
 	if err != nil {
+		if delErr := s.topups.Delete(ctx, topup.ID); delErr != nil {
+			s.logger.Warn("Failed to release a top-up placeholder after a gateway refusal",
+				zap.Uint("topup_id", topup.ID), zap.Error(delErr))
+		}
 		s.logger.Warn("Top-up gateway request failed",
 			zap.Uint("account_id", accountID),
 			zap.Int64("amount", amount),
 			zap.Error(err))
 		return nil, response.NewProviderUnavailableException("payment gateway unavailable").WithCause(err)
 	}
-
+	if err := s.topups.AttachGateway(ctx, topup.ID, tx.Reference, tx.QRString); err != nil {
+		return nil, response.NewInternalServerException("failed to attach top-up transaction").WithCause(err)
+	}
+	topup.QRString = tx.QRString
 	gatewayRef := tx.Reference
-	topup := &entity.TopUp{
-		Reference:        reference,
-		AccountID:        accountID,
-		IdempotencyKey:   key,
-		Amount:           amount,
-		Status:           entity.TopUpStatusPending,
-		QRString:         tx.QRString,
-		ExpiresAt:        expiresAt,
-		GatewayReference: &gatewayRef,
+	topup.GatewayReference = &gatewayRef
+	return &TopUpResult{TopUp: topUpResponse(topup)}, nil
+}
+
+// tripayCustomerName and tripayCustomerEmail satisfy Tripay's required customer
+// fields even when the Account has no optional email or display name.
+func tripayCustomerName(profile *AccountProfile, accountID uint) string {
+	if name := strings.TrimSpace(profile.Name); name != "" {
+		return name
 	}
-	if err := s.topups.Create(ctx, topup); err != nil {
-		if errors.Is(err, repository.ErrTopUpDuplicate) {
-			return s.resolveLostTopUpKey(ctx, accountID, key, amount, now)
-		}
-		return nil, response.NewInternalServerException("failed to store top-up").WithCause(err)
+	return fmt.Sprintf("Account %d", accountID)
+}
+
+func tripayCustomerEmail(profile *AccountProfile, accountID uint) string {
+	if email := strings.TrimSpace(profile.Email); email != "" {
+		return email
 	}
-	return &TopUpResult{TopUp: topUpResponse(topup, now)}, nil
+	return fmt.Sprintf("account%d@wifi-store.local", accountID)
 }
 
 func (s *walletService) resolveLostTopUpKey(
-	ctx context.Context, accountID uint, key string, amount int64, now time.Time,
+	ctx context.Context, accountID uint, key string, amount int64,
 ) (*TopUpResult, error) {
 	stored, err := s.topups.FindByAccountAndKey(ctx, accountID, key)
 	if err != nil {
@@ -124,39 +155,18 @@ func replayTopUp(stored *entity.TopUp, amount int64) (*TopUpResult, error) {
 		return nil, response.NewIdempotencyConflictException(
 			"idempotency key was used for a different top-up")
 	}
-	return &TopUpResult{TopUp: topUpResponse(stored, time.Now().UTC())}, nil
+	return &TopUpResult{TopUp: topUpResponse(stored)}, nil
 }
 
 func (s *walletService) validateTopUpAmount(req *dto.TopUpRequest) (int64, error) {
 	if req == nil {
 		return 0, response.NewBadRequestException("top-up request is required")
 	}
-	min, max := s.topUpBounds()
+	min, max := s.cfg.Marketplace.TopUpMinAmount, s.cfg.Marketplace.TopUpMaxAmount
 	if req.Amount < min || req.Amount > max {
 		return 0, response.NewBadRequestException("amount is outside the allowed top-up bounds")
 	}
 	return req.Amount, nil
-}
-
-func (s *walletService) topUpBounds() (int64, int64) {
-	if s.cfg == nil {
-		return defaultTopUpMinAmount, defaultTopUpMaxAmount
-	}
-	min, max := s.cfg.Marketplace.TopUpMinAmount, s.cfg.Marketplace.TopUpMaxAmount
-	if min <= 0 {
-		min = defaultTopUpMinAmount
-	}
-	if max <= 0 {
-		max = defaultTopUpMaxAmount
-	}
-	return min, max
-}
-
-func (s *walletService) topUpTTL() time.Duration {
-	if s.cfg == nil || s.cfg.Marketplace.TopUpTTL <= 0 {
-		return defaultTopUpTTL
-	}
-	return s.cfg.Marketplace.TopUpTTL
 }
 
 // GetTopUp is API-WALLET-003. It is scoped to the owning Account, so another
@@ -198,6 +208,9 @@ func (s *walletService) HandleCallback(
 		s.logger.Warn("Tripay callback rejected: invalid signature")
 		return nil, response.NewUnauthorizedException("invalid callback signature")
 	}
+	if strings.TrimSpace(event) == "" {
+		return nil, response.NewBadRequestException("X-Callback-Event is required")
+	}
 	if event != callbackEventPaymentStatus {
 		return &dto.CallbackResponse{Credited: false}, nil
 	}
@@ -223,7 +236,7 @@ func (s *walletService) HandleCallback(
 		return &dto.CallbackResponse{Credited: false}, nil
 	}
 	now := time.Now().UTC()
-	if topup.EffectiveStatus(now) == entity.TopUpStatusExpired {
+	if effectiveTopUpStatus(topup, now) == entity.TopUpStatusExpired {
 		s.storeRejectedCallback(ctx, topup.ID, sanitized)
 		return nil, response.NewConflictException("top-up has expired")
 	}
@@ -245,13 +258,13 @@ func (s *walletService) creditCallback(
 	err := s.tx.Transaction(ctx, func(txCtx context.Context) error {
 		moved, err := s.topups.MarkPaid(txCtx, topup.ID, gatewayReference, rawPayload, paidAt)
 		if errors.Is(err, repository.ErrTopUpDuplicate) {
-			return nil
+			return response.NewConflictException("gateway reference already recorded")
 		}
 		if err != nil {
 			return err
 		}
 		if !moved {
-			return nil
+			return markPaidMiss(txCtx, s.topups, topup.ID)
 		}
 
 		owner := entity.AccountOwner(topup.AccountID)
@@ -293,6 +306,25 @@ func (s *walletService) creditCallback(
 	return &dto.CallbackResponse{Credited: credited}, nil
 }
 
+// markPaidMiss answers the conditional paid move that matched no row from the row
+// itself (CODING_STANDARDS, "Missed writes answer from the row"): gone is 404, an
+// already paid row is the replay no-op, and any other stored state is a conflict.
+func markPaidMiss(
+	ctx context.Context, topups repository.TopUpRepository, topupID uint,
+) error {
+	current, err := topups.FindByID(ctx, topupID)
+	if err != nil {
+		if database.IsNotFound(err) {
+			return response.NewNotFoundException("top-up not found")
+		}
+		return err
+	}
+	if current.Status == entity.TopUpStatusPaid {
+		return nil
+	}
+	return response.NewConflictException("top-up status changed")
+}
+
 var errAlreadyCredited = errors.New("top-up already credited")
 
 func (s *walletService) storeRejectedCallback(ctx context.Context, topupID uint, raw string) {
@@ -310,9 +342,15 @@ func parseCallback(raw []byte) (*tripayCallback, time.Time, error) {
 	if strings.TrimSpace(payload.Reference) == "" ||
 		strings.TrimSpace(payload.MerchantRef) == "" ||
 		strings.TrimSpace(payload.Status) == "" ||
-		payload.TotalAmount <= 0 ||
-		strings.TrimSpace(payload.PaidAt) == "" {
+		payload.TotalAmount <= 0 {
 		return nil, time.Time{}, response.NewBadRequestException("invalid callback body")
+	}
+	// Tripay's non-paid status bodies may omit paid_at; a paid body must carry it.
+	if strings.TrimSpace(payload.PaidAt) == "" {
+		if strings.EqualFold(payload.Status, callbackStatusPaid) {
+			return nil, time.Time{}, response.NewBadRequestException("invalid callback body")
+		}
+		return &payload, time.Time{}, nil
 	}
 	paidAt, err := parsePaidAt(payload.PaidAt)
 	if err != nil {
@@ -386,7 +424,7 @@ func (s *walletService) ManualTopUp(
 			topup := &entity.TopUp{
 				Reference:      evidenceRef,
 				AccountID:      accountID,
-				IdempotencyKey: "evidence:" + evidenceRef,
+				IdempotencyKey: manualEvidenceKeyPrefix + evidenceRef,
 				Amount:         amount,
 				Status:         entity.TopUpStatusPaid,
 				ExpiresAt:      now,
@@ -440,9 +478,13 @@ func validateManualTopUp(
 		return 0, 0, "", "", response.NewBadRequestException(
 			"evidence_ref must be 3 to 100 characters")
 	}
-	note := strings.TrimSpace(req.Note)
-	if utf8.RuneCountInString(note) > maxNoteLength {
-		return 0, 0, "", "", response.NewBadRequestException("note must be at most 300 characters")
+	note := ""
+	if req.Note != "" {
+		note = strings.TrimSpace(req.Note)
+		length = utf8.RuneCountInString(note)
+		if length < 1 || length > maxNoteLength {
+			return 0, 0, "", "", response.NewBadRequestException("note must be 1 to 300 characters")
+		}
 	}
 	return req.AccountID, req.Amount, evidenceRef, note, nil
 }
@@ -458,7 +500,8 @@ func (s *walletService) Adjust(
 	if err != nil {
 		return nil, err
 	}
-	if role != userEntity.UserRoleAdmin && outsideAdjustmentCap(amount, s.adjustmentCap()) {
+	if role != userEntity.UserRoleAdmin &&
+		outsideAdjustmentCap(amount, s.cfg.Marketplace.AdjustmentCap) {
 		s.logger.Warn("Adjustment refused above customer service cap",
 			zap.Uint("account_id", accountID),
 			zap.Uint("actor_id", actorID),
@@ -470,10 +513,7 @@ func (s *walletService) Adjust(
 	}
 
 	owner := entity.AccountOwner(accountID)
-	conflict := func() *response.AppError {
-		return response.NewConflictException("adjustment would make the wallet balance negative")
-	}
-	entry, balance, err := s.move(ctx, owner, "adjustment", conflict,
+	entry, balance, err := s.move(ctx, owner, "adjustment", adjustmentWouldOverdraw,
 		func(txCtx context.Context) (*entity.LedgerEntry, error) {
 			adjustment := &entity.Adjustment{
 				AccountID: accountID,
@@ -518,10 +558,9 @@ func validateAdjustment(actorID uint, req *dto.AdjustmentRequest) (int64, string
 	if req.Amount < 0 && -req.Amount < 0 {
 		return 0, "", response.NewBadRequestException("amount is out of range")
 	}
-	reason := strings.TrimSpace(req.Reason)
-	length := utf8.RuneCountInString(reason)
-	if length < minReasonLength || length > maxReasonLength {
-		return 0, "", response.NewBadRequestException("reason must be 5 to 300 characters")
+	reason, err := reasonrule.Validate(req.Reason)
+	if err != nil {
+		return 0, "", err
 	}
 	return req.Amount, reason, nil
 }
@@ -530,35 +569,33 @@ func outsideAdjustmentCap(amount, cap int64) bool {
 	return amount > cap || amount < -cap
 }
 
-func (s *walletService) adjustmentCap() int64 {
-	if s.cfg == nil {
-		return defaultAdjustmentCap
-	}
-	return s.cfg.Marketplace.AdjustmentCap
+// adjustmentWouldOverdraw is the adjustment debit refusal: unlike a checkout
+// shortfall's 402, API-WALLET-006 answers 409 CONFLICT.
+func adjustmentWouldOverdraw() *response.AppError {
+	return response.NewConflictException("adjustment would make the wallet balance negative")
 }
 
 func (s *walletService) requireAccount(ctx context.Context, accountID uint) error {
-	if s.accounts == nil {
-		return response.NewNotFoundException("account not found")
-	}
-	exists, err := s.accounts.AccountExists(ctx, accountID)
+	_, found, err := s.accounts.Account(ctx, accountID)
 	if err != nil {
 		return response.NewInternalServerException("failed to resolve account").WithCause(err)
 	}
-	if !exists {
+	if !found {
 		return response.NewNotFoundException("account not found")
 	}
 	return nil
 }
 
-func topUpResponse(topup *entity.TopUp, now time.Time) *dto.TopUpResponse {
+// topUpResponse is API-WALLET-002's create/replay body; the status is the
+// contract's "pending" so a replayed key returns the same body it created.
+func topUpResponse(topup *entity.TopUp) *dto.TopUpResponse {
 	return &dto.TopUpResponse{
 		Reference: topup.Reference,
 		Amount:    topup.Amount,
 		Currency:  entity.CurrencyIDR.String(),
 		QRString:  topup.QRString,
 		ExpiresAt: topup.ExpiresAt.UTC(),
-		Status:    topup.EffectiveStatus(now).String(),
+		Status:    entity.TopUpStatusPending.String(),
 	}
 }
 
@@ -566,8 +603,17 @@ func topUpReadResponse(topup *entity.TopUp, now time.Time) *dto.TopUpReadRespons
 	return &dto.TopUpReadResponse{
 		Reference: topup.Reference,
 		Amount:    topup.Amount,
-		Status:    topup.EffectiveStatus(now).String(),
+		Status:    effectiveTopUpStatus(topup, now).String(),
 		ExpiresAt: topup.ExpiresAt.UTC(),
 		PaidAt:    topup.PaidAt,
 	}
+}
+
+// effectiveTopUpStatus derives the expired state from the lifetime, so a read
+// reports an unpaid Top-Up past expires_at as expired without a background sweep.
+func effectiveTopUpStatus(topup *entity.TopUp, now time.Time) entity.TopUpStatus {
+	if topup.Status == entity.TopUpStatusPending && !now.Before(topup.ExpiresAt) {
+		return entity.TopUpStatusExpired
+	}
+	return topup.Status
 }

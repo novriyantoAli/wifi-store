@@ -59,9 +59,10 @@ func TestClient_CreateClosedTransaction(t *testing.T) {
 		merchantCode = "T0123"
 	)
 	var seen struct {
-		auth, sig, ref, bodyMethod string
-		amount                     int64
-		expiredTime                int64
+		auth, sig, ref, bodyMethod           string
+		callback, customerName, customerMail string
+		amount                               int64
+		expiredTime                          int64
 	}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -70,10 +71,13 @@ func TestClient_CreateClosedTransaction(t *testing.T) {
 		}
 		raw, _ := io.ReadAll(r.Body)
 		var body struct {
-			Method      string `json:"method"`
-			MerchantRef string `json:"merchant_ref"`
-			Amount      int64  `json:"amount"`
-			ExpiredTime int64  `json:"expired_time"`
+			Method        string `json:"method"`
+			MerchantRef   string `json:"merchant_ref"`
+			Amount        int64  `json:"amount"`
+			ExpiredTime   int64  `json:"expired_time"`
+			CallbackURL   string `json:"callback_url"`
+			CustomerName  string `json:"customer_name"`
+			CustomerEmail string `json:"customer_email"`
 		}
 		_ = json.Unmarshal(raw, &body)
 		seen.auth = r.Header.Get("Authorization")
@@ -82,6 +86,9 @@ func TestClient_CreateClosedTransaction(t *testing.T) {
 		seen.ref = body.MerchantRef
 		seen.amount = body.Amount
 		seen.expiredTime = body.ExpiredTime
+		seen.callback = body.CallbackURL
+		seen.customerName = body.CustomerName
+		seen.customerMail = body.CustomerEmail
 
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"success":true,"message":"","data":{"reference":"T98765","merchant_ref":"tu_abc","qr_string":"00020101021126","amount":50000,"status":"UNPAID"}}`))
@@ -94,11 +101,15 @@ func TestClient_CreateClosedTransaction(t *testing.T) {
 		PrivateKey:   privateKey,
 		MerchantCode: merchantCode,
 		BaseURL:      server.URL,
+		CallbackURL:  "https://api.example.test/api/v1/payments/tripay/callback",
 	})
 	tx, err := client.CreateClosedTransaction(context.Background(), tripay.CreateRequest{
-		MerchantRef: "tu_abc",
-		Amount:      50000,
-		ExpiresAt:   expires,
+		MerchantRef:   "tu_abc",
+		Amount:        50000,
+		ExpiresAt:     expires,
+		CustomerName:  "Test Customer",
+		CustomerEmail: "customer@example.com",
+		CustomerPhone: "+628123456789",
 	})
 	if err != nil {
 		t.Fatalf("CreateClosedTransaction() error = %v", err)
@@ -116,6 +127,10 @@ func TestClient_CreateClosedTransaction(t *testing.T) {
 	}
 	if seen.ref != "tu_abc" || seen.amount != 50000 || seen.expiredTime != expires.Unix() {
 		t.Errorf("request body = %+v, want merchant_ref tu_abc, amount 50000, expiry %d", seen, expires.Unix())
+	}
+	if seen.callback == "" || seen.customerName != "Test Customer" ||
+		seen.customerMail != "customer@example.com" {
+		t.Errorf("request body = %+v, want callback_url and the customer fields Tripay requires", seen)
 	}
 	if tx.Reference != "T98765" || tx.QRString != "00020101021126" || tx.Amount != 50000 {
 		t.Errorf("transaction = %+v, want decoded gateway payload", tx)

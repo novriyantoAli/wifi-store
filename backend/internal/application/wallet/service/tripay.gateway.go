@@ -17,5 +17,6 @@ func NewTripayClient(cfg *config.Config) tripay.Client {
 		PrivateKey:   cfg.Marketplace.TripayPrivateKey,
 		MerchantCode: cfg.Marketplace.TripayMerchantCode,
 		BaseURL:      cfg.Marketplace.TripayBaseURL,
+		CallbackURL:  cfg.Marketplace.TripayCallbackURL,
 	})
 }

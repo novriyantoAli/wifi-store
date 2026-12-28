@@ -216,7 +216,10 @@ required):
 The table is the feature's target state, not the slice one branch ships: `T-005` creates `topups`
 and `adjustments`, `T-007` creates `orders` (without `failure_kind`) and `order_events`, `T-008` adds
 `credentials` and the rejection path's `failure_kind`, and `T-009` adds `withdrawals` and
-`withdrawal_claims`.
+`withdrawal_claims`. A manual Top-Up lives in `topups` with `reference` holding `evidence_ref` and
+`idempotency_key` holding `"evidence:" + evidence_ref`, so the unique reference makes the credit one
+per evidence reference; an adjustment ledger entry names its `adjustments` row as `reference_id`, so
+the unique ledger index has a real source row per correction.
 
 **Order display names are read, not snapshotted.** The Order stores its three prices and the ids of
 the Product and Provider; the names a body renders are read from the aggregates when it is rendered.

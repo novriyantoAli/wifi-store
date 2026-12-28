@@ -26,15 +26,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const (
-	testTripayKey = "tripay-private-key-for-wallet-tests"
-	testSignKey   = "tripay-private-key-for-wallet-tests"
-)
+const testTripayKey = "tripay-private-key-for-wallet-tests"
 
 type fakeTripay struct {
-	calls   int
-	lastReq tripay.CreateRequest
-	fail    error
+	calls    int
+	lastReq  tripay.CreateRequest
+	fail     error
+	verifier tripay.Client
 }
 
 func (f *fakeTripay) CreateClosedTransaction(
@@ -55,16 +53,27 @@ func (f *fakeTripay) CreateClosedTransaction(
 }
 
 func (f *fakeTripay) VerifyCallbackSignature(body []byte, signature string) bool {
-	return tripay.NewClient(tripay.Config{PrivateKey: testTripayKey}).
-		VerifyCallbackSignature(body, signature)
+	if f.verifier == nil {
+		f.verifier = tripay.NewClient(tripay.Config{PrivateKey: testTripayKey})
+	}
+	return f.verifier.VerifyCallbackSignature(body, signature)
 }
 
 type stubAccounts struct {
 	existing map[uint]bool
 }
 
-func (s stubAccounts) AccountExists(_ context.Context, accountID uint) (bool, error) {
-	return s.existing[accountID], nil
+func (s stubAccounts) Account(
+	_ context.Context, accountID uint,
+) (*service.AccountProfile, bool, error) {
+	if !s.existing[accountID] {
+		return nil, false, nil
+	}
+	return &service.AccountProfile{
+		Name:  "Test Customer",
+		Email: "customer@example.com",
+		Phone: "+628123456789",
+	}, true, nil
 }
 
 type moneyHarness struct {
@@ -122,7 +131,7 @@ func callbackBody(
 }
 
 func signCallback(body []byte) string {
-	mac := hmac.New(sha256.New, []byte(testSignKey))
+	mac := hmac.New(sha256.New, []byte(testTripayKey))
 	_, _ = mac.Write(body)
 	return hex.EncodeToString(mac.Sum(nil))
 }
@@ -139,7 +148,7 @@ func accountBalance(t *testing.T, ledger repository.LedgerRepository, accountID 
 // scoped to the owning Account. No Wallet entry exists until a callback credits.
 func TestTopUpRequest_ReturnsLocalQr(t *testing.T) {
 	ctx := context.Background()
-	h := newMoneyHarness(t)
+	h := newMoneyHarness(t, 5)
 
 	before := time.Now().UTC()
 	res, err := h.svc.RequestTopUp(ctx, 5, "topup-key-0001", &dto.TopUpRequest{Amount: 50000})
@@ -154,11 +163,14 @@ func TestTopUpRequest_ReturnsLocalQr(t *testing.T) {
 	assert.Contains(t, topup.QRString, "000201")
 	assert.WithinDuration(t, before.Add(15*time.Minute), topup.ExpiresAt, time.Minute)
 
-	// The gateway received our reference as merchant_ref and the same amount.
+	// The gateway received our reference, the amount, and the required customer fields.
 	assert.Equal(t, 1, h.gateway.calls)
 	assert.Equal(t, topup.Reference, h.gateway.lastReq.MerchantRef)
 	assert.Equal(t, int64(50000), h.gateway.lastReq.Amount)
 	assert.WithinDuration(t, topup.ExpiresAt, h.gateway.lastReq.ExpiresAt, time.Second)
+	assert.Equal(t, "Test Customer", h.gateway.lastReq.CustomerName)
+	assert.Equal(t, "customer@example.com", h.gateway.lastReq.CustomerEmail)
+	assert.Equal(t, "+628123456789", h.gateway.lastReq.CustomerPhone)
 
 	// No redirect URL exists on the response: only the local QR payload.
 	raw, err := json.Marshal(topup)
@@ -186,7 +198,7 @@ func TestTopUpRequest_ReturnsLocalQr(t *testing.T) {
 // maximum are INVALID_PAYLOAD and never reach the gateway or store a row.
 func TestTopUpRequest_Bounds(t *testing.T) {
 	ctx := context.Background()
-	h := newMoneyHarness(t)
+	h := newMoneyHarness(t, 5)
 
 	for _, amount := range []int64{4999, 2_000_001, 0, -1} {
 		res, err := h.svc.RequestTopUp(ctx, 5, "topup-key-0001", &dto.TopUpRequest{Amount: amount})
@@ -213,7 +225,7 @@ func TestTopUpRequest_Bounds(t *testing.T) {
 // Wallet or Top-Up state.
 func TestTripayCallback_RejectsBadSignature(t *testing.T) {
 	ctx := context.Background()
-	h := newMoneyHarness(t)
+	h := newMoneyHarness(t, 5)
 	created, err := h.svc.RequestTopUp(ctx, 5, "topup-key-0001", &dto.TopUpRequest{Amount: 50000})
 	require.NoError(t, err)
 
@@ -233,7 +245,7 @@ func TestTripayCallback_RejectsBadSignature(t *testing.T) {
 // changes no Wallet.
 func TestTripayCallback_UnknownReference(t *testing.T) {
 	ctx := context.Background()
-	h := newMoneyHarness(t)
+	h := newMoneyHarness(t, 5)
 
 	body := callbackBody(t, "gw-missing", "tu_missing", "PAID", 50000,
 		time.Now().UTC().Format(time.RFC3339))
@@ -257,7 +269,7 @@ func TestTripayCallback_UnknownReference(t *testing.T) {
 // and credits the Wallet no further; one ledger entry exists.
 func TestTripayCallback_DuplicateCreditsOnce(t *testing.T) {
 	ctx := context.Background()
-	h := newMoneyHarness(t)
+	h := newMoneyHarness(t, 5)
 	created, err := h.svc.RequestTopUp(ctx, 5, "topup-key-0001", &dto.TopUpRequest{Amount: 50000})
 	require.NoError(t, err)
 
@@ -288,7 +300,7 @@ func TestTripayCallback_DuplicateCreditsOnce(t *testing.T) {
 // 422 UNPROCESSABLE_ENTITY and writes no Wallet entry.
 func TestTripayCallback_AmountMismatch(t *testing.T) {
 	ctx := context.Background()
-	h := newMoneyHarness(t)
+	h := newMoneyHarness(t, 5)
 	created, err := h.svc.RequestTopUp(ctx, 5, "topup-key-0001", &dto.TopUpRequest{Amount: 50000})
 	require.NoError(t, err)
 
@@ -309,7 +321,7 @@ func TestTripayCallback_AmountMismatch(t *testing.T) {
 // callback and reads expired; no Wallet changes.
 func TestTripayCallback_ExpiredTopUp(t *testing.T) {
 	ctx := context.Background()
-	h := newMoneyHarness(t)
+	h := newMoneyHarness(t, 5)
 	gatewayRef := "gw-expired"
 	expired := &entity.TopUp{
 		Reference:        "tu_expired",
@@ -378,6 +390,12 @@ func TestManualTopUp_RecordsActor(t *testing.T) {
 	})
 	assert.Nil(t, unknown)
 	assertCode(t, err, enum.CodeNotFound)
+
+	blankNote, err := h.svc.ManualTopUp(ctx, 99, &dto.ManualTopUpRequest{
+		AccountID: 5, Amount: 10000, EvidenceRef: "bank-tx-003", Note: "   ",
+	})
+	assert.Nil(t, blankNote)
+	assertCode(t, err, enum.CodeInvalidPayload)
 }
 
 // AC-WALLET-013: the cap applies to Customer Service and not to Admin; over the
@@ -441,15 +459,27 @@ func TestWalletAdjust_CapAppliesToCustomerService(t *testing.T) {
 
 // API-WALLET-004's compatibility promise: only payment_status events are handled;
 // any other Tripay event is a 200 credited:false no-op so Tripay stops retrying.
+// A missing event header is refused as REQUIRED, and a non-paid payment_status
+// body without paid_at still answers 200 credited:false.
 func TestTripayCallback_IgnoresOtherEvents(t *testing.T) {
 	ctx := context.Background()
-	h := newMoneyHarness(t)
+	h := newMoneyHarness(t, 5)
 	created, err := h.svc.RequestTopUp(ctx, 5, "topup-key-0001", &dto.TopUpRequest{Amount: 50000})
 	require.NoError(t, err)
 
 	body := callbackBody(t, "gw-"+created.TopUp.Reference, created.TopUp.Reference,
 		"PAID", 50000, time.Now().UTC().Format(time.RFC3339))
 	res, err := h.svc.HandleCallback(ctx, body, signCallback(body), "refund_status")
+	require.NoError(t, err)
+	assert.False(t, res.Credited)
+
+	_, err = h.svc.HandleCallback(ctx, body, signCallback(body), "")
+	assertCode(t, err, enum.CodeInvalidPayload)
+
+	expiredBody := []byte(`{"reference":"gw-` + created.TopUp.Reference +
+		`","merchant_ref":"` + created.TopUp.Reference +
+		`","status":"EXPIRED","total_amount":50000}`)
+	res, err = h.svc.HandleCallback(ctx, expiredBody, signCallback(expiredBody), "payment_status")
 	require.NoError(t, err)
 	assert.False(t, res.Credited)
 	assert.Equal(t, int64(0), accountBalance(t, h.ledger, 5))
@@ -459,7 +489,7 @@ func TestTripayCallback_IgnoresOtherEvents(t *testing.T) {
 // strips card-bearing fields, so no card data lands in the database.
 func TestTripayCallback_StoresSanitizedRawPayload(t *testing.T) {
 	ctx := context.Background()
-	h := newMoneyHarness(t)
+	h := newMoneyHarness(t, 5)
 	created, err := h.svc.RequestTopUp(ctx, 5, "topup-key-0001", &dto.TopUpRequest{Amount: 50000})
 	require.NoError(t, err)
 
@@ -482,7 +512,7 @@ func TestTripayCallback_StoresSanitizedRawPayload(t *testing.T) {
 // and leaves no Top-Up row, so the same key can be retried.
 func TestTopUpRequest_GatewayUnavailableStoresNothing(t *testing.T) {
 	ctx := context.Background()
-	h := newMoneyHarness(t)
+	h := newMoneyHarness(t, 5)
 	h.gateway.fail = assert.AnError
 
 	res, err := h.svc.RequestTopUp(ctx, 5, "topup-key-0001", &dto.TopUpRequest{Amount: 50000})

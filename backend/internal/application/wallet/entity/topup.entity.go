@@ -28,8 +28,8 @@ type TopUp struct {
 	ID        uint   `json:"id" gorm:"primaryKey"`
 	Reference string `json:"reference" gorm:"size:100;not null;uniqueIndex"`
 	AccountID uint   `json:"account_id" gorm:"not null;uniqueIndex:idx_topups_account_idempotency,priority:1"`
-	// IdempotencyKey is the trimmed Idempotency-Key for gateway top-ups, and the
-	// evidence_ref for a manual one, so both paths hold one row per key.
+	// IdempotencyKey is the trimmed Idempotency-Key for gateway top-ups, and
+	// "evidence:" + evidence_ref for a manual one, so both paths hold one row per key.
 	IdempotencyKey string      `json:"idempotency_key" gorm:"size:128;not null;uniqueIndex:idx_topups_account_idempotency,priority:2"`
 	Amount         int64       `json:"amount" gorm:"not null"`
 	Status         TopUpStatus `json:"status" gorm:"size:20;not null;default:pending"`
@@ -48,12 +48,3 @@ type TopUp struct {
 }
 
 func (TopUp) TableName() string { return "topups" }
-
-// EffectiveStatus derives the expired state from the lifetime, so a read reports
-// an unpaid Top-Up past expires_at as expired without a background sweep.
-func (t *TopUp) EffectiveStatus(now time.Time) TopUpStatus {
-	if t.Status == TopUpStatusPending && !now.Before(t.ExpiresAt) {
-		return TopUpStatusExpired
-	}
-	return t.Status
-}
