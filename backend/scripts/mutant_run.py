@@ -28,6 +28,10 @@ to test. `GREEN` means the mutant did not turn its test red, `BUILD-FAIL` means 
 mutation did not compile, and `SKIP` means the anchor matched zero or several times,
 so the case could not be applied as written.
 
+Every anchor is checked against its file before any test runs: a `SKIP` is reported
+for every offending case in one pass and the run stops there, so a stale anchor costs
+one read instead of a full mutant sweep.
+
 The file is restored from the bytes read before the mutation, not from `git`, so a
 case can be run while other edits sit uncommitted in the tree. A restore that does not
 match byte-for-byte aborts with the backup path printed.
@@ -81,16 +85,23 @@ def _classify(out: str, returncode: int) -> tuple[str, str]:
     return RED, "test binary exited non-zero"
 
 
+def _anchor_skip(case: Case) -> Result | None:
+    occurrences = Path(case.file).read_text().count(case.old)
+    if occurrences == 1:
+        return None
+    return Result(
+        case, SKIP,
+        f"anchor matched {occurrences} times; name a longer, unique passage",
+    )
+
+
 def run_case(case: Case) -> Result:
+    skip = _anchor_skip(case)
+    if skip is not None:
+        return skip
     path = Path(case.file)
     original = path.read_bytes()
     text = original.decode()
-    occurrences = text.count(case.old)
-    if occurrences != 1:
-        return Result(
-            case, SKIP,
-            f"anchor matched {occurrences} times; name a longer, unique passage",
-        )
 
     backup = Path(tempfile.mkdtemp()) / path.name
     backup.write_bytes(original)
@@ -110,14 +121,28 @@ def run_case(case: Case) -> Result:
     return Result(case, verdict, detail)
 
 
-def run(cases: list[Case]) -> int:
-    results = [run_case(case) for case in cases]
+def _report(results: list[Result]) -> None:
     width = max(len(result.case.label) for result in results)
     for result in results:
         tests = ", ".join(result.case.tests)
         print(f"{result.case.label:<{width}}  {result.verdict:<10}  {tests}")
         if result.verdict != RED or result.detail:
             print(f"{'':<{width}}  {result.detail}")
+
+
+def run(cases: list[Case]) -> int:
+    unapplicable = [skip for skip in map(_anchor_skip, cases) if skip is not None]
+    if unapplicable:
+        _report(unapplicable)
+        print(
+            f"{len(unapplicable)} of {len(cases)} anchor(s) could not be applied; "
+            "no test was run",
+            file=sys.stderr,
+        )
+        return 1
+
+    results = [run_case(case) for case in cases]
+    _report(results)
     unmet = [result for result in results if result.verdict != RED]
     if not unmet:
         print(f"all {len(results)} mutant(s) red")

@@ -63,6 +63,8 @@ jobs:
         run: ./scripts/agentic-docs-check.sh
       - name: Spec task evidence consistent
         run: ./scripts/spec-tasks-check.sh
+      - name: Domain boundary respected
+        run: ./scripts/domain-boundary-check.sh
       - name: Glossary cross-references resolve
         run: ./scripts/glossary-check.sh
       - name: Accepted ADRs are immutable
