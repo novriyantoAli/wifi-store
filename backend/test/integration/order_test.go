@@ -16,6 +16,7 @@ import (
 	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
 	storeEntity "vibe-ddd-golang/internal/application/store/entity"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
+	userRepository "vibe-ddd-golang/internal/application/user/repository"
 	walletEntity "vibe-ddd-golang/internal/application/wallet/entity"
 	walletRepository "vibe-ddd-golang/internal/application/wallet/repository"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
@@ -62,6 +63,7 @@ func setupCheckout(t *testing.T) checkoutStack {
 	log := testutil.NewSilentLogger()
 
 	orders := orderRepository.NewOrderRepository(params.Params{MainDB: stack.db}, log)
+	users := userRepository.NewUserRepository(params.Params{MainDB: stack.db}, log)
 	ledger := walletRepository.NewLedgerRepository(params.Params{MainDB: stack.db}, log)
 	wallets := walletService.NewWalletService(ledger, stack.db, &config.Config{}, log)
 
@@ -99,6 +101,7 @@ func setupCheckout(t *testing.T) checkoutStack {
 		orderService.NewProviderGateway(providers, noMembership{}),
 		orderService.NewSessionGateway(sessions),
 		testutil.NoopProvisioningGateway{},
+		orderService.NewAccountGateway(users),
 		&config.Config{}, stack.db, log)
 	orderHandler.NewOrderHandler(svc, log).
 		RegisterRoutes(stack.protected, stack.protected.Group("/cs"))

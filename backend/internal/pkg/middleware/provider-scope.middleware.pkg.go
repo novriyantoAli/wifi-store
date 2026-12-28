@@ -23,6 +23,24 @@ type ProviderScopeResolver interface {
 	ProviderIDForUser(ctx context.Context, userID uint) (uint, error)
 }
 
+// ResolveProviderScope answers the membership question both ProviderScope and the
+// domain adapters that authorize Provider reads ask: a missing membership is a
+// FORBIDDEN authorization answer, any other failure is internal. One function so
+// the two callers cannot drift in status or message.
+func ResolveProviderScope(
+	ctx context.Context, resolver ProviderScopeResolver, userID uint,
+) (uint, error) {
+	providerID, err := resolver.ProviderIDForUser(ctx, userID)
+	if err != nil {
+		if errors.Is(err, ErrNoMembership) {
+			return 0, response.NewForbiddenException("provider membership required")
+		}
+		return 0, response.NewInternalServerException(
+			"failed to resolve provider scope").WithCause(err)
+	}
+	return providerID, nil
+}
+
 // ProviderScope gates a Provider route group. The caller must hold providerRole
 // and have a live membership; the resolved Provider id is published on the
 // principal so handlers never read a Provider id from the request (AC-PROV-011,
@@ -40,14 +58,10 @@ func ProviderScope(resolver ProviderScopeResolver, providerRole string) gin.Hand
 			return
 		}
 
-		providerID, err := resolver.ProviderIDForUser(c.Request.Context(), principal.UserID)
+		providerID, err := ResolveProviderScope(
+			c.Request.Context(), resolver, principal.UserID)
 		if err != nil {
-			if errors.Is(err, ErrNoMembership) {
-				response.Render(c, response.NewForbiddenException("provider membership required"))
-				c.Abort()
-				return
-			}
-			response.Render(c, response.NewInternalServerException("failed to resolve provider scope").WithCause(err))
+			response.Render(c, err)
 			c.Abort()
 			return
 		}

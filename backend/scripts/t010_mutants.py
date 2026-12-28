@@ -43,10 +43,10 @@ CASES = [
         tests=["TestOrderRead_VisibilityRules"],
     ),
     Case(
-        label="match the phone filter as a substring",
-        file="internal/application/order/repository/order.repo.go",
-        old="Where(\"phone = ?\", filter.Phone)",
-        new="Where(\"phone LIKE ?\", \"%\"+filter.Phone+\"%\")",
+        label="ignore a phone that resolves to no Account",
+        file="internal/application/order/service/order.service.go",
+        old="\tif !found || (filter.AccountID != 0 && filter.AccountID != accountID) {",
+        new="\tif (found && false) || (filter.AccountID != 0 && filter.AccountID != accountID) {",
         package=ORDER_SVC,
         tests=["TestCsOrderSearch_FiltersOrders"],
     ),
@@ -83,6 +83,7 @@ CASES = [
             "\t\t\tAccountID:   order.AccountID,\n"
             "\t\t\tReferenceID: order.ID,\n"
             "\t\t\tMemo:        reason,\n"
+            "\t\t\tActorID:     &actor,\n"
             "\t\t}); err != nil {\n"
             "\t\t\treturn err\n"
             "\t\t}"
@@ -102,8 +103,8 @@ CASES = [
     Case(
         label="apply the Customer-Service cap to Admin too",
         file="internal/application/order/service/order.service.go",
-        old="\tif role != userEntity.UserRoleAdmin && order.FinalPrice > s.adjustmentCap() {",
-        new="\tif order.FinalPrice > s.adjustmentCap() {",
+        old="\tif role != userEntity.UserRoleAdmin && order.FinalPrice > s.cfg.Marketplace.AdjustmentCap {",
+        new="\tif order.FinalPrice > s.cfg.Marketplace.AdjustmentCap {",
         package=ORDER_SVC,
         tests=["TestOrderRefund_RefusesIneligibleOrders"],
     ),
@@ -151,11 +152,77 @@ CASES = [
     ),
     Case(
         label="answer a missing provider membership as an internal error",
-        file="internal/application/order/service/order.service.go",
-        old="\t\tif errors.Is(err, middleware.ErrNoMembership) {",
+        file="internal/pkg/middleware/provider-scope.middleware.pkg.go",
+        old="\t\tif errors.Is(err, ErrNoMembership) {",
         new="\t\tif false {",
         package=ORDER_SVC,
         tests=["TestProviderGateway_MapsMembershipAnswers"],
+    ),
+    Case(
+        label="drop the Provider's accepted answer from the timeline",
+        file="internal/application/order/service/result.sink.go",
+        old="\treturn \"provider applied credential: \" + truncateNote(reason)",
+        new="\treturn \"provider applied credential\"",
+        package=ORDER_SVC,
+        tests=["TestOrderTimeline_VisibleToOwnerAndCustomerService"],
+    ),
+    Case(
+        label="drop the accepted reason before the ResultSink",
+        file="internal/application/provisioning/service/provisioning.service.go",
+        old=(
+            "\t\tif err := s.sink.Applied(txCtx, Outcome{\n"
+            "\t\t\tOrderID: credential.OrderID, Reason: reason,\n"
+            "\t\t}); err != nil {"
+        ),
+        new=(
+            "\t\tif err := s.sink.Applied(txCtx, Outcome{\n"
+            "\t\t\tOrderID: credential.OrderID,\n"
+            "\t\t}); err != nil {"
+        ),
+        package="./internal/application/provisioning/service/",
+        tests=["TestAcknowledge_AppliedMovesActiveAndIsIdempotent"],
+    ),
+    Case(
+        label="omit the refund operator from the Wallet entry",
+        file="internal/application/order/service/order.service.go",
+        old=(
+            "\t\tif _, err := s.wallet.Refund(txCtx, &walletService.RefundInput{\n"
+            "\t\t\tAccountID:   order.AccountID,\n"
+            "\t\t\tReferenceID: order.ID,\n"
+            "\t\t\tMemo:        reason,\n"
+            "\t\t\tActorID:     &actor,\n"
+            "\t\t}); err != nil {"
+        ),
+        new=(
+            "\t\tif _, err := s.wallet.Refund(txCtx, &walletService.RefundInput{\n"
+            "\t\t\tAccountID:   order.AccountID,\n"
+            "\t\t\tReferenceID: order.ID,\n"
+            "\t\t\tMemo:        reason,\n"
+            "\t\t}); err != nil {"
+        ),
+        package=ORDER_SVC,
+        tests=["TestOrderRefund_WritesReversalEntry"],
+    ),
+    Case(
+        label="omit the refund operator from the Provider reversal",
+        file="internal/application/order/service/order.service.go",
+        old=(
+            "\t\tif _, err := s.wallet.Reverse(txCtx, &walletService.ReverseInput{\n"
+            "\t\t\tProviderID: order.ProviderID,\n"
+            "\t\t\tOrderID:    order.ID,\n"
+            "\t\t\tMemo:       reason,\n"
+            "\t\t\tActorID:    &actor,\n"
+            "\t\t}); err != nil {"
+        ),
+        new=(
+            "\t\tif _, err := s.wallet.Reverse(txCtx, &walletService.ReverseInput{\n"
+            "\t\t\tProviderID: order.ProviderID,\n"
+            "\t\t\tOrderID:    order.ID,\n"
+            "\t\t\tMemo:       reason,\n"
+            "\t\t}); err != nil {"
+        ),
+        package=ORDER_SVC,
+        tests=["TestOrderRefund_WritesReversalEntry"],
     ),
     Case(
         label="write a reversal for an order that was never credited",

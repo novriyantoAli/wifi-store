@@ -297,9 +297,6 @@ func TestWalletReverse_MayTakeProviderBalanceNegative(t *testing.T) {
 	assert.True(t, res.Reversed)
 	assert.Equal(t, int64(5000), res.ReversedAmount)
 	assert.Equal(t, int64(5000), res.Balance)
-	require.NotNil(t, res.Entry)
-	assert.Equal(t, "reversal", res.Entry.Kind)
-	assert.Equal(t, int64(-5000), res.Entry.Amount)
 
 	// A second reversal for another credited Order after the first reduced the
 	// balance still succeeds; the guard that blocks overdrawing a Wallet does not
@@ -322,7 +319,6 @@ func TestWalletReverse_MayTakeProviderBalanceNegative(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.False(t, noEarning.Reversed)
-	assert.Nil(t, noEarning.Entry)
 	assert.Equal(t, int64(-7000), noEarning.Balance)
 
 	entries, err := repo.ListEntries(ctx, provider)

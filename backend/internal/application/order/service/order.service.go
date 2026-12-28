@@ -69,6 +69,13 @@ type SessionGateway interface {
 	RequireLiveForCheckout(ctx context.Context, sessionID string, providerID uint) (*SessionFacts, error)
 }
 
+// AccountGateway resolves the Account an exact phone number belongs to, so CS
+// search does not reach into the user domain's table from this domain's
+// repository.
+type AccountGateway interface {
+	AccountIDByPhone(ctx context.Context, phone string) (uint, bool, error)
+}
+
 // NewWalletGateway adapts the wallet service to the smaller interface above. Fx
 // matches exact types, so this binding is what makes the graph buildable.
 func NewWalletGateway(svc walletService.WalletService) WalletGateway { return svc }
@@ -89,15 +96,7 @@ func (g providerGateway) Sellable(ctx context.Context, providerID uint) error {
 }
 
 func (g providerGateway) MemberProviderID(ctx context.Context, userID uint) (uint, error) {
-	providerID, err := g.scope.ProviderIDForUser(ctx, userID)
-	if err != nil {
-		if errors.Is(err, middleware.ErrNoMembership) {
-			return 0, response.NewForbiddenException("provider membership required")
-		}
-		return 0, response.NewInternalServerException(
-			"failed to resolve provider scope").WithCause(err)
-	}
-	return providerID, nil
+	return middleware.ResolveProviderScope(ctx, g.scope, userID)
 }
 
 // NewProviderGateway binds the adapter above for the fx graph.
@@ -174,6 +173,7 @@ type orderService struct {
 	providers    ProviderGateway
 	sessions     SessionGateway
 	provisioning ProvisioningGateway
+	accounts     AccountGateway
 	cfg          *config.Config
 	tx           database.Transactor
 	logger       *zap.Logger
@@ -186,6 +186,7 @@ func NewOrderService(
 	providers ProviderGateway,
 	sessions SessionGateway,
 	provisioning ProvisioningGateway,
+	accounts AccountGateway,
 	cfg *config.Config,
 	tx database.Transactor,
 	logger *zap.Logger,
@@ -197,6 +198,7 @@ func NewOrderService(
 		providers:    providers,
 		sessions:     sessions,
 		provisioning: provisioning,
+		accounts:     accounts,
 		cfg:          cfg,
 		tx:           tx,
 		logger:       logger,
@@ -210,8 +212,6 @@ const (
 	maxCancelReasonLength   = 200
 	minRefundReasonLength   = 5
 	maxRefundReasonLength   = 300
-	defaultPageSize         = 10
-	maxPageSize             = 100
 )
 
 func (s *orderService) Checkout(
@@ -675,6 +675,9 @@ func (s *orderService) List(
 		q = *query
 	}
 	page, pageSize := normalizePage(q.Page, q.PageSize)
+	if accountID == 0 {
+		return emptyOrderList(page, pageSize), nil
+	}
 	return s.listOrders(ctx, &dto.OrderFilter{
 		AccountID: accountID,
 		Status:    q.Status,
@@ -693,14 +696,34 @@ func (s *orderService) CsSearch(
 		q = *query
 	}
 	page, pageSize := normalizePage(q.Page, q.PageSize)
-	return s.listOrders(ctx, &dto.OrderFilter{
+	filter := &dto.OrderFilter{
 		AccountID:  q.AccountID,
 		ProviderID: q.ProviderID,
 		Status:     q.Status,
-		Phone:      strings.TrimSpace(q.Phone),
 		Page:       page,
 		PageSize:   pageSize,
-	})
+	}
+	phone := strings.TrimSpace(q.Phone)
+	if phone == "" {
+		return s.listOrders(ctx, filter)
+	}
+	accountID, found, err := s.accounts.AccountIDByPhone(ctx, phone)
+	if err != nil {
+		return nil, response.NewInternalServerException(
+			"failed to resolve phone").WithCause(err)
+	}
+	if !found || (filter.AccountID != 0 && filter.AccountID != accountID) {
+		return emptyOrderList(page, pageSize), nil
+	}
+	filter.AccountID = accountID
+	return s.listOrders(ctx, filter)
+}
+
+func emptyOrderList(page, pageSize int) *dto.OrderListResponse {
+	return &dto.OrderListResponse{
+		Items: []dto.OrderResponse{},
+		Meta:  dto.PageMeta{Page: page, PageSize: pageSize},
+	}
 }
 
 func (s *orderService) listOrders(
@@ -725,16 +748,8 @@ func (s *orderService) listOrders(
 }
 
 func normalizePage(page, pageSize int) (int, int) {
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = defaultPageSize
-	}
-	if pageSize > maxPageSize {
-		pageSize = maxPageSize
-	}
-	return page, pageSize
+	parsed := (&database.PaginationQuery{Page: page, Limit: pageSize}).Parse()
+	return parsed.Page, parsed.Limit
 }
 
 // Refund is API-CS-002. It validates the reason, enforces the Customer-Service
@@ -754,15 +769,19 @@ func (s *orderService) Refund(
 	if answer, stored := storedRefundAnswer(order); stored {
 		return answer, nil
 	}
-	if role != userEntity.UserRoleAdmin && order.FinalPrice > s.adjustmentCap() {
-		return nil, response.NewForbiddenException("refund exceeds the customer service cap")
-	}
 	if !order.Status.Refundable() {
 		return nil, refundNotAllowed()
 	}
+	if role != userEntity.UserRoleAdmin && order.FinalPrice > s.cfg.Marketplace.AdjustmentCap {
+		s.logger.Warn("Refund refused above customer service cap",
+			zap.Uint("order_id", order.ID),
+			zap.Uint("actor_id", actorID),
+			zap.Int64("final_price", order.FinalPrice))
+		return nil, response.NewForbiddenException("refund exceeds the customer service cap")
+	}
 
 	now := time.Now().UTC()
-	refunded, err := s.refundOrder(ctx, order, reason, now)
+	refunded, err := s.refundOrder(ctx, order, actorID, reason, now)
 	if err != nil {
 		if errors.Is(err, repository.ErrOrderGone) {
 			return nil, response.NewNotFoundException("order not found")
@@ -805,7 +824,7 @@ func storedRefundAnswer(order *entity.Order) (*dto.RefundResponse, bool) {
 }
 
 func (s *orderService) refundOrder(
-	ctx context.Context, order *entity.Order, reason string, at time.Time,
+	ctx context.Context, order *entity.Order, actorID uint, reason string, at time.Time,
 ) (bool, error) {
 	refunded := false
 	err := s.tx.Transaction(ctx, func(txCtx context.Context) error {
@@ -818,10 +837,12 @@ func (s *orderService) refundOrder(
 		if !moved {
 			return repository.ErrOrderPreconditionChanged
 		}
+		actor := actorID
 		if _, err := s.wallet.Refund(txCtx, &walletService.RefundInput{
 			AccountID:   order.AccountID,
 			ReferenceID: order.ID,
 			Memo:        reason,
+			ActorID:     &actor,
 		}); err != nil {
 			return err
 		}
@@ -829,6 +850,7 @@ func (s *orderService) refundOrder(
 			ProviderID: order.ProviderID,
 			OrderID:    order.ID,
 			Memo:       reason,
+			ActorID:    &actor,
 		}); err != nil {
 			return err
 		}
@@ -860,13 +882,6 @@ func (s *orderService) readOrderByID(
 		return nil, response.NewInternalServerException("failed to read order").WithCause(err)
 	}
 	return order, nil
-}
-
-func (s *orderService) adjustmentCap() int64 {
-	if s.cfg == nil {
-		return 0
-	}
-	return s.cfg.Marketplace.AdjustmentCap
 }
 
 func validateRefund(req *dto.RefundRequest) (string, error) {

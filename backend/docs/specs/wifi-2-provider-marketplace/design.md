@@ -4,10 +4,10 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Requirements revision**: 2
-- **Contract revision**: 17
+- **Contract revision**: 18
 - **Requirements status**: Approved
 - **Contract status**: Approved
-- **Design revision**: 8
+- **Design revision**: 9
 - **Status**: Approved
 
 ## Architecture References
@@ -273,6 +273,11 @@ withdrawal, and the same key with another amount is `409 IDEMPOTENCY_CONFLICT`.
 - **Retry window exhausted** (`AC-ORDER-012`): `manual_review` and an alert log; no automatic money
   movement. The credential stays open so a late acknowledgement can still move the Order to `active`,
   matching [Diagram 0002](../../diagram/0002-order-and-credential-state-model.md).
+- **Customer-Service refund** (`AC-SETTLE-004`): one transaction moves a refundable Order to
+  `rejected`, credits the Wallet in full once, appends the Provider reversal when the Order was
+  credited (possibly taking the Provider Balance negative), retires an open credential so no pull
+  document serves it, and records the reason on the timeline and the operator on the ledger entries.
+  A repeat answers `200` with `refunded: false`; `paid` and `cancelled` Orders answer `409`.
 - **Active period elapsed** (`AC-ORDER-018`): the period is a Provider-declared specification (D02),
   and D14 makes the marketplace record that declaration without policing it, so no clock computes
   `active → expired`. A stored `expired` Order renders `expired` with no credential and nothing is

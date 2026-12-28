@@ -20,6 +20,7 @@ var Module = fx.Options(
 		service.NewProviderGateway,
 		service.NewSessionGateway,
 		service.NewProvisioningGateway,
+		service.NewAccountGateway,
 		service.NewResultSink,
 		service.NewStoreOrderGateway,
 		service.NewOrderService,

@@ -7,7 +7,6 @@ import (
 
 	"vibe-ddd-golang/internal/application/order/dto"
 	"vibe-ddd-golang/internal/application/order/entity"
-	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	"vibe-ddd-golang/internal/common/params"
 	database "vibe-ddd-golang/internal/pkg/db"
 
@@ -181,13 +180,6 @@ func (r *orderRepository) List(
 	}
 	if filter.Status != "" {
 		query = query.Where("status = ?", filter.Status)
-	}
-	if filter.Phone != "" {
-		accounts := r.db.WithContext(ctx).
-			Model(&userEntity.User{}).
-			Select("id").
-			Where("phone = ?", filter.Phone)
-		query = query.Where("account_id IN (?)", accounts)
 	}
 
 	var total int64

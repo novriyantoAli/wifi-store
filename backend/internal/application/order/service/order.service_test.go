@@ -14,6 +14,7 @@ import (
 	"vibe-ddd-golang/internal/application/order/repository"
 	"vibe-ddd-golang/internal/application/order/service"
 	provisioningService "vibe-ddd-golang/internal/application/provisioning/service"
+	userRepository "vibe-ddd-golang/internal/application/user/repository"
 	walletEntity "vibe-ddd-golang/internal/application/wallet/entity"
 	walletRepository "vibe-ddd-golang/internal/application/wallet/repository"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
@@ -180,6 +181,7 @@ func newHarnessWithOrders(
 	cfg.Marketplace.AdjustmentCap = 250000
 	orders := repository.NewOrderRepository(params.Params{MainDB: db}, logger)
 	ledger := walletRepository.NewLedgerRepository(params.Params{MainDB: db}, logger)
+	users := userRepository.NewUserRepository(params.Params{MainDB: db}, logger)
 	wallets := walletService.NewWalletService(ledger, db, cfg, logger)
 
 	catalog := &fakeCatalog{quote: defaultQuote()}
@@ -197,6 +199,7 @@ func newHarnessWithOrders(
 		providers,
 		sessions,
 		provision,
+		service.NewAccountGateway(users),
 		cfg,
 		db,
 		logger,

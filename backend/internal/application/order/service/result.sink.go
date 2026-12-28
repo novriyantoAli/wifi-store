@@ -78,7 +78,7 @@ func (s *resultSink) Applied(ctx context.Context, outcome provisioningService.Ou
 			return notAwaiting()
 		}
 		_, moved, err := s.move(txCtx, order, []entity.OrderStatus{order.Status},
-			entity.OrderStatusActive, "", "provider applied credential")
+			entity.OrderStatusActive, "", appliedNote(outcome.Reason))
 		if err != nil {
 			return err
 		}
@@ -221,6 +221,14 @@ func awaitingNote(reason string) string {
 		return "dispatched; awaiting provider acknowledgement"
 	}
 	return "provider unavailable: " + truncateNote(reason)
+}
+
+func appliedNote(reason string) string {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return "provider applied credential"
+	}
+	return "provider applied credential: " + truncateNote(reason)
 }
 
 func rejectionNote(reason string) string {

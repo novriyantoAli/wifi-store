@@ -12,6 +12,7 @@ import (
 	providerService "vibe-ddd-golang/internal/application/provider/service"
 	provisioningService "vibe-ddd-golang/internal/application/provisioning/service"
 	storeService "vibe-ddd-golang/internal/application/store/service"
+	userRepository "vibe-ddd-golang/internal/application/user/repository"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
 	"vibe-ddd-golang/internal/application/wallet/wallettest"
 	"vibe-ddd-golang/internal/config"
@@ -43,6 +44,7 @@ func TestModule_BuildsGraph(t *testing.T) {
 			func() catalogService.CatalogService { return new(testutil.MockCatalogService) },
 			func() providerService.ProviderService { return new(testutil.MockProviderService) },
 			func() storeService.StoreService { return new(testutil.MockStoreService) },
+			func() userRepository.UserRepository { return new(testutil.MockUserRepository) },
 			func() provisioningService.ProvisioningService {
 				return &testutil.MockProvisioningService{}
 			},

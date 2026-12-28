@@ -134,7 +134,7 @@ func TestOrderTimeline_VisibleToOwnerAndCustomerService(t *testing.T) {
 	assert.Equal(t, "provisioning", ownerView.Timeline[1].Status)
 	assert.Contains(t, ownerView.Timeline[1].Note, "router unreachable")
 	assert.Equal(t, "active", ownerView.Timeline[2].Status)
-	assert.Equal(t, "provider applied credential", ownerView.Timeline[2].Note)
+	assert.Equal(t, "provider applied credential: accepted", ownerView.Timeline[2].Note)
 	for _, entry := range ownerView.Timeline {
 		assert.False(t, entry.At.IsZero(), "every timeline row carries its timestamp")
 	}
@@ -224,10 +224,13 @@ func TestOrderList_ScopesToOwnerAndPaginates(t *testing.T) {
 	clamped, err := h.svc.List(ctx, testAccount, &dto.OrderListQuery{Page: -1, PageSize: 1000})
 	require.NoError(t, err)
 	assert.Equal(t, 1, clamped.Meta.Page)
-	assert.Equal(t, maxPageSizeForTest, clamped.Meta.PageSize)
-}
+	assert.Equal(t, 100, clamped.Meta.PageSize)
 
-const maxPageSizeForTest = 100
+	zero, err := h.svc.List(ctx, 0, &dto.OrderListQuery{})
+	require.NoError(t, err)
+	assert.Empty(t, zero.Items)
+	assert.Zero(t, zero.Meta.Total)
+}
 
 // API-CS-001: Customer Service searches across Accounts by account, Provider,
 // exact phone, and status.
@@ -314,6 +317,18 @@ func TestOrderRefund_WritesReversalEntry(t *testing.T) {
 	assert.Equal(t, walletEntity.KindReversal, after[1].Kind)
 	assert.Equal(t, int64(-5000), after[1].Amount, "the reversal equals the base price earning")
 	assert.Equal(t, order.ID, after[1].ReferenceID)
+	require.NotNil(t, after[1].ActorID)
+	assert.Equal(t, uint(99), *after[1].ActorID, "the operator is recorded on the reversal")
+
+	refunds := 0
+	for _, entry := range h.entries(t, testAccount) {
+		if entry.Kind == walletEntity.KindRefund {
+			refunds++
+			require.NotNil(t, entry.ActorID)
+			assert.Equal(t, uint(99), *entry.ActorID, "the operator is recorded on the refund")
+		}
+	}
+	assert.Equal(t, 1, refunds)
 
 	balance := h.providerBalance(t)
 	assert.Zero(t, balance.Available)
@@ -350,8 +365,8 @@ func TestOrderRefund_RepeatIsIdempotent(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, second.Refunded)
 	assert.Equal(t, entity.OrderStatusRejected.String(), second.Status)
-	assert.Equal(t, len(h.providerEntries(t, testProviderID)), 2)
-	assert.Equal(t, h.count(t, &entity.OrderEvent{}), int64(3),
+	assert.Len(t, h.providerEntries(t, testProviderID), 2)
+	assert.Equal(t, int64(3), h.count(t, &entity.OrderEvent{}),
 		"paid, active, and one refund row only")
 }
 
@@ -387,6 +402,9 @@ func TestOrderRefund_RefusesIneligibleOrders(t *testing.T) {
 	h.catalog.quote.Snapshot.BasePrice = 20000
 	h.catalog.quote.Snapshot.FinalPrice = 25000
 	expensive := h.checkout(t, testAccount, "refund-expensive")
+	_, err = h.svc.Refund(ctx, 99, userEntity.UserRoleCustomerService, expensive.ID,
+		&dto.RefundRequest{Reason: "above the cap and paid"})
+	assertCode(t, err, enum.CodeConflict)
 	h.setOrderStatus(t, expensive.ID, entity.OrderStatusActive)
 	_, err = h.svc.Refund(ctx, 99, userEntity.UserRoleCustomerService, expensive.ID,
 		&dto.RefundRequest{Reason: "above the cap"})

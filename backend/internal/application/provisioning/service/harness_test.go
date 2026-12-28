@@ -23,6 +23,7 @@ import (
 	storeEntity "vibe-ddd-golang/internal/application/store/entity"
 	storeRepo "vibe-ddd-golang/internal/application/store/repository"
 	storeService "vibe-ddd-golang/internal/application/store/service"
+	userRepo "vibe-ddd-golang/internal/application/user/repository"
 	walletEntity "vibe-ddd-golang/internal/application/wallet/entity"
 	walletRepo "vibe-ddd-golang/internal/application/wallet/repository"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
@@ -217,6 +218,7 @@ func newHarnessWith(t *testing.T, logger *zap.Logger) *harness {
 
 	p := params.Params{MainDB: db}
 	orders := orderRepo.NewOrderRepository(p, logger)
+	users := userRepo.NewUserRepository(p, logger)
 	ledger := walletRepo.NewLedgerRepository(p, logger)
 	wallets := walletService.NewWalletService(ledger, db, cfg, logger)
 	creds := credRepo.NewCredentialRepository(p, logger)
@@ -246,7 +248,8 @@ func newHarnessWith(t *testing.T, logger *zap.Logger) *harness {
 	gateway := orderService.NewProvisioningGateway(prov)
 	orderSvc := orderService.NewOrderService(
 		orders, orderService.NewWalletGateway(wallets), catalog,
-		stubSellable{}, stubSessions{mac: testMAC}, gateway, cfg, db, logger)
+		stubSellable{}, stubSessions{mac: testMAC}, gateway,
+		orderService.NewAccountGateway(users), cfg, db, logger)
 	orderGateway := orderService.NewStoreOrderGateway(orders, catalog, gateway)
 	store := storeService.NewStoreService(
 		storeSessions, storeService.NewProviderLookup(providersRepo), orderGateway, cfg,

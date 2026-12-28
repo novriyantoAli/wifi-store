@@ -285,6 +285,9 @@ func (h *OrderHandler) Refund(c *gin.Context) {
 		response.Render(c, response.NewBadRequestException("Invalid request body").WithCause(err))
 		return
 	}
+	if err := response.Validate(c, &req); err != nil {
+		return
+	}
 
 	res, err := h.service.Refund(
 		c.Request.Context(), p.UserID, userEntity.UserRole(p.Role), id, &req)
@@ -293,10 +296,14 @@ func (h *OrderHandler) Refund(c *gin.Context) {
 		return
 	}
 
+	message := "Order refunded."
+	if !res.Refunded {
+		message = "Order already refunded."
+	}
 	response.Send(c, &types.Response{
 		HTTPStatus: http.StatusOK,
 		Code:       enum.CodeOK,
-		Message:    "Order refunded.",
+		Message:    message,
 		Data:       res,
 	})
 }

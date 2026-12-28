@@ -43,6 +43,9 @@ type RefundInput struct {
 	AccountID   uint
 	ReferenceID uint
 	Memo        string
+	// ActorID is the operator who ordered the refund; nil for a system refund
+	// such as a definitive provisioning rejection.
+	ActorID *uint
 }
 
 // CreditInput is the acknowledgement seam: one Order the Provider accepted earns
@@ -80,6 +83,8 @@ type ReverseInput struct {
 	ProviderID uint
 	OrderID    uint
 	Memo       string
+	// ActorID is the operator who ordered the refund, recorded on the reversal.
+	ActorID *uint
 }
 
 // ReverseResult reports the Provider reversal and the balance after it.
@@ -90,7 +95,6 @@ type ReverseResult struct {
 	ReversedAmount int64
 	Balance        int64
 	Reversed       bool
-	Entry          *dto.WalletEntry
 }
 
 // WalletService owns the append-only ledger. It never stores a balance; every
@@ -228,6 +232,7 @@ func (s *walletService) Refund(
 				ReferenceType: entity.ReferenceTypeOrder,
 				ReferenceID:   req.ReferenceID,
 				Memo:          req.Memo,
+				ActorID:       req.ActorID,
 			}, nil
 		})
 	if err != nil {
@@ -328,6 +333,7 @@ func (s *walletService) Reverse(
 				ReferenceType: entity.ReferenceTypeOrder,
 				ReferenceID:   req.OrderID,
 				Memo:          req.Memo,
+				ActorID:       req.ActorID,
 			}, nil
 		})
 	if err != nil {
@@ -338,8 +344,6 @@ func (s *walletService) Reverse(
 	if entry != nil {
 		res.Reversed = true
 		res.ReversedAmount = -entry.Amount
-		projected := entryResponse(entry)
-		res.Entry = &projected
 	}
 	return res, nil
 }
@@ -371,15 +375,15 @@ func validateMovementSource(noun, ownerNoun string, ownerID, referenceID uint) e
 	return nil
 }
 
-// move is the one money-movement path a debit, a refund, and a Provider earning
-// credit share: lock the owner's ledger rows, read the balance, let prepare build
-// the entry, refuse a movement that would overdraw the Wallet, append the entry,
-// and report the balance - all inside the caller's transaction. The entry's amount
-// decides the shortfall test (a negative entry may not overdraw), so a credit or a
-// refund cannot fire it, and prepare runs under the lock so a movement reads what
-// it reverses in the same statement sequence that writes its counterpart.
+// move is the one money-movement path a debit, a refund, a Provider earning, and a
+// reversal share: lock the owner's ledger rows, read the balance, let prepare build
+// the entry, enforce the shortfall policy the caller passes, append the entry, and
+// report the balance - all inside the caller's transaction. reserveOverdraw is true
+// only for a Wallet debit; a Provider reversal may take its balance negative
+// (ADR 0004). prepare runs under the lock so a movement reads what it reverses in
+// the same statement sequence that writes its counterpart.
 func (s *walletService) move(
-	ctx context.Context, owner entity.LedgerOwner, noun string, refuseOverdraw bool,
+	ctx context.Context, owner entity.LedgerOwner, noun string, reserveOverdraw bool,
 	prepare func(ctx context.Context) (*entity.LedgerEntry, error),
 ) (*entity.LedgerEntry, int64, error) {
 	var entry *entity.LedgerEntry
@@ -400,12 +404,7 @@ func (s *walletService) move(
 		if err != nil {
 			return err
 		}
-		if entry == nil {
-			// Nothing to move (a reversal of an uncredited Order).
-			balance = current
-			return nil
-		}
-		if refuseOverdraw && entry.Amount < 0 && current < -entry.Amount {
+		if reserveOverdraw && entry.Amount < 0 && current < -entry.Amount {
 			return response.NewInsufficientBalanceException("wallet balance is insufficient")
 		}
 		if err := s.repo.Create(ctx, entry); err != nil {

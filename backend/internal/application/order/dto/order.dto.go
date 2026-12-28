@@ -88,7 +88,6 @@ type OrderFilter struct {
 	AccountID  uint
 	ProviderID uint
 	Status     string
-	Phone      string
 	Page       int
 	PageSize   int
 }
