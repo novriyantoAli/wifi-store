@@ -5,7 +5,9 @@ import (
 	"errors"
 	"time"
 
+	"vibe-ddd-golang/internal/application/order/dto"
 	"vibe-ddd-golang/internal/application/order/entity"
+	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	"vibe-ddd-golang/internal/common/params"
 	database "vibe-ddd-golang/internal/pkg/db"
 
@@ -54,6 +56,10 @@ type OrderRepository interface {
 	// (AC-SETTLE-002). A paid Order stays pending through provisioning and a
 	// retry window that ran out, because a late acceptance can still earn it.
 	SumPendingBasePrice(ctx context.Context, providerID uint) (int64, error)
+	// List returns the Orders matching a normalized filter, newest first, with
+	// the total count before pagination. The service supplies any Account scope,
+	// so the repository cannot widen a caller's read by guessing one.
+	List(ctx context.Context, filter *dto.OrderFilter) ([]entity.Order, int64, error)
 	// ListTimeline returns the Order's events in the order they happened.
 	ListTimeline(ctx context.Context, orderID uint) ([]entity.OrderEvent, error)
 	// AppendEvent writes one timeline row. It joins the caller's transaction, so
@@ -66,12 +72,12 @@ type OrderRepository interface {
 	CancelIfPaid(
 		ctx context.Context, orderID, accountID uint, from entity.OrderStatus, at time.Time,
 	) error
-	// MoveProvisioning applies one provisioning transition the service decided
-	// on: it writes `to` while the stored status is one of `from`, and sets the
-	// failure kind when failureKind is not empty. It returns whether the move
-	// landed and, when it did not, the stored status, so the service can classify
-	// the miss (ADR 0008). It holds no transition rule of its own.
-	MoveProvisioning(
+	// MoveStatus applies one status transition the service decided on: it writes
+	// `to` while the stored status is one of `from`, and sets the failure kind when
+	// failureKind is not empty. It returns whether the move landed and, when it did
+	// not, the stored status, so the service can classify the miss (ADR 0008). It
+	// holds no transition rule of its own.
+	MoveStatus(
 		ctx context.Context, orderID uint, from []entity.OrderStatus, to entity.OrderStatus,
 		failureKind entity.FailureKind, at time.Time,
 	) (entity.OrderStatus, bool, error)
@@ -163,6 +169,43 @@ func (r *orderRepository) SumPendingBasePrice(
 	return total, nil
 }
 
+func (r *orderRepository) List(
+	ctx context.Context, filter *dto.OrderFilter,
+) ([]entity.Order, int64, error) {
+	query := r.db.WithContext(ctx).Model(&entity.Order{})
+	if filter.AccountID != 0 {
+		query = query.Where("account_id = ?", filter.AccountID)
+	}
+	if filter.ProviderID != 0 {
+		query = query.Where("provider_id = ?", filter.ProviderID)
+	}
+	if filter.Status != "" {
+		query = query.Where("status = ?", filter.Status)
+	}
+	if filter.Phone != "" {
+		accounts := r.db.WithContext(ctx).
+			Model(&userEntity.User{}).
+			Select("id").
+			Where("phone = ?", filter.Phone)
+		query = query.Where("account_id IN (?)", accounts)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var orders []entity.Order
+	err := query.
+		Order("id DESC").
+		Offset((filter.Page - 1) * filter.PageSize).
+		Limit(filter.PageSize).
+		Find(&orders).Error
+	if err != nil {
+		return nil, 0, err
+	}
+	return orders, total, nil
+}
+
 func (r *orderRepository) ListTimeline(
 	ctx context.Context, orderID uint,
 ) ([]entity.OrderEvent, error) {
@@ -205,7 +248,7 @@ func (r *orderRepository) CancelIfPaid(
 	return r.explainCancelMiss(ctx, orderID, accountID)
 }
 
-func (r *orderRepository) MoveProvisioning(
+func (r *orderRepository) MoveStatus(
 	ctx context.Context, orderID uint, from []entity.OrderStatus, to entity.OrderStatus,
 	failureKind entity.FailureKind, at time.Time,
 ) (entity.OrderStatus, bool, error) {

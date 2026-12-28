@@ -21,9 +21,10 @@ import (
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
 	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/common/params"
-	"vibe-ddd-golang/internal/config"
 	types "vibe-ddd-golang/internal/common/type"
+	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
+	"vibe-ddd-golang/internal/pkg/middleware"
 	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/gin-gonic/gin"
@@ -47,6 +48,12 @@ type checkoutStack struct {
 	authStack
 	orders orderRepository.OrderRepository
 	ledger walletRepository.LedgerRepository
+}
+
+type noMembership struct{}
+
+func (noMembership) ProviderIDForUser(context.Context, uint) (uint, error) {
+	return 0, middleware.ErrNoMembership
 }
 
 func setupCheckout(t *testing.T) checkoutStack {
@@ -89,11 +96,12 @@ func setupCheckout(t *testing.T) checkoutStack {
 		orders,
 		orderService.NewWalletGateway(wallets),
 		orderService.NewCatalogGateway(catalog),
-		orderService.NewProviderGateway(providers),
+		orderService.NewProviderGateway(providers, noMembership{}),
 		orderService.NewSessionGateway(sessions),
 		testutil.NoopProvisioningGateway{},
-		stack.db, log)
-	orderHandler.NewOrderHandler(svc, log).RegisterRoutes(stack.protected)
+		&config.Config{}, stack.db, log)
+	orderHandler.NewOrderHandler(svc, log).
+		RegisterRoutes(stack.protected, stack.protected.Group("/cs"))
 
 	return checkoutStack{authStack: stack, orders: orders, ledger: ledger}
 }

@@ -63,6 +63,10 @@ func TestSetupRoutes_MountsEveryDomain(t *testing.T) {
 
 		"POST /api/v1/orders",
 		"POST /api/v1/orders/:id/cancel",
+		"GET /api/v1/orders",
+		"GET /api/v1/orders/:id",
+		"GET /api/v1/cs/orders",
+		"POST /api/v1/cs/orders/:id/refund",
 
 		"GET /api/v1/provider/balance",
 		"GET /api/v1/provider/withdrawals",

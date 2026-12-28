@@ -52,13 +52,24 @@ func (f *fakeCatalog) Price(_ context.Context, _ uint) (*catalogDto.PriceQuote, 
 }
 
 type fakeProviders struct {
-	err   error
-	calls int
+	err            error
+	calls          int
+	memberProvider uint
+	memberErr      error
+	memberCalls    int
 }
 
 func (f *fakeProviders) Sellable(_ context.Context, _ uint) error {
 	f.calls++
 	return f.err
+}
+
+func (f *fakeProviders) MemberProviderID(_ context.Context, _ uint) (uint, error) {
+	f.memberCalls++
+	if f.memberErr != nil {
+		return 0, f.memberErr
+	}
+	return f.memberProvider, nil
 }
 
 type fakeSessions struct {
@@ -87,6 +98,7 @@ type fakeProvisioning struct {
 	onRelease  func(context.Context, uint) error
 	onRebind   func(context.Context, uint, string) error
 	credential func(context.Context, uint) (*provisioningService.CredentialView, error)
+	released   []uint
 }
 
 func (f *fakeProvisioning) Prepare(
@@ -108,6 +120,7 @@ func (f *fakeProvisioning) Dispatch(ctx context.Context, orderID uint) error {
 }
 
 func (f *fakeProvisioning) Release(ctx context.Context, orderID uint) error {
+	f.released = append(f.released, orderID)
 	if f.onRelease != nil {
 		return f.onRelease(ctx, orderID)
 	}
@@ -136,6 +149,8 @@ type harness struct {
 	svc       service.OrderService
 	orders    repository.OrderRepository
 	ledger    walletRepository.LedgerRepository
+	wallet    walletService.WalletService
+	cfg       *config.Config
 	catalog   *fakeCatalog
 	providers *fakeProviders
 	sessions  *fakeSessions
@@ -161,9 +176,11 @@ func newHarnessWithOrders(
 	require.NoError(t, testutil.PinSQLitePool(db.DB))
 
 	logger := testutil.NewSilentLogger()
+	cfg := &config.Config{}
+	cfg.Marketplace.AdjustmentCap = 250000
 	orders := repository.NewOrderRepository(params.Params{MainDB: db}, logger)
 	ledger := walletRepository.NewLedgerRepository(params.Params{MainDB: db}, logger)
-	wallets := walletService.NewWalletService(ledger, db, &config.Config{}, logger)
+	wallets := walletService.NewWalletService(ledger, db, cfg, logger)
 
 	catalog := &fakeCatalog{quote: defaultQuote()}
 	providers := &fakeProviders{}
@@ -180,6 +197,7 @@ func newHarnessWithOrders(
 		providers,
 		sessions,
 		provision,
+		cfg,
 		db,
 		logger,
 	)
@@ -188,6 +206,8 @@ func newHarnessWithOrders(
 		svc:       svc,
 		orders:    orders,
 		ledger:    ledger,
+		wallet:    wallets,
+		cfg:       cfg,
 		catalog:   catalog,
 		providers: providers,
 		sessions:  sessions,

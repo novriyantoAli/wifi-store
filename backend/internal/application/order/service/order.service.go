@@ -16,9 +16,12 @@ import (
 	providerService "vibe-ddd-golang/internal/application/provider/service"
 	provisioningService "vibe-ddd-golang/internal/application/provisioning/service"
 	storeService "vibe-ddd-golang/internal/application/store/service"
+	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
+	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/idempotency"
+	"vibe-ddd-golang/internal/pkg/middleware"
 	"vibe-ddd-golang/internal/pkg/response"
 
 	"go.uber.org/zap"
@@ -32,6 +35,7 @@ type WalletGateway interface {
 	Debit(ctx context.Context, req *walletService.DebitInput) (*walletService.DebitResult, error)
 	Refund(ctx context.Context, req *walletService.RefundInput) (*walletService.RefundResult, error)
 	Credit(ctx context.Context, req *walletService.CreditInput) (*walletService.CreditResult, error)
+	Reverse(ctx context.Context, req *walletService.ReverseInput) (*walletService.ReverseResult, error)
 }
 
 // CatalogGateway is the price quote read: the snapshot to store beside the live
@@ -46,6 +50,9 @@ type CatalogGateway interface {
 // none of the record.
 type ProviderGateway interface {
 	Sellable(ctx context.Context, providerID uint) error
+	// MemberProviderID resolves the Provider a Provider User acts for, from the
+	// membership table rather than the token (ADR 0006).
+	MemberProviderID(ctx context.Context, userID uint) (uint, error)
 }
 
 // SessionFacts is what checkout reads from the Captive Session it charges: the
@@ -69,10 +76,11 @@ func NewWalletGateway(svc walletService.WalletService) WalletGateway { return sv
 // NewCatalogGateway adapts the catalog service to the smaller interface above.
 func NewCatalogGateway(svc catalogService.CatalogService) CatalogGateway { return svc }
 
-// providerGateway adapts the provider service to the smaller interface above,
-// discarding the record checkout does not read.
+// providerGateway adapts the provider service and the membership scope resolver
+// to the smaller interface above, discarding the record checkout does not read.
 type providerGateway struct {
-	svc providerService.ProviderService
+	svc   providerService.ProviderService
+	scope middleware.ProviderScopeResolver
 }
 
 func (g providerGateway) Sellable(ctx context.Context, providerID uint) error {
@@ -80,9 +88,23 @@ func (g providerGateway) Sellable(ctx context.Context, providerID uint) error {
 	return err
 }
 
+func (g providerGateway) MemberProviderID(ctx context.Context, userID uint) (uint, error) {
+	providerID, err := g.scope.ProviderIDForUser(ctx, userID)
+	if err != nil {
+		if errors.Is(err, middleware.ErrNoMembership) {
+			return 0, response.NewForbiddenException("provider membership required")
+		}
+		return 0, response.NewInternalServerException(
+			"failed to resolve provider scope").WithCause(err)
+	}
+	return providerID, nil
+}
+
 // NewProviderGateway binds the adapter above for the fx graph.
-func NewProviderGateway(svc providerService.ProviderService) ProviderGateway {
-	return providerGateway{svc: svc}
+func NewProviderGateway(
+	svc providerService.ProviderService, scope middleware.ProviderScopeResolver,
+) ProviderGateway {
+	return providerGateway{svc: svc, scope: scope}
 }
 
 // sessionGateway adapts the store service to the smaller interface above, discarding
@@ -126,6 +148,23 @@ type OrderService interface {
 	Cancel(
 		ctx context.Context, accountID, orderID uint, req *dto.CancelRequest,
 	) (*dto.CancelResponse, error)
+	// Get is API-ORDER-003: the Order and its timeline, visible to its owner, the
+	// selling Provider's Users, Customer Service, and Admin.
+	Get(
+		ctx context.Context, actorID uint, role userEntity.UserRole, orderID uint,
+	) (*dto.OrderResponse, error)
+	// List is API-ORDER-004: only the owning Account's Orders.
+	List(
+		ctx context.Context, accountID uint, query *dto.OrderListQuery,
+	) (*dto.OrderListResponse, error)
+	// CsSearch is API-CS-001: Customer Service's cross-Account search.
+	CsSearch(ctx context.Context, query *dto.CsOrderSearchQuery) (*dto.OrderListResponse, error)
+	// Refund is API-CS-002: Customer Service or Admin returns an Order's money,
+	// reverses a credited earning, and records the reason on the timeline.
+	Refund(
+		ctx context.Context, actorID uint, role userEntity.UserRole, orderID uint,
+		req *dto.RefundRequest,
+	) (*dto.RefundResponse, error)
 }
 
 type orderService struct {
@@ -135,6 +174,7 @@ type orderService struct {
 	providers    ProviderGateway
 	sessions     SessionGateway
 	provisioning ProvisioningGateway
+	cfg          *config.Config
 	tx           database.Transactor
 	logger       *zap.Logger
 }
@@ -146,6 +186,7 @@ func NewOrderService(
 	providers ProviderGateway,
 	sessions SessionGateway,
 	provisioning ProvisioningGateway,
+	cfg *config.Config,
 	tx database.Transactor,
 	logger *zap.Logger,
 ) OrderService {
@@ -156,6 +197,7 @@ func NewOrderService(
 		providers:    providers,
 		sessions:     sessions,
 		provisioning: provisioning,
+		cfg:          cfg,
 		tx:           tx,
 		logger:       logger,
 	}
@@ -166,6 +208,10 @@ func NewOrderService(
 const (
 	maxCaptiveSessionLength = 32
 	maxCancelReasonLength   = 200
+	minRefundReasonLength   = 5
+	maxRefundReasonLength   = 300
+	defaultPageSize         = 10
+	maxPageSize             = 100
 )
 
 func (s *orderService) Checkout(
@@ -577,6 +623,266 @@ func renderOrder(
 		CreatedAt:        order.CreatedAt,
 		UpdatedAt:        order.UpdatedAt,
 	}
+}
+
+// Get is API-ORDER-003. Visibility follows the contract: the owner always sees
+// its Order, the selling Provider's Users see it, Customer Service and Admin see
+// it, a Provider User of another Provider is FORBIDDEN, and another Account's
+// Order is NOT_FOUND.
+func (s *orderService) Get(
+	ctx context.Context, actorID uint, role userEntity.UserRole, orderID uint,
+) (*dto.OrderResponse, error) {
+	order, err := s.readOrderByID(ctx, orderID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.authorizeRead(ctx, order, actorID, role); err != nil {
+		return nil, err
+	}
+	return s.renderStored(ctx, order)
+}
+
+func (s *orderService) authorizeRead(
+	ctx context.Context, order *entity.Order, actorID uint, role userEntity.UserRole,
+) error {
+	if order.AccountID == actorID {
+		return nil
+	}
+	switch role {
+	case userEntity.UserRoleAdmin, userEntity.UserRoleCustomerService:
+		return nil
+	case userEntity.UserRoleProvider:
+		providerID, err := s.providers.MemberProviderID(ctx, actorID)
+		if err != nil {
+			return err
+		}
+		if providerID != order.ProviderID {
+			return response.NewForbiddenException("order belongs to another provider")
+		}
+		return nil
+	default:
+		return response.NewNotFoundException("order not found")
+	}
+}
+
+// List is API-ORDER-004: the calling Account's Orders, newest first, optionally
+// filtered by status and paginated.
+func (s *orderService) List(
+	ctx context.Context, accountID uint, query *dto.OrderListQuery,
+) (*dto.OrderListResponse, error) {
+	var q dto.OrderListQuery
+	if query != nil {
+		q = *query
+	}
+	page, pageSize := normalizePage(q.Page, q.PageSize)
+	return s.listOrders(ctx, &dto.OrderFilter{
+		AccountID: accountID,
+		Status:    q.Status,
+		Page:      page,
+		PageSize:  pageSize,
+	})
+}
+
+// CsSearch is API-CS-001: Customer Service searches across Accounts by account,
+// Provider, exact phone, and status.
+func (s *orderService) CsSearch(
+	ctx context.Context, query *dto.CsOrderSearchQuery,
+) (*dto.OrderListResponse, error) {
+	var q dto.CsOrderSearchQuery
+	if query != nil {
+		q = *query
+	}
+	page, pageSize := normalizePage(q.Page, q.PageSize)
+	return s.listOrders(ctx, &dto.OrderFilter{
+		AccountID:  q.AccountID,
+		ProviderID: q.ProviderID,
+		Status:     q.Status,
+		Phone:      strings.TrimSpace(q.Phone),
+		Page:       page,
+		PageSize:   pageSize,
+	})
+}
+
+func (s *orderService) listOrders(
+	ctx context.Context, filter *dto.OrderFilter,
+) (*dto.OrderListResponse, error) {
+	orders, total, err := s.repo.List(ctx, filter)
+	if err != nil {
+		return nil, response.NewInternalServerException("failed to list orders").WithCause(err)
+	}
+	res := &dto.OrderListResponse{
+		Items: make([]dto.OrderResponse, 0, len(orders)),
+		Meta:  dto.PageMeta{Page: filter.Page, PageSize: filter.PageSize, Total: total},
+	}
+	for i := range orders {
+		rendered, err := s.renderStored(ctx, &orders[i])
+		if err != nil {
+			return nil, err
+		}
+		res.Items = append(res.Items, *rendered)
+	}
+	return res, nil
+}
+
+func normalizePage(page, pageSize int) (int, int) {
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = defaultPageSize
+	}
+	if pageSize > maxPageSize {
+		pageSize = maxPageSize
+	}
+	return page, pageSize
+}
+
+// Refund is API-CS-002. It validates the reason, enforces the Customer-Service
+// cap, and refunds the Wallet once while reversing a credited Provider earning.
+func (s *orderService) Refund(
+	ctx context.Context, actorID uint, role userEntity.UserRole, orderID uint,
+	req *dto.RefundRequest,
+) (*dto.RefundResponse, error) {
+	reason, err := validateRefund(req)
+	if err != nil {
+		return nil, err
+	}
+	order, err := s.readOrderByID(ctx, orderID)
+	if err != nil {
+		return nil, err
+	}
+	if answer, stored := storedRefundAnswer(order); stored {
+		return answer, nil
+	}
+	if role != userEntity.UserRoleAdmin && order.FinalPrice > s.adjustmentCap() {
+		return nil, response.NewForbiddenException("refund exceeds the customer service cap")
+	}
+	if !order.Status.Refundable() {
+		return nil, refundNotAllowed()
+	}
+
+	now := time.Now().UTC()
+	refunded, err := s.refundOrder(ctx, order, reason, now)
+	if err != nil {
+		if errors.Is(err, repository.ErrOrderGone) {
+			return nil, response.NewNotFoundException("order not found")
+		}
+		if errors.Is(err, repository.ErrOrderPreconditionChanged) {
+			current, readErr := s.readOrderByID(ctx, order.ID)
+			if readErr != nil {
+				return nil, readErr
+			}
+			if answer, stored := storedRefundAnswer(current); stored {
+				return answer, nil
+			}
+			return nil, refundNotAllowed()
+		}
+		return nil, mapServiceError(err, "failed to refund order")
+	}
+	s.logger.Info("Order refunded by customer service",
+		zap.Uint("order_id", order.ID),
+		zap.Uint("actor_id", actorID),
+		zap.String("role", role.String()))
+	return &dto.RefundResponse{
+		OrderID:  order.ID,
+		Status:   entity.OrderStatusRejected.String(),
+		Refunded: refunded,
+	}, nil
+}
+
+// storedRefundAnswer answers the states that need no write: rejected means the
+// Order already returned its money, so the repeat is a 200 with refunded false
+// (API-CS-002's idempotency). Paid and canceled are refused by the caller.
+func storedRefundAnswer(order *entity.Order) (*dto.RefundResponse, bool) {
+	if order.Status != entity.OrderStatusRejected {
+		return nil, false
+	}
+	return &dto.RefundResponse{
+		OrderID:  order.ID,
+		Status:   order.Status.String(),
+		Refunded: false,
+	}, true
+}
+
+func (s *orderService) refundOrder(
+	ctx context.Context, order *entity.Order, reason string, at time.Time,
+) (bool, error) {
+	refunded := false
+	err := s.tx.Transaction(ctx, func(txCtx context.Context) error {
+		_, moved, err := s.repo.MoveStatus(
+			txCtx, order.ID, entity.RefundableStatuses(),
+			entity.OrderStatusRejected, "", at)
+		if err != nil {
+			return err
+		}
+		if !moved {
+			return repository.ErrOrderPreconditionChanged
+		}
+		if _, err := s.wallet.Refund(txCtx, &walletService.RefundInput{
+			AccountID:   order.AccountID,
+			ReferenceID: order.ID,
+			Memo:        reason,
+		}); err != nil {
+			return err
+		}
+		if _, err := s.wallet.Reverse(txCtx, &walletService.ReverseInput{
+			ProviderID: order.ProviderID,
+			OrderID:    order.ID,
+			Memo:       reason,
+		}); err != nil {
+			return err
+		}
+		if err := s.provisioning.Release(txCtx, order.ID); err != nil {
+			return err
+		}
+		if err := s.repo.AppendEvent(txCtx, &entity.OrderEvent{
+			OrderID: order.ID,
+			Status:  entity.OrderStatusRejected,
+			Note:    reason,
+			At:      at,
+		}); err != nil {
+			return err
+		}
+		refunded = true
+		return nil
+	})
+	return refunded, err
+}
+
+func (s *orderService) readOrderByID(
+	ctx context.Context, orderID uint,
+) (*entity.Order, error) {
+	order, err := s.repo.GetByID(ctx, orderID)
+	if err != nil {
+		if database.IsNotFound(err) {
+			return nil, response.NewNotFoundException("order not found")
+		}
+		return nil, response.NewInternalServerException("failed to read order").WithCause(err)
+	}
+	return order, nil
+}
+
+func (s *orderService) adjustmentCap() int64 {
+	if s.cfg == nil {
+		return 0
+	}
+	return s.cfg.Marketplace.AdjustmentCap
+}
+
+func validateRefund(req *dto.RefundRequest) (string, error) {
+	if req == nil {
+		return "", response.NewBadRequestException("refund request is required")
+	}
+	reason := strings.TrimSpace(req.Reason)
+	length := utf8.RuneCountInString(reason)
+	if length < minRefundReasonLength || length > maxRefundReasonLength {
+		return "", response.NewBadRequestException("reason must be 5 to 300 characters")
+	}
+	return reason, nil
+}
+
+func refundNotAllowed() *response.AppError {
+	return response.NewConflictException("order is not refundable")
 }
 
 // mapServiceError preserves the AppErrors the wallet, catalog, provider, and

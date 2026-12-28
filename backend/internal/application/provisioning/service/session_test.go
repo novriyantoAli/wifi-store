@@ -69,7 +69,7 @@ func TestOrder_ExpiresAfterActivePeriod(t *testing.T) {
 	res := h.mustCheckout(testSessionID)
 	orderID := res.Order.ID
 
-	_, moved, err := h.orders.MoveProvisioning(context.Background(), orderID,
+	_, moved, err := h.orders.MoveStatus(context.Background(), orderID,
 		[]orderEntity.OrderStatus{orderEntity.OrderStatusActive},
 		orderEntity.OrderStatusExpired, "", h.now())
 	require.NoError(t, err)

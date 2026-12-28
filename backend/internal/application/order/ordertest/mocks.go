@@ -9,6 +9,7 @@ import (
 
 	orderDto "vibe-ddd-golang/internal/application/order/dto"
 	orderService "vibe-ddd-golang/internal/application/order/service"
+	userEntity "vibe-ddd-golang/internal/application/user/entity"
 
 	"github.com/stretchr/testify/mock"
 )
@@ -39,4 +40,45 @@ func (m *MockOrderService) Cancel(
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*orderDto.CancelResponse), args.Error(1)
+}
+
+func (m *MockOrderService) Get(
+	ctx context.Context, actorID uint, role userEntity.UserRole, orderID uint,
+) (*orderDto.OrderResponse, error) {
+	args := m.Called(ctx, actorID, role, orderID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*orderDto.OrderResponse), args.Error(1)
+}
+
+func (m *MockOrderService) List(
+	ctx context.Context, accountID uint, query *orderDto.OrderListQuery,
+) (*orderDto.OrderListResponse, error) {
+	args := m.Called(ctx, accountID, query)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*orderDto.OrderListResponse), args.Error(1)
+}
+
+func (m *MockOrderService) CsSearch(
+	ctx context.Context, query *orderDto.CsOrderSearchQuery,
+) (*orderDto.OrderListResponse, error) {
+	args := m.Called(ctx, query)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*orderDto.OrderListResponse), args.Error(1)
+}
+
+func (m *MockOrderService) Refund(
+	ctx context.Context, actorID uint, role userEntity.UserRole, orderID uint,
+	req *orderDto.RefundRequest,
+) (*orderDto.RefundResponse, error) {
+	args := m.Called(ctx, actorID, role, orderID, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*orderDto.RefundResponse), args.Error(1)
 }

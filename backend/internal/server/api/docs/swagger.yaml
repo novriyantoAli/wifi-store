@@ -218,6 +218,11 @@ definitions:
     required:
     - refresh_token
     type: object
+  dto.RefundRequest:
+    properties:
+      reason:
+        type: string
+    type: object
   dto.RegisterRequest:
     properties:
       email:
@@ -1052,6 +1057,113 @@ paths:
       summary: Re-bind a captive session to a new client address
       tags:
       - store
+  /cs/orders:
+    get:
+      description: |-
+        Customer Service searches Orders across Accounts by account, Provider, phone, and status.
+        Timeline rows include adapter answers and never a credential password.
+      parameters:
+      - description: Account ID filter
+        in: query
+        name: account_id
+        type: integer
+      - description: Provider ID filter
+        in: query
+        name: provider_id
+        type: integer
+      - description: Canonical phone number, exact match
+        in: query
+        name: phone
+        type: string
+      - description: Order status filter
+        in: query
+        name: status
+        type: string
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 10
+        description: Items per page
+        in: query
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Matching Orders with metadata
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Invalid query parameters
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "403":
+          description: Customer Service or Admin role required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
+      summary: Search Orders
+      tags:
+      - order
+  /cs/orders/{id}/refund:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Returns an Order's final price to its Wallet once, records the reason on the timeline,
+        and reverses any credited Provider earning. Repeating an already-refunded Order returns refunded: false.
+      parameters:
+      - description: Order ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Refund reason (5-300 characters)
+        in: body
+        name: refund
+        required: true
+        schema:
+          $ref: '#/definitions/dto.RefundRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Order refunded, or refunded is false on a repeat
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Invalid reason or path id
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "403":
+          description: Above the Customer-Service cap without Admin
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "404":
+          description: Order not found
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "409":
+          description: Order is not refundable
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
+      summary: Refund an Order
+      tags:
+      - order
   /healthz:
     get:
       produces:
@@ -1065,6 +1177,44 @@ paths:
       tags:
       - health
   /orders:
+    get:
+      description: Returns the authenticated Account's Orders, newest first, with
+        timeline rows.
+      parameters:
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 10
+        description: Items per page
+        in: query
+        name: page_size
+        type: integer
+      - description: Order status filter
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Own Orders with metadata
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Invalid query parameters
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
+      summary: List my Orders
+      tags:
+      - order
     post:
       consumes:
       - application/json
@@ -1122,6 +1272,45 @@ paths:
       security:
       - BearerAuth: []
       summary: Place an Order
+      tags:
+      - order
+  /orders/{id}:
+    get:
+      description: |-
+        Returns the Order and its timeline. Visible to its owner, the selling Provider's Users,
+        Customer Service, and Admin; never includes a credential password.
+      parameters:
+      - description: Order ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Order with timeline
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "400":
+          description: Invalid path id
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "401":
+          description: Authentication required
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "403":
+          description: Provider User of another Provider
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+        "404":
+          description: Order not found or owned by another Account
+          schema:
+            $ref: '#/definitions/types.ResponseAPI'
+      security:
+      - BearerAuth: []
+      summary: Read an Order
       tags:
       - order
   /orders/{id}/cancel:

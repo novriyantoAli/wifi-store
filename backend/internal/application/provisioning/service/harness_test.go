@@ -149,6 +149,10 @@ type stubSellable struct{ err error }
 
 func (s stubSellable) Sellable(context.Context, uint) error { return s.err }
 
+func (s stubSellable) MemberProviderID(context.Context, uint) (uint, error) {
+	return testProviderID, nil
+}
+
 type stubSessions struct {
 	mac string
 	err error
@@ -242,7 +246,7 @@ func newHarnessWith(t *testing.T, logger *zap.Logger) *harness {
 	gateway := orderService.NewProvisioningGateway(prov)
 	orderSvc := orderService.NewOrderService(
 		orders, orderService.NewWalletGateway(wallets), catalog,
-		stubSellable{}, stubSessions{mac: testMAC}, gateway, db, logger)
+		stubSellable{}, stubSessions{mac: testMAC}, gateway, cfg, db, logger)
 	orderGateway := orderService.NewStoreOrderGateway(orders, catalog, gateway)
 	store := storeService.NewStoreService(
 		storeSessions, storeService.NewProviderLookup(providersRepo), orderGateway, cfg,

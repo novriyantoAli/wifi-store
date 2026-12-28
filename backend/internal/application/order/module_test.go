@@ -14,7 +14,9 @@ import (
 	storeService "vibe-ddd-golang/internal/application/store/service"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
 	"vibe-ddd-golang/internal/application/wallet/wallettest"
+	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
+	"vibe-ddd-golang/internal/pkg/middleware"
 	"vibe-ddd-golang/internal/pkg/rabbitmq"
 	"vibe-ddd-golang/internal/pkg/redis"
 	"vibe-ddd-golang/internal/testutil"
@@ -23,6 +25,12 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 )
+
+type noMembership struct{}
+
+func (noMembership) ProviderIDForUser(context.Context, uint) (uint, error) {
+	return 0, middleware.ErrNoMembership
+}
 
 // TestModule_BuildsGraph catches fx wiring errors that compile fine: a service
 // parameter the module never binds fails here, not only in the booted API.
@@ -39,6 +47,8 @@ func TestModule_BuildsGraph(t *testing.T) {
 				return &testutil.MockProvisioningService{}
 			},
 			func() walletService.WalletService { return new(wallettest.MockWalletService) },
+			func() *config.Config { return &config.Config{} },
+			func() middleware.ProviderScopeResolver { return noMembership{} },
 			fx.Annotate(
 				func() context.Context { return context.Background() },
 				fx.ResultTags(`name:"app_context"`),

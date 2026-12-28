@@ -136,7 +136,7 @@ func (s *Server) SetupRoutes(router *gin.Engine) {
 		s.catalogHandler.RegisterRoutes(groups.public, groups.provider, groups.admin)
 		s.storeHandler.RegisterRoutes(groups.public)
 		s.walletHandler.RegisterRoutes(groups.protected)
-		s.orderHandler.RegisterRoutes(groups.protected)
+		s.orderHandler.RegisterRoutes(groups.protected, groups.customerService)
 		s.provisioning.RegisterRoutes(groups.public)
 		s.settlement.RegisterRoutes(groups.provider, groups.admin)
 	}

@@ -47,6 +47,30 @@ func UncreditedStatuses() []OrderStatus {
 	}
 }
 
+// Refundable reports whether Customer Service may refund this Order: it was
+// accepted past the pre-dispatch cancel window and has not already been
+// refunded. A paid Order is still cancellable by its owner and a canceled or
+// rejected Order has already returned the money (API-CS-002).
+func (s OrderStatus) Refundable() bool {
+	for _, candidate := range RefundableStatuses() {
+		if s == candidate {
+			return true
+		}
+	}
+	return false
+}
+
+// RefundableStatuses is the closed set above, built fresh so a caller cannot
+// mutate the vocabulary a query reads.
+func RefundableStatuses() []OrderStatus {
+	return []OrderStatus{
+		OrderStatusProvisioning,
+		OrderStatusActive,
+		OrderStatusExpired,
+		OrderStatusManualReview,
+	}
+}
+
 // FailureKind is why an Order stopped awaiting provisioning. It is written only
 // on the rejection path, so a support read can tell a Provider refusal from a
 // retry window that merely ran out (which writes no failure kind).

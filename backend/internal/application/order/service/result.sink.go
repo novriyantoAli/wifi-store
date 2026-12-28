@@ -181,7 +181,7 @@ func (s *resultSink) move(
 	ctx context.Context, order *entity.Order, from []entity.OrderStatus,
 	to entity.OrderStatus, failureKind entity.FailureKind, note string,
 ) (entity.OrderStatus, bool, error) {
-	current, moved, err := s.repo.MoveProvisioning(
+	current, moved, err := s.repo.MoveStatus(
 		ctx, order.ID, from, to, failureKind, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, repository.ErrOrderGone) {
