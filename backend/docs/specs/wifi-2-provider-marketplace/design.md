@@ -90,7 +90,9 @@ Rules this view enforces:
 - `order.service` is the only writer of `orders`, `order_events`, and the Wallet debit for checkout.
 - The acknowledgement handler in `provisioning` depends on `ResultSink`, registered by `order` in
   `providers.go`; `wallet` and `provider` are leaves. `settlement` reads the pending figure
-  through a port `order.Module` implements, asks `provider` for the withdrawable gate, and fills
+  through a port `order.Module` implements, answers the withdrawable gate from the Provider
+  aggregate (reading the Provider repository, because the Provider service embeds settlement's
+  balance read and depending on it would form a constructor cycle), and fills
   `provider.BalanceGateway`, so neither `provider` nor `order` imports `settlement`.
 - `store` reads the Order and asks for the credential binding through its own `OrderGateway`, which
   `order.Module` implements: `store` never imports `order`, and the credential-visible-while-active
