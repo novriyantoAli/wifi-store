@@ -10,69 +10,7 @@
 	<link rel="icon" type="image/svg+xml" href="./icon.svg" />
 	<link rel="stylesheet" href="./assets/style.css?v=21.3">
 	<title>PT KOPINETGO</title>
-	<script>
-		// The portal page stores nothing on the device (D10, AC-STORE-012). The
-		// vendor template script still reads document.cookie and localStorage for its
-		// decorative widgets, so make both inert before any script runs: cookie reads
-		// return empty, cookie writes are dropped, and web storage is an in-memory
-		// object that never reaches the device. The Captive Session id lives in the
-		// URL instead (ADR 0003).
-		(function () {
-			try {
-				Object.defineProperty(document, "cookie", {
-					configurable: true,
-					get: function () {
-						return "";
-					},
-					set: function () {}
-				});
-			} catch (error) {
-				// nothing else to do; the portal client never touches cookies
-			}
-			function memoryStorage() {
-				var data = {};
-				return {
-					getItem: function (key) {
-						return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null;
-					},
-					setItem: function (key, value) {
-						data[String(key)] = String(value);
-					},
-					removeItem: function (key) {
-						delete data[String(key)];
-					},
-					clear: function () {
-						data = {};
-					},
-					key: function (index) {
-						return Object.keys(data)[index] || null;
-					},
-					get length() {
-						return Object.keys(data).length;
-					}
-				};
-			}
-			var localStore = memoryStorage();
-			var sessionStore = memoryStorage();
-			try {
-				Object.defineProperty(window, "localStorage", {
-					configurable: true,
-					get: function () {
-						return localStore;
-					}
-				});
-				Object.defineProperty(window, "sessionStorage", {
-					configurable: true,
-					get: function () {
-						return sessionStore;
-					}
-				});
-			} catch (error) {
-				// engines that refuse the override keep their own storage; the portal
-				// client does not use it
-			}
-		})();
-	</script>
+	<script src="./assets/portal-storage.js?v=1"></script>
 </head>
 <!-- 
 	
@@ -508,7 +446,6 @@
 				return;
 			}
 			var messages = api.messages || {};
-			var config = client.config || {};
 
 			function cleanPlaceholder(value) {
 				var text = String(value == null ? "" : value).trim();
@@ -516,8 +453,8 @@
 			}
 
 			var router = {
-				chapId: window.routerClient ? window.routerClient.chapId : "",
-				chapChallenge: window.routerClient ? window.routerClient.chapChallenge : ""
+				chapId: cleanPlaceholder(window.routerClient && window.routerClient.chapId),
+				chapChallenge: cleanPlaceholder(window.routerClient && window.routerClient.chapChallenge)
 			};
 			var clientAddress = {
 				mac: cleanPlaceholder(window.routerClient && window.routerClient.mac),
@@ -556,7 +493,6 @@
 
 			var state = {
 				sessionId: "",
-				session: null,
 				token: "",
 				account: null,
 				wallet: null,
@@ -564,13 +500,22 @@
 				polling: null,
 				topupPolling: null,
 				credentialSubmitted: false,
-				pendingPhone: ""
+				pendingPhone: "",
+				orderKey: "",
+				orderKeyIntent: "",
+				topupKey: "",
+				topupKeyIntent: ""
 			};
 
 			function setHidden(el, hidden) {
 				if (el) {
 					el.classList.toggle("hidden", hidden);
 				}
+			}
+
+			function showPanel(name) {
+				setHidden(els.authPanel, name !== "auth");
+				setHidden(els.walletPanel, name !== "wallet");
 			}
 
 			function showMessage(text, isError) {
@@ -587,7 +532,7 @@
 				els.message.classList.toggle("portal-message--error", Boolean(isError));
 			}
 
-			function describeError(error) {
+			function describePortalError(error) {
 				if (!error) {
 					return "Terjadi kesalahan. Coba lagi.";
 				}
@@ -619,7 +564,7 @@
 			}
 
 			// --- Captive Session status (API-STORE-003) ---
-			function renderStatus(session) {
+			function renderSession(session) {
 				if (!els.status) {
 					return null;
 				}
@@ -629,6 +574,27 @@
 						autoLogin(credential);
 					}
 				});
+			}
+
+			function dropSession(message) {
+				if (state.polling) {
+					state.polling.stop();
+					state.polling = null;
+				}
+				writeSessionIdToUrl("");
+				state.sessionId = "";
+				state.credentialSubmitted = false;
+				state.orderKey = "";
+				state.orderKeyIntent = "";
+				showMessage(message, true);
+				if (els.status) {
+					els.status.classList.remove("hidden");
+					els.status.textContent = "";
+					var p = document.createElement("p");
+					p.className = "session-status__message session-status__message--expired";
+					p.textContent = message;
+					els.status.appendChild(p);
+				}
 			}
 
 			function startPolling() {
@@ -641,31 +607,25 @@
 				state.polling = client.startStatusPolling(state.sessionId, {
 					document: document,
 					onStatus: function (session) {
-						state.session = session;
-						var result = renderStatus(session);
+						var result = renderSession(session);
 						if (session && session.order) {
-							showCheckout(false);
+							setHidden(els.checkout, true);
+							// The order exists: this intent is settled, and a terminal
+							// non-active Order leaves the Storefront open for a new purchase.
+							state.orderKey = "";
+							state.orderKeyIntent = "";
+							if (result && result.terminal && result.order.status !== "active") {
+								state.credentialSubmitted = false;
+							}
 						}
 						return !result || result.terminal !== true;
 					},
 					onExpired: function () {
-						writeSessionIdToUrl("");
-						state.sessionId = "";
-						showMessage(messages.sessionExpired, true);
-						if (els.status) {
-							els.status.classList.remove("hidden");
-							els.status.textContent = "";
-							var p = document.createElement("p");
-							p.className = "session-status__message session-status__message--expired";
-							p.textContent = messages.sessionExpired;
-							els.status.appendChild(p);
-						}
+						dropSession(messages.sessionExpired);
 					},
 					onError: function (error) {
 						if (error && error.code === "NOT_FOUND") {
-							writeSessionIdToUrl("");
-							state.sessionId = "";
-							showMessage(messages.sessionUnknown, true);
+							dropSession(messages.sessionUnknown);
 						}
 					}
 				});
@@ -676,10 +636,9 @@
 				if (!credential || state.credentialSubmitted) {
 					return;
 				}
-				state.credentialSubmitted = true;
 				var hashed = credential.password;
 				try {
-					hashed = client.hashPin(credential.password, router.chapId, router.chapChallenge);
+					hashed = client.chapHash(credential.password, router.chapId, router.chapChallenge);
 				} catch (error) {
 					hashed = credential.password;
 				}
@@ -687,6 +646,7 @@
 				if (hidden && hidden.username && hidden.password) {
 					hidden.username.value = credential.username;
 					hidden.password.value = hashed;
+					state.credentialSubmitted = true;
 					hidden.submit();
 					return;
 				}
@@ -699,13 +659,28 @@
 					passwordInput.value = credential.password;
 				}
 				if (typeof window.doLogin === "function") {
+					state.credentialSubmitted = true;
 					window.doLogin();
 				}
 			}
 
-			// --- checkout (API-STORE-003 order, API-ORDER-001, API-WALLET-001..003) ---
-			function showCheckout(visible) {
-				setHidden(els.checkout, !visible);
+			// --- checkout (API-ORDER-001, API-WALLET-001..003) ---
+			function orderKeyFor() {
+				var intent = String(state.product ? state.product.id : "") + ":" + state.sessionId;
+				if (state.orderKeyIntent !== intent || !state.orderKey) {
+					state.orderKeyIntent = intent;
+					state.orderKey = client.createIdempotencyKey("order");
+				}
+				return state.orderKey;
+			}
+
+			function topUpKeyFor(amount) {
+				var intent = String(amount);
+				if (state.topupKeyIntent !== intent || !state.topupKey) {
+					state.topupKeyIntent = intent;
+					state.topupKey = client.createIdempotencyKey("topup");
+				}
+				return state.topupKey;
 			}
 
 			function renderProductSummary() {
@@ -731,16 +706,14 @@
 
 			function chooseProduct(product) {
 				state.product = product;
-				showCheckout(true);
+				setHidden(els.checkout, false);
 				showMessage("");
 				renderProductSummary();
 				if (state.token) {
-					setHidden(els.authPanel, true);
-					setHidden(els.walletPanel, false);
+					showPanel("wallet");
 					refreshWallet();
 				} else {
-					setHidden(els.authPanel, false);
-					setHidden(els.walletPanel, true);
+					showPanel("auth");
 					showAuthTab("login");
 				}
 				if (els.checkout && typeof els.checkout.scrollIntoView === "function") {
@@ -768,8 +741,7 @@
 				var token = auth && auth.token ? auth.token : {};
 				state.token = token.access_token || "";
 				state.account = auth && auth.user ? auth.user : null;
-				setHidden(els.authPanel, true);
-				setHidden(els.walletPanel, false);
+				showPanel("wallet");
 				showMessage("");
 				refreshWallet();
 			}
@@ -808,7 +780,7 @@
 						return state.wallet;
 					},
 					function (error) {
-						showMessage(describeError(error), true);
+						showMessage(describePortalError(error), true);
 						return null;
 					}
 				);
@@ -823,15 +795,10 @@
 					els.payButton.disabled = true;
 				}
 				client
-					.submitOrder(
-						state.token,
-						state.product.id,
-						state.sessionId,
-						client.createIdempotencyKey("order")
-					)
+					.submitOrder(state.token, state.product.id, state.sessionId, orderKeyFor())
 					.then(
 						function () {
-							showCheckout(false);
+							setHidden(els.checkout, true);
 							startPolling();
 						},
 						function (error) {
@@ -842,20 +809,17 @@
 								return;
 							}
 							if (code === "CAPTIVE_SESSION_EXPIRED") {
-								writeSessionIdToUrl("");
-								state.sessionId = "";
-								showMessage(messages.sessionExpired, true);
+								dropSession(messages.sessionExpired);
 								return;
 							}
 							if (code === "UNAUTHORIZED") {
 								state.token = "";
-								setHidden(els.authPanel, false);
-								setHidden(els.walletPanel, true);
+								showPanel("auth");
 								showAuthTab("login");
 								showMessage("Sesi login berakhir. Silakan masuk kembali.", true);
 								return;
 							}
-							showMessage(describeError(error), true);
+							showMessage(describePortalError(error), true);
 							updatePayButton();
 						}
 					);
@@ -863,94 +827,46 @@
 
 			function stopTopUpPolling() {
 				if (state.topupPolling) {
-					state.topupPolling();
+					state.topupPolling.stop();
 					state.topupPolling = null;
 				}
 			}
 
 			function startTopUpPolling(reference) {
 				stopTopUpPolling();
-				var stopped = false;
-				var timer = null;
-
-				function schedule() {
-					if (stopped || document.hidden) {
-						return;
-					}
-					timer = setTimeout(tick, Number(config.statusPollIntervalMs) || 3000);
-				}
-
-				function tick() {
-					timer = null;
-					if (stopped || document.hidden) {
-						return;
-					}
-					client.readTopUp(state.token, reference).then(
-						function (topup) {
-							if (stopped) {
-								return;
-							}
-							var status = topup && topup.status ? topup.status : "pending";
-							if (status === "paid") {
-								stopped = true;
-								if (els.topupStatus) {
-									els.topupStatus.textContent = "Top-Up berhasil.";
-								}
-								setHidden(els.topupPanel, true);
-								refreshWallet();
-								return;
-							}
-							if (status === "expired") {
-								stopped = true;
-								if (els.topupStatus) {
-									els.topupStatus.textContent = "QR kedaluwarsa. Buat QR baru.";
-								}
-								return;
-							}
+				state.topupPolling = client.startTopUpPolling(state.token, reference, {
+					document: document,
+					onTopUp: function (topup) {
+						var status = topup && topup.status ? topup.status : "pending";
+						if (status === "paid") {
 							if (els.topupStatus) {
-								els.topupStatus.textContent = "Menunggu pembayaran...";
+								els.topupStatus.textContent = "Top-Up berhasil.";
 							}
-							schedule();
-						},
-						function (error) {
-							if (stopped) {
-								return;
-							}
-							if (error && error.code === "NOT_FOUND") {
-								stopped = true;
-								return;
-							}
-							schedule();
+							setHidden(els.topupPanel, true);
+							state.topupKey = "";
+							state.topupKeyIntent = "";
+							refreshWallet();
+							return false;
 						}
-					);
-				}
-
-				function onVisibility() {
-					if (stopped) {
-						return;
-					}
-					if (document.hidden) {
-						if (timer) {
-							clearTimeout(timer);
+						if (status === "expired") {
+							if (els.topupStatus) {
+								els.topupStatus.textContent = "QR kedaluwarsa. Buat QR baru.";
+							}
+							state.topupKey = "";
+							state.topupKeyIntent = "";
+							return false;
 						}
-						timer = null;
-						return;
+						if (els.topupStatus) {
+							els.topupStatus.textContent = "Menunggu pembayaran...";
+						}
+						return true;
+					},
+					onError: function (error) {
+						if (els.topupStatus) {
+							els.topupStatus.textContent = describePortalError(error);
+						}
 					}
-					if (!timer) {
-						tick();
-					}
-				}
-
-				document.addEventListener("visibilitychange", onVisibility);
-				state.topupPolling = function () {
-					stopped = true;
-					if (timer) {
-						clearTimeout(timer);
-					}
-					timer = null;
-					document.removeEventListener("visibilitychange", onVisibility);
-				};
-				schedule();
+				});
 			}
 
 			function requestTopUp() {
@@ -963,7 +879,7 @@
 					return;
 				}
 				showMessage("");
-				client.requestTopUp(state.token, amount, client.createIdempotencyKey("topup")).then(
+				client.requestTopUp(state.token, amount, topUpKeyFor(amount)).then(
 					function (topup) {
 						setHidden(els.topupPanel, false);
 						try {
@@ -971,7 +887,7 @@
 								label: "QR Top-Up " + api.formatPrice(topup.amount, topup.currency)
 							});
 						} catch (error) {
-							showMessage("QR tidak dapat ditampilkan: " + describeError(error), true);
+							showMessage("QR tidak dapat ditampilkan: " + describePortalError(error), true);
 							return;
 						}
 						if (els.topupStatus) {
@@ -984,7 +900,7 @@
 						startTopUpPolling(topup.reference);
 					},
 					function (error) {
-						showMessage(describeError(error), true);
+						showMessage(describePortalError(error), true);
 					}
 				);
 			}
@@ -1004,7 +920,7 @@
 				showAuthTab("register");
 			});
 			on("checkoutClose", "click", function () {
-				showCheckout(false);
+				setHidden(els.checkout, true);
 				stopTopUpPolling();
 			});
 
@@ -1014,7 +930,7 @@
 				var password = els.loginPassword ? String(els.loginPassword.value || "") : "";
 				showMessage("");
 				client.loginAccount(phone, password).then(onAuthenticated, function (error) {
-					showMessage(describeError(error), true);
+					showMessage(describePortalError(error), true);
 				});
 			});
 
@@ -1030,14 +946,12 @@
 					function (registered) {
 						state.pendingPhone = (registered && registered.phone) || input.phone;
 						if (els.otpHint) {
-							els.otpHint.textContent = registered && registered.dev_otp
-								? "Kode OTP (dev): " + registered.dev_otp
-								: "Masukkan kode OTP yang dikirim lewat SMS.";
+							els.otpHint.textContent = "Masukkan kode OTP yang dikirim lewat SMS.";
 						}
 						showAuthTab("otp");
 					},
 					function (error) {
-						showMessage(describeError(error), true);
+						showMessage(describePortalError(error), true);
 					}
 				);
 			});
@@ -1047,21 +961,19 @@
 				var otp = els.otpCode ? String(els.otpCode.value || "").trim() : "";
 				showMessage("");
 				client.verifyRegistration({ phone: state.pendingPhone, otp: otp }).then(onAuthenticated, function (error) {
-					showMessage(describeError(error), true);
+					showMessage(describePortalError(error), true);
 				});
 			});
 
 			on("otpResend", "click", function () {
 				client.resendRegistrationOTP(state.pendingPhone).then(
-					function (sent) {
+					function () {
 						if (els.otpHint) {
-							els.otpHint.textContent = sent && sent.dev_otp
-								? "Kode OTP (dev): " + sent.dev_otp
-								: "Kode OTP baru telah dikirim.";
+							els.otpHint.textContent = "Kode OTP baru telah dikirim.";
 						}
 					},
 					function (error) {
-						showMessage(describeError(error), true);
+						showMessage(describePortalError(error), true);
 					}
 				);
 			});
@@ -1078,7 +990,7 @@
 					els.storefront.classList.remove("hidden");
 					client.loadStorefront(els.storefront, { onBuy: chooseProduct });
 				}
-				renderStatus({ order: null });
+				renderSession({ order: null });
 
 				var existing = sessionIdFromUrl();
 				var ready;
@@ -1118,7 +1030,7 @@
 						if (error && error.code === "config_missing") {
 							return;
 						}
-						showMessage(describeError(error), true);
+						showMessage(describePortalError(error), true);
 					}
 				);
 			}

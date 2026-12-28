@@ -5,7 +5,7 @@
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Design**: [design.md](design.md)
 - **Requirements revision**: 2
-- **Contract revision**: 18
+- **Contract revision**: 19
 - **Design revision**: 9
 - **Requirements status**: Approved
 - **Contract status**: Approved

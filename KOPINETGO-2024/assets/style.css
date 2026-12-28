@@ -49,8 +49,9 @@
 @keyframes package-loading{0%,100%{opacity:1}50%{opacity:.55}}
 @media (prefers-reduced-motion:reduce){.package-status--loading{animation:none}.package-card,.package-card__buy{transition:none}.package-card:hover{transform:none}}
 
-/* Storefront, Captive Session status, and in-page checkout. Same palette as the
-   Package list above: a deployment rethemes the whole portal from :root. */
+/* Storefront, Captive Session status, and in-page checkout. The surfaces, pills,
+   and buttons use the Package list's :root variables; white card inputs, the
+   error red, and the active/notice tints stay fixed because they carry state. */
 .storefront-notice{margin:0;padding:.625rem .875rem;border:1px solid rgba(185,28,28,.25);border-radius:1rem;background:rgba(254,226,226,.7);color:#b91c1c;font-size:.875rem;line-height:1.25rem}
 .package-card__spec{display:inline-flex;align-items:center;gap:.375rem;padding:.25rem .625rem;border-radius:9999px;background:var(--pkg-pill);color:var(--pkg-muted);font-size:.75rem;line-height:1rem;font-weight:600}
 .package-card__spec-label{color:var(--pkg-strong);opacity:.7}

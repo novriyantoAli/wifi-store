@@ -1,14 +1,16 @@
 // @ts-check
 /**
- * Voucher client — the single client-side seam for the voucher purchase flow.
+ * Portal client — the single client-side seam for the Storefront, Captive
+ * Session, and checkout flow.
  *
- * This is the only module the Login Page talks to for anything voucher related.
- * It is deliberately transport/DOM agnostic: `fetch`, `md5`, `document` and the
- * navigation/submit hooks are injectable so every behavior can be exercised at
- * this boundary without reaching into RouterOS internals or the page markup.
+ * This is the only module the Login Page talks to for Storefront Products,
+ * Captive Sessions, Wallet Top-Ups, Orders, the local QR renderer, and the
+ * RouterOS Hotspot Login form. It is deliberately transport/DOM agnostic:
+ * `fetch`, `md5`, `document`, the QR encoder and the submit hook are injectable
+ * so every behavior can be exercised at this boundary without reaching into
+ * RouterOS internals or the page markup.
  *
- * Loaded as a classic script on the Login Page (sets `window.VoucherClient`),
- * and as a CommonJS module by the test harness.
+ * Loaded as a classic script on the Login Page (sets `window.VoucherClient`).
  */
 (function (root, factory) {
   var api = factory();
@@ -27,7 +29,7 @@
    * @property {string} backendBaseUrl Base URL of the backend API, including the /api/v1 prefix.
    * @property {string} providerKey Storefront Key of the Provider this page serves.
    * @property {string} storefrontPath Path of the public Storefront endpoint (/storefront/<providerKey>).
-   * @property {number} statusPollIntervalMs Interval between Captive Session status reads.
+   * @property {number} pollIntervalMs Interval between Captive Session status and Top-Up reads.
    */
 
   /**
@@ -66,7 +68,7 @@
     backendBaseUrl: "",
     providerKey: "",
     storefrontPath: "",
-    statusPollIntervalMs: 3000,
+    pollIntervalMs: 3000,
   };
 
   /**
@@ -427,12 +429,6 @@
    * @param {Partial<VoucherConfig>} [overrides]
    * @returns {VoucherConfig}
    */
-  /**
-   * Merge defaults, the deployment config and explicit overrides into one
-   * normalized, immutable config object.
-   * @param {Partial<VoucherConfig>} [overrides]
-   * @returns {VoucherConfig}
-   */
   function resolveConfig(overrides) {
     /** @type {Record<string, any>} */
     var merged = {};
@@ -450,10 +446,10 @@
     merged.providerKey = merged.providerKey == null ? "" : String(merged.providerKey).trim();
     var derivedStorefront = merged.providerKey ? "/storefront/" + merged.providerKey : "";
     merged.storefrontPath = normalizePath(merged.storefrontPath || derivedStorefront, "");
-    merged.statusPollIntervalMs =
-      Number(merged.statusPollIntervalMs) > 0
-        ? Number(merged.statusPollIntervalMs)
-        : DEFAULT_CONFIG.statusPollIntervalMs;
+    merged.pollIntervalMs =
+      Number(merged.pollIntervalMs) > 0
+        ? Number(merged.pollIntervalMs)
+        : DEFAULT_CONFIG.pollIntervalMs;
 
     return Object.freeze(/** @type {VoucherConfig} */ (merged));
   }
@@ -503,6 +499,19 @@
     grouped = digits + grouped;
     var symbol = !currency || String(currency) === "IDR" ? "Rp " : String(currency) + " ";
     return sign + symbol + grouped;
+  }
+
+  /**
+   * The router-reported client address, trimmed and shaped for API-STORE-002/004.
+   * @param {{mac?: unknown, ip?: unknown}|null|undefined} client
+   * @returns {{mac: string, ip: string}}
+   */
+  function normalizeClientAddress(client) {
+    var value = client || {};
+    return {
+      mac: String(value.mac || "").trim(),
+      ip: String(value.ip || "").trim(),
+    };
   }
 
   /**
@@ -1007,7 +1016,7 @@
 
     /**
      * @param {StorefrontProduct} product
-     * @param {{onBuy?: (product: StorefrontProduct) => void, buyLabel?: string}} opts
+     * @param {{onBuy?: (product: StorefrontProduct) => void}} opts
      * @param {boolean} showBuy
      * @returns {Element}
      */
@@ -1036,7 +1045,7 @@
       }
 
       if (showBuy) {
-        var button = createTextElement("button", "package-card__buy", opts.buyLabel || "Beli");
+        var button = createTextElement("button", "package-card__buy", "Beli");
         button.setAttribute("type", "button");
         if (!product.purchasable) {
           button.setAttribute("disabled", "");
@@ -1063,7 +1072,7 @@
      * its buy button disabled (AC-STORE-004).
      * @param {Element|string} container
      * @param {Storefront|any} storefront
-     * @param {{onBuy?: (product: StorefrontProduct) => void, buyLabel?: string, showBuy?: boolean}} [options]
+     * @param {{onBuy?: (product: StorefrontProduct) => void, showBuy?: boolean}} [options]
      * @returns {Element}
      */
     function renderStorefront(container, storefront, options) {
@@ -1104,7 +1113,7 @@
      * Load and render the Storefront. A failed fetch never rejects: it degrades
      * to an error state so the rest of the Login Page keeps working.
      * @param {Element|string} container
-     * @param {{onBuy?: (product: StorefrontProduct) => void, buyLabel?: string, showBuy?: boolean}} [options]
+     * @param {{onBuy?: (product: StorefrontProduct) => void, showBuy?: boolean}} [options]
      * @returns {Promise<{status: "success"|"empty"|"error", storefront: (Storefront|null), error: (Error|null)}>}
      */
     function loadStorefront(container, options) {
@@ -1136,12 +1145,8 @@
       if (!config.providerKey) {
         return Promise.reject(new VoucherError("config_missing", MESSAGES.sessionMissing));
       }
-      var address = {
-        mac: String((client && client.mac) || "").trim(),
-        ip: String((client && client.ip) || "").trim(),
-      };
       return apiRequest("POST", "/captive-sessions", {
-        body: { provider_key: config.providerKey, client: address },
+        body: { provider_key: config.providerKey, client: normalizeClientAddress(client) },
       }).then(normalizeSession);
     }
 
@@ -1165,14 +1170,10 @@
      * @returns {Promise<{sessionId: string, rebindsRemaining: number}>}
      */
     function rebindSession(sessionId, client) {
-      var address = {
-        mac: String((client && client.mac) || "").trim(),
-        ip: String((client && client.ip) || "").trim(),
-      };
       return apiRequest(
         "POST",
         "/captive-sessions/" + encodeURIComponent(String(sessionId)) + "/rebind",
-        { body: { client: address } }
+        { body: { client: normalizeClientAddress(client) } }
       ).then(function (raw) {
         var value = raw || {};
         return {
@@ -1183,23 +1184,24 @@
     }
 
     /**
-     * Poll API-STORE-003 on an interval, pausing while the page is hidden and
-     * reading immediately when it becomes visible again. Background timers are
+     * The one interval loop behind Captive Session and Top-Up polling: immediate
+     * first read, one read in flight at a time, pause while the page is hidden,
+     * and a read immediately when it becomes visible again. Background timers are
      * throttled in captive sheets, so the visibility transition is the reliable
      * moment to refresh.
-     * @param {string} sessionId
+     * @param {() => Promise<any>} read
      * @param {{
      *   intervalMs?: number,
      *   document?: Document,
      *   setTimeout?: (fn: () => void, ms: number) => any,
      *   clearTimeout?: (handle: any) => void,
-     *   onStatus?: (status: any) => (boolean|void),
+     *   onResult?: (result: any) => (boolean|void),
      *   onExpired?: (error: any) => void,
      *   onError?: (error: any) => void,
      * }} [options]
      * @returns {{stop: () => void, isStopped: () => boolean}}
      */
-    function startStatusPolling(sessionId, options) {
+    function startPolling(read, options) {
       var opts = options || {};
       var visibilityDoc =
         opts.document || (typeof document !== "undefined" ? document : null);
@@ -1207,8 +1209,7 @@
         opts.setTimeout || (typeof setTimeout === "function" ? setTimeout : null);
       var cancel =
         opts.clearTimeout || (typeof clearTimeout === "function" ? clearTimeout : null);
-      var interval =
-        Number(opts.intervalMs) > 0 ? Number(opts.intervalMs) : config.statusPollIntervalMs;
+      var interval = Number(opts.intervalMs) > 0 ? Number(opts.intervalMs) : config.pollIntervalMs;
       var stopped = false;
       var timer = null;
       var inFlight = false;
@@ -1248,15 +1249,15 @@
           return;
         }
         inFlight = true;
-        readSession(sessionId).then(
-          function (status) {
+        read().then(
+          function (result) {
             inFlight = false;
             if (stopped) {
               return;
             }
             var keepGoing = true;
-            if (typeof opts.onStatus === "function") {
-              keepGoing = opts.onStatus(status) !== false;
+            if (typeof opts.onResult === "function") {
+              keepGoing = opts.onResult(result) !== false;
             }
             if (keepGoing === false) {
               stop();
@@ -1318,6 +1319,73 @@
           return stopped;
         },
       };
+    }
+
+    /**
+     * Poll API-STORE-003 on the shared interval loop; onStatus returns false to
+     * stop (a terminal Order or a delivered credential).
+     * @param {string} sessionId
+     * @param {{
+     *   intervalMs?: number,
+     *   document?: Document,
+     *   setTimeout?: (fn: () => void, ms: number) => any,
+     *   clearTimeout?: (handle: any) => void,
+     *   onStatus?: (status: any) => (boolean|void),
+     *   onExpired?: (error: any) => void,
+     *   onError?: (error: any) => void,
+     * }} [options]
+     * @returns {{stop: () => void, isStopped: () => boolean}}
+     */
+    function startStatusPolling(sessionId, options) {
+      var opts = options || {};
+      return startPolling(
+        function () {
+          return readSession(sessionId);
+        },
+        {
+          intervalMs: opts.intervalMs,
+          document: opts.document,
+          setTimeout: opts.setTimeout,
+          clearTimeout: opts.clearTimeout,
+          onResult: opts.onStatus,
+          onExpired: opts.onExpired,
+          onError: opts.onError,
+        }
+      );
+    }
+
+    /**
+     * Poll API-WALLET-003 while a Top-Up QR is on screen; onTopUp returns false to
+     * stop (paid or expired).
+     * @param {string} token
+     * @param {string} reference
+     * @param {{
+     *   intervalMs?: number,
+     *   document?: Document,
+     *   setTimeout?: (fn: () => void, ms: number) => any,
+     *   clearTimeout?: (handle: any) => void,
+     *   onTopUp?: (topup: any) => (boolean|void),
+     *   onExpired?: (error: any) => void,
+     *   onError?: (error: any) => void,
+     * }} [options]
+     * @returns {{stop: () => void, isStopped: () => boolean}}
+     */
+    function startTopUpPolling(token, reference, options) {
+      var opts = options || {};
+      return startPolling(
+        function () {
+          return readTopUp(token, reference);
+        },
+        {
+          intervalMs: opts.intervalMs,
+          document: opts.document,
+          setTimeout: opts.setTimeout,
+          clearTimeout: opts.clearTimeout,
+          onResult: opts.onTopUp,
+          onExpired: opts.onExpired,
+          onError: opts.onError,
+        }
+      );
     }
 
     /**
@@ -1535,6 +1603,9 @@
       if (!payload) {
         throw new VoucherError("missing_qr", "A QR payload is required");
       }
+      if (!doc || typeof doc.createElementNS !== "function") {
+        throw new VoucherError("document_unavailable", "A document is required to render a QR");
+      }
       var encode = opts.qrcode || qrFactory || globalQrEncoder();
       if (typeof encode !== "function") {
         throw new VoucherError("qrcode_unavailable", "No local QR encoder is available");
@@ -1615,18 +1686,19 @@
     }
 
     /**
-     * Hash a PIN for CHAP submission. Never returns the raw PIN.
-     * @param {string} pin
+     * Hash a Hotspot Credential secret for CHAP submission. Never returns the raw
+     * secret.
+     * @param {string} secret
      * @param {string} [chapId]
      * @param {string} [chapChallenge]
      * @returns {string}
      */
-    function hashPin(pin, chapId, chapChallenge) {
+    function chapHash(secret, chapId, chapChallenge) {
       var md5 = md5Impl || globalMd5();
       if (typeof md5 !== "function") {
         throw new VoucherError("md5_unavailable", "No MD5 implementation is available for CHAP hashing");
       }
-      return md5(String(chapId || "") + String(pin == null ? "" : pin) + String(chapChallenge || ""));
+      return md5(String(chapId || "") + String(secret == null ? "" : secret) + String(chapChallenge || ""));
     }
 
     /**
@@ -1649,7 +1721,7 @@
       var pair = descriptor.credentials(input);
       var payload = {
         username: String(pair.username),
-        password: hashPin(String(pair.password), input.chapId, input.chapChallenge),
+        password: chapHash(String(pair.password), input.chapId, input.chapChallenge),
       };
 
       var submit = input.submit || submitLogin;
@@ -1715,6 +1787,7 @@
       readSession: readSession,
       rebindSession: rebindSession,
       startStatusPolling: startStatusPolling,
+      startTopUpPolling: startTopUpPolling,
       renderSessionStatus: renderSessionStatus,
       registerAccount: registerAccount,
       verifyRegistration: verifyRegistration,
@@ -1726,7 +1799,7 @@
       submitOrder: submitOrder,
       createIdempotencyKey: createIdempotencyKey,
       renderQr: renderQr,
-      hashPin: hashPin,
+      chapHash: chapHash,
       loginModes: loginModes,
       defaultLoginMode: defaultLoginMode,
       loginModeDescriptor: loginModeDescriptor,
@@ -1743,7 +1816,6 @@
     resolveConfig: resolveConfig,
     resolveLoginConfig: resolveLoginConfig,
     resolveLoginModes: resolveLoginModes,
-    normalizeStorefront: normalizeStorefront,
     formatPrice: formatPrice,
     VoucherError: VoucherError,
     DEFAULT_CONFIG: DEFAULT_CONFIG,

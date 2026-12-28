@@ -21,7 +21,8 @@ var cfgVoucher = {
   // Leave empty and the client derives it from providerKey.
   storefrontPath: "",
 
-  // How often the page reads its Captive Session status (API-STORE-003).
-  // The contract recommends 3 seconds as a provisional default.
-  statusPollIntervalMs: 3000,
+  // How often the page polls its Captive Session status (API-STORE-003) and a
+  // pending Top-Up (API-WALLET-003). The contract recommends 3 seconds as a
+  // provisional default for the status read.
+  pollIntervalMs: 3000,
 };
