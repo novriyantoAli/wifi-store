@@ -8,8 +8,71 @@
 	<meta http-equiv="Pragma" content="no-cache" />
 	<meta name="theme-color" content="#040F3F" />
 	<link rel="icon" type="image/svg+xml" href="./icon.svg" />
-	<link rel="stylesheet" href="./assets/style.css?v=21.2">
+	<link rel="stylesheet" href="./assets/style.css?v=21.3">
 	<title>PT KOPINETGO</title>
+	<script>
+		// The portal page stores nothing on the device (D10, AC-STORE-012). The
+		// vendor template script still reads document.cookie and localStorage for its
+		// decorative widgets, so make both inert before any script runs: cookie reads
+		// return empty, cookie writes are dropped, and web storage is an in-memory
+		// object that never reaches the device. The Captive Session id lives in the
+		// URL instead (ADR 0003).
+		(function () {
+			try {
+				Object.defineProperty(document, "cookie", {
+					configurable: true,
+					get: function () {
+						return "";
+					},
+					set: function () {}
+				});
+			} catch (error) {
+				// nothing else to do; the portal client never touches cookies
+			}
+			function memoryStorage() {
+				var data = {};
+				return {
+					getItem: function (key) {
+						return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null;
+					},
+					setItem: function (key, value) {
+						data[String(key)] = String(value);
+					},
+					removeItem: function (key) {
+						delete data[String(key)];
+					},
+					clear: function () {
+						data = {};
+					},
+					key: function (index) {
+						return Object.keys(data)[index] || null;
+					},
+					get length() {
+						return Object.keys(data).length;
+					}
+				};
+			}
+			var localStore = memoryStorage();
+			var sessionStore = memoryStorage();
+			try {
+				Object.defineProperty(window, "localStorage", {
+					configurable: true,
+					get: function () {
+						return localStore;
+					}
+				});
+				Object.defineProperty(window, "sessionStorage", {
+					configurable: true,
+					get: function () {
+						return sessionStore;
+					}
+				});
+			} catch (error) {
+				// engines that refuse the override keep their own storage; the portal
+				// client does not use it
+			}
+		})();
+	</script>
 </head>
 <!-- 
 	
@@ -160,8 +223,59 @@
 			<!-- fitur slider -->
 			<div id="slide" class="w-full px-3 hidden"></div>
 			
-			<!-- fitur paket -->
+			<!-- fitur paket (Storefront, API-STORE-001) -->
 			<div id="paketInternet" class="z-10 px-3 w-full hidden"></div>
+
+			<!-- status Captive Session (API-STORE-003) -->
+			<div id="captiveStatus" class="z-10 px-3 w-full hidden"></div>
+
+			<!-- checkout portal: auth, Wallet, Top-Up QR, bayar -->
+			<div id="portalCheckout" class="z-10 px-3 w-full hidden">
+				<div class="portal-card">
+					<div id="checkoutProduct" class="portal-card__product"></div>
+					<div id="checkoutMessage" class="portal-message hidden"></div>
+
+					<div id="authPanel" class="portal-panel">
+						<div class="portal-tabs">
+							<button id="tabLogin" type="button" class="portal-tab portal-tab--active">Masuk</button>
+							<button id="tabRegister" type="button" class="portal-tab">Daftar</button>
+						</div>
+						<form id="loginForm" class="portal-form" autocomplete="off">
+							<input id="loginPhone" type="tel" placeholder="Phone Number" required />
+							<input id="loginPassword" type="password" placeholder="Password" required />
+							<button id="loginSubmit" type="submit" class="portal-button">Masuk</button>
+						</form>
+						<form id="registerForm" class="portal-form hidden" autocomplete="off">
+							<input id="registerName" type="text" placeholder="Nama" required />
+							<input id="registerPhone" type="tel" placeholder="Phone Number" required />
+							<input id="registerPassword" type="password" placeholder="Password (min 8 karakter)" required />
+							<button id="registerSubmit" type="submit" class="portal-button">Daftar</button>
+						</form>
+						<form id="otpForm" class="portal-form hidden" autocomplete="off">
+							<p id="otpHint" class="portal-hint"></p>
+							<input id="otpCode" type="text" inputmode="numeric" placeholder="Kode OTP" required />
+							<button id="otpSubmit" type="submit" class="portal-button">Verifikasi</button>
+							<button id="otpResend" type="button" class="portal-link">Kirim ulang kode</button>
+						</form>
+					</div>
+
+					<div id="walletPanel" class="portal-panel hidden">
+						<p class="portal-balance">Saldo Wallet: <strong id="walletBalance">-</strong></p>
+						<form id="topupForm" class="portal-form">
+							<input id="topupAmount" type="number" min="5000" max="2000000" step="1000"
+								placeholder="Nominal Top-Up" required />
+							<button id="topupSubmit" type="submit" class="portal-button portal-button--ghost">Buat QR Top-Up</button>
+						</form>
+						<div id="topupPanel" class="portal-topup hidden">
+							<div id="topupQr" class="portal-qr"></div>
+							<p id="topupStatus" class="portal-hint"></p>
+						</div>
+						<button id="payButton" type="button" class="portal-button" disabled>Bayar</button>
+					</div>
+
+					<button id="checkoutClose" type="button" class="portal-link">Tutup</button>
+				</div>
+			</div>
 
 
 			<!-- fitur biolink -->
@@ -302,7 +416,7 @@
 	<script src="./config/data/faq.js?v=21.1"></script>
 	<script src="./config/data/header.js?v=21.1"></script>
 	<script src="./config/data/internetPackage.js?v=21.1"></script>
-	<script src="./config/data/voucher.js?v=21.2"></script>
+	<script src="./config/data/voucher.js?v=21.3"></script>
 	<script src="./config/data/licence.js?v=21.1"></script>
 	<script src="./config/data/login.js?v=21.3"></script>
 	<script src="./config/data/popup.js?v=21.1"></script>
@@ -320,7 +434,20 @@
 
 	<script src="./assets/md5.js?v=21.1"></script>
 
-	<script src="./assets/voucher-client.js?v=21.4"></script>
+	<script src="./assets/qrcode.js?v=1.4.4"></script>
+	<script src="./assets/voucher-client.js?v=21.5"></script>
+
+	<script>
+		// RouterOS substitutes these placeholders before the page reaches the
+		// browser. When the page is opened statically the placeholder text stays,
+		// so the client treats a value still containing "$(" as absent.
+		var routerClient = {
+			mac: "$(mac)",
+			ip: "$(ip)",
+			chapId: "$(chap-id)",
+			chapChallenge: "$(chap-challenge)"
+		};
+	</script>
 
 	<script>
 		// Login mode control (ADR 0006). The form title, field shape and
@@ -369,17 +496,634 @@
 	</script>
 
 	<script>
-		// Render the Package list from the backend. The client shows loading,
-		// empty and error states and never rejects on a failed fetch, so an
-		// unreachable backend does not break the hotspot login form below.
+		// Portal Storefront, Captive Session status polling, and in-page checkout.
+		// Nothing is kept in cookies or localStorage: the Captive Session id travels
+		// in the URL's `session` query parameter (ADR 0003), the access token lives
+		// in memory, and every backend call sets credentials: "omit"
+		// (AC-STORE-012, D10).
 		(function () {
-			var container = document.getElementById("paketInternet");
 			var api = window.VoucherClient;
-			if (!container || !api || !api.client || typeof api.client.loadPackages !== "function") {
+			var client = api && api.client;
+			if (!client) {
 				return;
 			}
-			container.classList.remove("hidden");
-			api.client.loadPackages(container);
+			var messages = api.messages || {};
+			var config = client.config || {};
+
+			function cleanPlaceholder(value) {
+				var text = String(value == null ? "" : value).trim();
+				return text.indexOf("$(") === -1 ? text : "";
+			}
+
+			var router = {
+				chapId: window.routerClient ? window.routerClient.chapId : "",
+				chapChallenge: window.routerClient ? window.routerClient.chapChallenge : ""
+			};
+			var clientAddress = {
+				mac: cleanPlaceholder(window.routerClient && window.routerClient.mac),
+				ip: cleanPlaceholder(window.routerClient && window.routerClient.ip)
+			};
+
+			var els = {
+				storefront: document.getElementById("paketInternet"),
+				status: document.getElementById("captiveStatus"),
+				checkout: document.getElementById("portalCheckout"),
+				product: document.getElementById("checkoutProduct"),
+				message: document.getElementById("checkoutMessage"),
+				authPanel: document.getElementById("authPanel"),
+				tabLogin: document.getElementById("tabLogin"),
+				tabRegister: document.getElementById("tabRegister"),
+				loginForm: document.getElementById("loginForm"),
+				registerForm: document.getElementById("registerForm"),
+				otpForm: document.getElementById("otpForm"),
+				otpHint: document.getElementById("otpHint"),
+				loginPhone: document.getElementById("loginPhone"),
+				loginPassword: document.getElementById("loginPassword"),
+				registerName: document.getElementById("registerName"),
+				registerPhone: document.getElementById("registerPhone"),
+				registerPassword: document.getElementById("registerPassword"),
+				otpCode: document.getElementById("otpCode"),
+				walletPanel: document.getElementById("walletPanel"),
+				walletBalance: document.getElementById("walletBalance"),
+				topupForm: document.getElementById("topupForm"),
+				topupAmount: document.getElementById("topupAmount"),
+				topupPanel: document.getElementById("topupPanel"),
+				topupQr: document.getElementById("topupQr"),
+				topupStatus: document.getElementById("topupStatus"),
+				payButton: document.getElementById("payButton"),
+				close: document.getElementById("checkoutClose")
+			};
+
+			var state = {
+				sessionId: "",
+				session: null,
+				token: "",
+				account: null,
+				wallet: null,
+				product: null,
+				polling: null,
+				topupPolling: null,
+				credentialSubmitted: false,
+				pendingPhone: ""
+			};
+
+			function setHidden(el, hidden) {
+				if (el) {
+					el.classList.toggle("hidden", hidden);
+				}
+			}
+
+			function showMessage(text, isError) {
+				if (!els.message) {
+					return;
+				}
+				if (!text) {
+					els.message.classList.add("hidden");
+					els.message.textContent = "";
+					return;
+				}
+				els.message.textContent = text;
+				els.message.classList.remove("hidden");
+				els.message.classList.toggle("portal-message--error", Boolean(isError));
+			}
+
+			function describeError(error) {
+				if (!error) {
+					return "Terjadi kesalahan. Coba lagi.";
+				}
+				return String(error.message || error.code || error);
+			}
+
+			// --- Captive Session id in the URL (ADR 0003: nothing stored on the device) ---
+			function sessionIdFromUrl() {
+				try {
+					var url = new URL(window.location.href);
+					return String(url.searchParams.get("session") || "").trim();
+				} catch (error) {
+					return "";
+				}
+			}
+
+			function writeSessionIdToUrl(sessionId) {
+				try {
+					var url = new URL(window.location.href);
+					if (sessionId) {
+						url.searchParams.set("session", sessionId);
+					} else {
+						url.searchParams.delete("session");
+					}
+					window.history.replaceState(null, "", url.toString());
+				} catch (error) {
+					// history unavailable: the in-memory session id still works
+				}
+			}
+
+			// --- Captive Session status (API-STORE-003) ---
+			function renderStatus(session) {
+				if (!els.status) {
+					return null;
+				}
+				els.status.classList.remove("hidden");
+				return client.renderSessionStatus(els.status, session, {
+					onCredential: function (credential) {
+						autoLogin(credential);
+					}
+				});
+			}
+
+			function startPolling() {
+				if (!state.sessionId) {
+					return;
+				}
+				if (state.polling) {
+					state.polling.stop();
+				}
+				state.polling = client.startStatusPolling(state.sessionId, {
+					document: document,
+					onStatus: function (session) {
+						state.session = session;
+						var result = renderStatus(session);
+						if (session && session.order) {
+							showCheckout(false);
+						}
+						return !result || result.terminal !== true;
+					},
+					onExpired: function () {
+						writeSessionIdToUrl("");
+						state.sessionId = "";
+						showMessage(messages.sessionExpired, true);
+						if (els.status) {
+							els.status.classList.remove("hidden");
+							els.status.textContent = "";
+							var p = document.createElement("p");
+							p.className = "session-status__message session-status__message--expired";
+							p.textContent = messages.sessionExpired;
+							els.status.appendChild(p);
+						}
+					},
+					onError: function (error) {
+						if (error && error.code === "NOT_FOUND") {
+							writeSessionIdToUrl("");
+							state.sessionId = "";
+							showMessage(messages.sessionUnknown, true);
+						}
+					}
+				});
+			}
+
+			// --- hotspot auto-login (ADR 0003) ---
+			function autoLogin(credential) {
+				if (!credential || state.credentialSubmitted) {
+					return;
+				}
+				state.credentialSubmitted = true;
+				var hashed = credential.password;
+				try {
+					hashed = client.hashPin(credential.password, router.chapId, router.chapChallenge);
+				} catch (error) {
+					hashed = credential.password;
+				}
+				var hidden = document.sendin;
+				if (hidden && hidden.username && hidden.password) {
+					hidden.username.value = credential.username;
+					hidden.password.value = hashed;
+					hidden.submit();
+					return;
+				}
+				var usernameInput = document.getElementById("username");
+				var passwordInput = document.getElementById("password");
+				if (usernameInput) {
+					usernameInput.value = credential.username;
+				}
+				if (passwordInput) {
+					passwordInput.value = credential.password;
+				}
+				if (typeof window.doLogin === "function") {
+					window.doLogin();
+				}
+			}
+
+			// --- checkout (API-STORE-003 order, API-ORDER-001, API-WALLET-001..003) ---
+			function showCheckout(visible) {
+				setHidden(els.checkout, !visible);
+			}
+
+			function renderProductSummary() {
+				if (!els.product) {
+					return;
+				}
+				els.product.textContent = "";
+				var name = document.createElement("p");
+				name.className = "portal-card__name";
+				var price = document.createElement("p");
+				price.className = "portal-card__price";
+				if (!state.product) {
+					name.textContent = "Pilih paket untuk membeli.";
+				} else {
+					name.textContent = state.product.name;
+					price.textContent = api.formatPrice(state.product.finalPrice, state.product.currency);
+				}
+				els.product.appendChild(name);
+				if (state.product) {
+					els.product.appendChild(price);
+				}
+			}
+
+			function chooseProduct(product) {
+				state.product = product;
+				showCheckout(true);
+				showMessage("");
+				renderProductSummary();
+				if (state.token) {
+					setHidden(els.authPanel, true);
+					setHidden(els.walletPanel, false);
+					refreshWallet();
+				} else {
+					setHidden(els.authPanel, false);
+					setHidden(els.walletPanel, true);
+					showAuthTab("login");
+				}
+				if (els.checkout && typeof els.checkout.scrollIntoView === "function") {
+					try {
+						els.checkout.scrollIntoView({ behavior: "smooth", block: "start" });
+					} catch (error) {
+						// older engines without options support
+					}
+				}
+			}
+
+			function showAuthTab(tab) {
+				setHidden(els.loginForm, tab !== "login");
+				setHidden(els.registerForm, tab !== "register");
+				setHidden(els.otpForm, tab !== "otp");
+				if (els.tabLogin) {
+					els.tabLogin.classList.toggle("portal-tab--active", tab === "login");
+				}
+				if (els.tabRegister) {
+					els.tabRegister.classList.toggle("portal-tab--active", tab === "register");
+				}
+			}
+
+			function onAuthenticated(auth) {
+				var token = auth && auth.token ? auth.token : {};
+				state.token = token.access_token || "";
+				state.account = auth && auth.user ? auth.user : null;
+				setHidden(els.authPanel, true);
+				setHidden(els.walletPanel, false);
+				showMessage("");
+				refreshWallet();
+			}
+
+			function updatePayButton() {
+				if (!els.payButton) {
+					return;
+				}
+				var product = state.product;
+				if (!product) {
+					els.payButton.disabled = true;
+					return;
+				}
+				var balance = state.wallet && state.wallet.balance != null ? Number(state.wallet.balance) : 0;
+				var enough = balance >= Number(product.finalPrice || 0);
+				els.payButton.disabled = !enough || !state.token || !state.sessionId;
+				els.payButton.textContent = enough
+					? "Bayar " + api.formatPrice(product.finalPrice, product.currency)
+					: "Saldo kurang — Top-Up dulu";
+			}
+
+			function refreshWallet() {
+				if (!state.token) {
+					return Promise.resolve(null);
+				}
+				return client.fetchWallet(state.token).then(
+					function (wallet) {
+						state.wallet = wallet || {};
+						if (els.walletBalance) {
+							els.walletBalance.textContent = api.formatPrice(
+								state.wallet.balance || 0,
+								state.wallet.currency || "IDR"
+							);
+						}
+						updatePayButton();
+						return state.wallet;
+					},
+					function (error) {
+						showMessage(describeError(error), true);
+						return null;
+					}
+				);
+			}
+
+			function pay() {
+				if (!state.token || !state.product || !state.sessionId) {
+					return;
+				}
+				showMessage("");
+				if (els.payButton) {
+					els.payButton.disabled = true;
+				}
+				client
+					.submitOrder(
+						state.token,
+						state.product.id,
+						state.sessionId,
+						client.createIdempotencyKey("order")
+					)
+					.then(
+						function () {
+							showCheckout(false);
+							startPolling();
+						},
+						function (error) {
+							var code = error && error.code;
+							if (code === "INSUFFICIENT_BALANCE") {
+								showMessage("Saldo tidak cukup. Silakan lakukan Top-Up.", true);
+								refreshWallet();
+								return;
+							}
+							if (code === "CAPTIVE_SESSION_EXPIRED") {
+								writeSessionIdToUrl("");
+								state.sessionId = "";
+								showMessage(messages.sessionExpired, true);
+								return;
+							}
+							if (code === "UNAUTHORIZED") {
+								state.token = "";
+								setHidden(els.authPanel, false);
+								setHidden(els.walletPanel, true);
+								showAuthTab("login");
+								showMessage("Sesi login berakhir. Silakan masuk kembali.", true);
+								return;
+							}
+							showMessage(describeError(error), true);
+							updatePayButton();
+						}
+					);
+			}
+
+			function stopTopUpPolling() {
+				if (state.topupPolling) {
+					state.topupPolling();
+					state.topupPolling = null;
+				}
+			}
+
+			function startTopUpPolling(reference) {
+				stopTopUpPolling();
+				var stopped = false;
+				var timer = null;
+
+				function schedule() {
+					if (stopped || document.hidden) {
+						return;
+					}
+					timer = setTimeout(tick, Number(config.statusPollIntervalMs) || 3000);
+				}
+
+				function tick() {
+					timer = null;
+					if (stopped || document.hidden) {
+						return;
+					}
+					client.readTopUp(state.token, reference).then(
+						function (topup) {
+							if (stopped) {
+								return;
+							}
+							var status = topup && topup.status ? topup.status : "pending";
+							if (status === "paid") {
+								stopped = true;
+								if (els.topupStatus) {
+									els.topupStatus.textContent = "Top-Up berhasil.";
+								}
+								setHidden(els.topupPanel, true);
+								refreshWallet();
+								return;
+							}
+							if (status === "expired") {
+								stopped = true;
+								if (els.topupStatus) {
+									els.topupStatus.textContent = "QR kedaluwarsa. Buat QR baru.";
+								}
+								return;
+							}
+							if (els.topupStatus) {
+								els.topupStatus.textContent = "Menunggu pembayaran...";
+							}
+							schedule();
+						},
+						function (error) {
+							if (stopped) {
+								return;
+							}
+							if (error && error.code === "NOT_FOUND") {
+								stopped = true;
+								return;
+							}
+							schedule();
+						}
+					);
+				}
+
+				function onVisibility() {
+					if (stopped) {
+						return;
+					}
+					if (document.hidden) {
+						if (timer) {
+							clearTimeout(timer);
+						}
+						timer = null;
+						return;
+					}
+					if (!timer) {
+						tick();
+					}
+				}
+
+				document.addEventListener("visibilitychange", onVisibility);
+				state.topupPolling = function () {
+					stopped = true;
+					if (timer) {
+						clearTimeout(timer);
+					}
+					timer = null;
+					document.removeEventListener("visibilitychange", onVisibility);
+				};
+				schedule();
+			}
+
+			function requestTopUp() {
+				if (!state.token) {
+					return;
+				}
+				var amount = Number(els.topupAmount ? els.topupAmount.value : 0);
+				if (!isFinite(amount) || amount <= 0) {
+					showMessage("Masukkan nominal Top-Up yang valid.", true);
+					return;
+				}
+				showMessage("");
+				client.requestTopUp(state.token, amount, client.createIdempotencyKey("topup")).then(
+					function (topup) {
+						setHidden(els.topupPanel, false);
+						try {
+							client.renderQr(els.topupQr, topup.qr_string, {
+								label: "QR Top-Up " + api.formatPrice(topup.amount, topup.currency)
+							});
+						} catch (error) {
+							showMessage("QR tidak dapat ditampilkan: " + describeError(error), true);
+							return;
+						}
+						if (els.topupStatus) {
+							els.topupStatus.textContent =
+								"Nominal " +
+								api.formatPrice(topup.amount, topup.currency) +
+								" • kedaluwarsa " +
+								String(topup.expires_at || "");
+						}
+						startTopUpPolling(topup.reference);
+					},
+					function (error) {
+						showMessage(describeError(error), true);
+					}
+				);
+			}
+
+			// --- event wiring ---
+			function on(id, event, handler) {
+				var el = document.getElementById(id);
+				if (el) {
+					el.addEventListener(event, handler);
+				}
+			}
+
+			on("tabLogin", "click", function () {
+				showAuthTab("login");
+			});
+			on("tabRegister", "click", function () {
+				showAuthTab("register");
+			});
+			on("checkoutClose", "click", function () {
+				showCheckout(false);
+				stopTopUpPolling();
+			});
+
+			on("loginForm", "submit", function (event) {
+				event.preventDefault();
+				var phone = els.loginPhone ? String(els.loginPhone.value || "").trim() : "";
+				var password = els.loginPassword ? String(els.loginPassword.value || "") : "";
+				showMessage("");
+				client.loginAccount(phone, password).then(onAuthenticated, function (error) {
+					showMessage(describeError(error), true);
+				});
+			});
+
+			on("registerForm", "submit", function (event) {
+				event.preventDefault();
+				var input = {
+					name: els.registerName ? String(els.registerName.value || "").trim() : "",
+					phone: els.registerPhone ? String(els.registerPhone.value || "").trim() : "",
+					password: els.registerPassword ? String(els.registerPassword.value || "") : ""
+				};
+				showMessage("");
+				client.registerAccount(input).then(
+					function (registered) {
+						state.pendingPhone = (registered && registered.phone) || input.phone;
+						if (els.otpHint) {
+							els.otpHint.textContent = registered && registered.dev_otp
+								? "Kode OTP (dev): " + registered.dev_otp
+								: "Masukkan kode OTP yang dikirim lewat SMS.";
+						}
+						showAuthTab("otp");
+					},
+					function (error) {
+						showMessage(describeError(error), true);
+					}
+				);
+			});
+
+			on("otpForm", "submit", function (event) {
+				event.preventDefault();
+				var otp = els.otpCode ? String(els.otpCode.value || "").trim() : "";
+				showMessage("");
+				client.verifyRegistration({ phone: state.pendingPhone, otp: otp }).then(onAuthenticated, function (error) {
+					showMessage(describeError(error), true);
+				});
+			});
+
+			on("otpResend", "click", function () {
+				client.resendRegistrationOTP(state.pendingPhone).then(
+					function (sent) {
+						if (els.otpHint) {
+							els.otpHint.textContent = sent && sent.dev_otp
+								? "Kode OTP (dev): " + sent.dev_otp
+								: "Kode OTP baru telah dikirim.";
+						}
+					},
+					function (error) {
+						showMessage(describeError(error), true);
+					}
+				);
+			});
+
+			on("topupForm", "submit", function (event) {
+				event.preventDefault();
+				requestTopUp();
+			});
+			on("payButton", "click", pay);
+
+			// --- boot ---
+			function boot() {
+				if (els.storefront) {
+					els.storefront.classList.remove("hidden");
+					client.loadStorefront(els.storefront, { onBuy: chooseProduct });
+				}
+				renderStatus({ order: null });
+
+				var existing = sessionIdFromUrl();
+				var ready;
+				if (existing) {
+					// Resume: re-bind the address this page load reported. Repeating the
+					// stored address spends no budget (API-STORE-004); a new address
+					// moves the credential binding (SC-004).
+					ready = client.rebindSession(existing, clientAddress).then(
+						function () {
+							return existing;
+						},
+						function (error) {
+							var code = error && error.code;
+							if (code === "CAPTIVE_SESSION_EXPIRED" || code === "NOT_FOUND") {
+								writeSessionIdToUrl("");
+								return client.openSession(clientAddress).then(function (session) {
+									writeSessionIdToUrl(session.sessionId);
+									return session.sessionId;
+								});
+							}
+							return existing;
+						}
+					);
+				} else {
+					ready = client.openSession(clientAddress).then(function (session) {
+						writeSessionIdToUrl(session.sessionId);
+						return session.sessionId;
+					});
+				}
+
+				ready.then(
+					function (sessionId) {
+						state.sessionId = sessionId;
+						startPolling();
+					},
+					function (error) {
+						if (error && error.code === "config_missing") {
+							return;
+						}
+						showMessage(describeError(error), true);
+					}
+				);
+			}
+
+			boot();
 		})();
 	</script>
 
