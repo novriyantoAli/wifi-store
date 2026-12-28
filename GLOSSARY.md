@@ -209,3 +209,18 @@ _Avoid_: Pendapatan, earnings, payout account
 **Settlement**:
 The movement of a **Provider Balance** to the **Provider**'s bank account.
 _Avoid_: Payout, disbursement, transfer (reserved for **Wallet** to **Wallet**)
+
+**Withdrawal**:
+A **Provider**'s request to move available earnings to its bank account. It reserves whole
+earnings as **Claims** in one transaction; only an **Admin** approves or rejects it, and a
+rejection releases the claims back to available.
+_Avoid_: Payout, cash-out, disbursement, transfer
+
+**Provider Hold**:
+The interval a freshly credited earning stays unavailable before a **Withdrawal** may reserve it.
+_Avoid_: Cooling period, lockup, escrow
+
+**Claim**:
+One earning a **Withdrawal** has reserved. An earning is claimed by at most one withdrawal, which is
+what makes two simultaneous requests unable to reserve the same money.
+_Avoid_: Reservation (for the row), lock, lien

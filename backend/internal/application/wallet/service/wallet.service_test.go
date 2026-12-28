@@ -10,6 +10,7 @@ import (
 	"vibe-ddd-golang/internal/application/wallet/service"
 	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/common/params"
+	"vibe-ddd-golang/internal/config"
 	"vibe-ddd-golang/internal/pkg/response"
 	"vibe-ddd-golang/internal/testutil"
 
@@ -25,7 +26,7 @@ func newService(t *testing.T) (service.WalletService, repository.LedgerRepositor
 	repo := repository.NewLedgerRepository(
 		params.Params{MainDB: db}, testutil.NewSilentLogger(),
 	)
-	return service.NewWalletService(repo, db, testutil.NewSilentLogger()), repo
+	return service.NewWalletService(repo, db, &config.Config{}, testutil.NewSilentLogger()), repo
 }
 
 func owner(ownerType entity.OwnerType, id uint) entity.LedgerOwner {
@@ -234,4 +235,40 @@ func TestWalletRefund_WithoutCheckoutEntryWritesNothing(t *testing.T) {
 	entries, err := repo.ListEntries(ctx, owner(entity.OwnerTypeAccount, 5))
 	require.NoError(t, err)
 	assert.Len(t, entries, 1, "a refund with nothing to reverse appends nothing")
+}
+
+// The acknowledgement seam writes one earning at the Order's base price and holds
+// it until marketplace.provider_hold passes; the settlement derivation reads that
+// instant (AC-SETTLE-001, ADR 0004).
+func TestWalletCredit_WritesHeldEarning(t *testing.T) {
+	db, err := testutil.SetupTestDatabase()
+	require.NoError(t, err)
+	require.NoError(t, testutil.PinSQLitePool(db.DB))
+	repo := repository.NewLedgerRepository(
+		params.Params{MainDB: db}, testutil.NewSilentLogger(),
+	)
+	cfg := &config.Config{}
+	cfg.Marketplace.ProviderHold = 7 * 24 * time.Hour
+	svc := service.NewWalletService(repo, db, cfg, testutil.NewSilentLogger())
+
+	before := time.Now().UTC()
+	res, err := svc.Credit(context.Background(), &service.CreditInput{
+		ProviderID: 7,
+		OrderID:    42,
+		BasePrice:  5000,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int64(5000), res.CreditedAmount)
+	assert.Equal(t, int64(5000), res.Balance)
+	assert.Equal(t, "earning", res.Entry.Kind)
+	assert.Equal(t, int64(5000), res.Entry.Amount)
+
+	entries, err := repo.ListEntries(context.Background(),
+		owner(entity.OwnerTypeProvider, 7))
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.NotNil(t, entries[0].AvailableAt)
+	assert.WithinDuration(t, before.Add(cfg.Marketplace.ProviderHold),
+		*entries[0].AvailableAt, time.Minute)
+	assert.Nil(t, entries[0].ActorID, "system money carries no actor")
 }

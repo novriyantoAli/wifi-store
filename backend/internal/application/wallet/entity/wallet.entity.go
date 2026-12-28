@@ -21,6 +21,17 @@ type LedgerOwner struct {
 	ID   uint
 }
 
+// AccountOwner names an Account's Wallet, and ProviderOwner a Provider's Balance.
+// Every caller builds the pair through these two constructors, so the owner type
+// and the id cannot be paired wrong.
+func AccountOwner(id uint) LedgerOwner {
+	return LedgerOwner{Type: OwnerTypeAccount, ID: id}
+}
+
+func ProviderOwner(id uint) LedgerOwner {
+	return LedgerOwner{Type: OwnerTypeProvider, ID: id}
+}
+
 // LedgerKind is the reason a movement exists. Kinds that reference a source
 // aggregate are idempotent through the table's unique key; reversal and
 // adjustment are compensating entries rather than mutations of an earlier row.

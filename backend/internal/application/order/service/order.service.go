@@ -18,6 +18,7 @@ import (
 	storeService "vibe-ddd-golang/internal/application/store/service"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
 	database "vibe-ddd-golang/internal/pkg/db"
+	"vibe-ddd-golang/internal/pkg/idempotency"
 	"vibe-ddd-golang/internal/pkg/response"
 
 	"go.uber.org/zap"
@@ -30,6 +31,7 @@ import (
 type WalletGateway interface {
 	Debit(ctx context.Context, req *walletService.DebitInput) (*walletService.DebitResult, error)
 	Refund(ctx context.Context, req *walletService.RefundInput) (*walletService.RefundResult, error)
+	Credit(ctx context.Context, req *walletService.CreditInput) (*walletService.CreditResult, error)
 }
 
 // CatalogGateway is the price quote read: the snapshot to store beside the live
@@ -162,8 +164,6 @@ func NewOrderService(
 // Contract bounds, named once so the service owns them even when it is called
 // without the handler.
 const (
-	minIdempotencyKeyLength = 8
-	maxIdempotencyKeyLength = 128
 	maxCaptiveSessionLength = 32
 	maxCancelReasonLength   = 200
 )
@@ -171,8 +171,7 @@ const (
 func (s *orderService) Checkout(
 	ctx context.Context, accountID uint, idempotencyKey string, req *dto.CheckoutRequest,
 ) (*CheckoutResult, error) {
-	key := strings.TrimSpace(idempotencyKey)
-	sessionID, err := validateCheckout(key, req)
+	key, sessionID, err := validateCheckout(idempotencyKey, req)
 	if err != nil {
 		return nil, err
 	}
@@ -327,22 +326,22 @@ func (s *orderService) placeOrder(
 // bounds. The handler only checks that the body is present: the key arrives as a
 // header it forwards, and the bounds live here, so a caller that skips the HTTP seam
 // cannot create an Order the contract would refuse.
-func validateCheckout(key string, req *dto.CheckoutRequest) (string, error) {
+func validateCheckout(rawKey string, req *dto.CheckoutRequest) (string, string, error) {
 	if req == nil {
-		return "", response.NewBadRequestException("checkout request is required")
+		return "", "", response.NewBadRequestException("checkout request is required")
 	}
-	if utf8.RuneCountInString(key) < minIdempotencyKeyLength ||
-		utf8.RuneCountInString(key) > maxIdempotencyKeyLength {
-		return "", response.NewBadRequestException("Idempotency-Key must be 8 to 128 characters")
+	key, err := idempotency.Validate(rawKey)
+	if err != nil {
+		return "", "", err
 	}
 	if req.ProductID == 0 {
-		return "", response.NewBadRequestException("product_id is required")
+		return "", "", response.NewBadRequestException("product_id is required")
 	}
 	sessionID := strings.TrimSpace(req.CaptiveSessionID)
 	if sessionID == "" || utf8.RuneCountInString(sessionID) > maxCaptiveSessionLength {
-		return "", response.NewBadRequestException("captive_session_id must be 1 to 32 characters")
+		return "", "", response.NewBadRequestException("captive_session_id must be 1 to 32 characters")
 	}
-	return sessionID, nil
+	return key, sessionID, nil
 }
 
 // resolveLostKeyRace answers a unique-key collision: the same intent is a replay,

@@ -49,3 +49,13 @@ func (m *MockWalletService) Refund(
 	}
 	return args.Get(0).(*walletService.RefundResult), args.Error(1)
 }
+
+func (m *MockWalletService) Credit(
+	ctx context.Context, req *walletService.CreditInput,
+) (*walletService.CreditResult, error) {
+	args := m.Called(ctx, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*walletService.CreditResult), args.Error(1)
+}

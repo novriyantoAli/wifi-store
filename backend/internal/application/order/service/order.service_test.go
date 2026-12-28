@@ -19,6 +19,7 @@ import (
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
 	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/common/params"
+	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/response"
 	"vibe-ddd-golang/internal/testutil"
@@ -162,7 +163,7 @@ func newHarnessWithOrders(
 	logger := testutil.NewSilentLogger()
 	orders := repository.NewOrderRepository(params.Params{MainDB: db}, logger)
 	ledger := walletRepository.NewLedgerRepository(params.Params{MainDB: db}, logger)
-	wallets := walletService.NewWalletService(ledger, db, logger)
+	wallets := walletService.NewWalletService(ledger, db, &config.Config{}, logger)
 
 	catalog := &fakeCatalog{quote: defaultQuote()}
 	providers := &fakeProviders{}

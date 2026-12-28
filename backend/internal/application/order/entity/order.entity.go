@@ -23,6 +23,30 @@ const (
 
 func (s OrderStatus) String() string { return string(s) }
 
+// Uncredited reports whether a paid Order still owes its Provider an earning. The
+// states are the ones an acknowledgement can leave for active, so the same set
+// answers "what is pending" and "what may still be applied" (ADR 0004,
+// AC-SETTLE-002). It is a predicate on the value so the Order repository, the
+// result sink, and the settlement read cannot drift apart.
+func (s OrderStatus) Uncredited() bool {
+	for _, candidate := range UncreditedStatuses() {
+		if s == candidate {
+			return true
+		}
+	}
+	return false
+}
+
+// UncreditedStatuses is the closed set above, built fresh so a caller cannot
+// mutate the vocabulary a query reads.
+func UncreditedStatuses() []OrderStatus {
+	return []OrderStatus{
+		OrderStatusPaid,
+		OrderStatusProvisioning,
+		OrderStatusManualReview,
+	}
+}
+
 // FailureKind is why an Order stopped awaiting provisioning. It is written only
 // on the rejection path, so a support read can tell a Provider refusal from a
 // retry window that merely ran out (which writes no failure kind).

@@ -49,6 +49,11 @@ type OrderRepository interface {
 	// the public status read. The session id is the lookup key, so one session
 	// can never address another session's Order (AC-ORDER-015).
 	GetLatestByCaptiveSessionID(ctx context.Context, sessionID string) (*entity.Order, error)
+	// SumPendingBasePrice totals the base price of the Provider's Orders that are
+	// not yet credited, for the settlement domain's `pending` figure
+	// (AC-SETTLE-002). A paid Order stays pending through provisioning and a
+	// retry window that ran out, because a late acceptance can still earn it.
+	SumPendingBasePrice(ctx context.Context, providerID uint) (int64, error)
 	// ListTimeline returns the Order's events in the order they happened.
 	ListTimeline(ctx context.Context, orderID uint) ([]entity.OrderEvent, error)
 	// AppendEvent writes one timeline row. It joins the caller's transaction, so
@@ -141,6 +146,21 @@ func (r *orderRepository) GetLatestByCaptiveSessionID(
 		return nil, err
 	}
 	return &order, nil
+}
+
+func (r *orderRepository) SumPendingBasePrice(
+	ctx context.Context, providerID uint,
+) (int64, error) {
+	var total int64
+	row := r.db.WithContext(ctx).
+		Model(&entity.Order{}).
+		Select("COALESCE(SUM(base_price), 0)").
+		Where("provider_id = ? AND status IN ?", providerID, entity.UncreditedStatuses()).
+		Row()
+	if err := row.Scan(&total); err != nil {
+		return 0, err
+	}
+	return total, nil
 }
 
 func (r *orderRepository) ListTimeline(

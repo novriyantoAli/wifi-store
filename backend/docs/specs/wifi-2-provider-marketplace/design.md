@@ -4,10 +4,10 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Requirements revision**: 2
-- **Contract revision**: 16
+- **Contract revision**: 17
 - **Requirements status**: Approved
 - **Contract status**: Approved
-- **Design revision**: 7
+- **Design revision**: 8
 - **Status**: Approved
 
 ## Architecture References
@@ -20,7 +20,8 @@
   [0005 — Provision through a provider adapter port](../../adr/0005-provision-through-a-provider-adapter-port.md),
   [0006 — Model providers as an aggregate with membership](../../adr/0006-model-providers-as-an-aggregate-with-membership.md),
   [0008 — Report a write that matched nothing](../../adr/0008-report-a-write-that-matched-nothing.md),
-  [0009 — Answer a cancel miss from the scoped row](../../adr/0009-answer-a-cancel-miss-from-the-scoped-row.md)
+  [0009 — Answer a cancel miss from the scoped row](../../adr/0009-answer-a-cancel-miss-from-the-scoped-row.md),
+  [0010 — Reserve whole earnings](../../adr/0010-reserve-whole-earnings-and-pay-what-was-reserved.md)
 - **Durable diagrams**: [0001 — Captive checkout to provisioning](../../diagram/0001-captive-checkout-to-provisioning.md),
   [0002 — Order and credential state model](../../diagram/0002-order-and-credential-state-model.md),
   [0003 — Marketplace funds model](../../diagram/0003-marketplace-funds-model.md)
@@ -78,6 +79,9 @@ flowchart TD
   Store --> Catalog
   Store --> OrderPort["store.OrderGateway (consumer port)"]
   OrderPort -.->|"implemented by"| Order
+  Settlement --> PendingPort["settlement.PendingGateway (consumer port)"]
+  PendingPort -.->|"implemented by"| Order
+  Settlement --> Provider
 ```
 
 Rules this view enforces:
@@ -85,7 +89,13 @@ Rules this view enforces:
 - `provider`, `catalog`, `wallet`, `settlement`, `store`, and `provisioning` never import `order`.
 - `order.service` is the only writer of `orders`, `order_events`, and the Wallet debit for checkout.
 - The acknowledgement handler in `provisioning` depends on `ResultSink`, registered by `order` in
-  `providers.go`; `provider` and `wallet` are leaves.
+  `providers.go`; `wallet` and `provider` are leaves. `settlement` reads the pending figure
+  through a port `order.Module` implements, answers the withdrawable gate from the Provider
+  aggregate (reading the Provider repository, because the Provider service embeds settlement's
+  balance read and depending on it would form a constructor cycle), and fills
+  `provider.BalanceGateway`, so `provider` imports no `settlement` and `settlement` imports no
+  `order`; `order` imports `settlement` only for the `PendingGateway` interface its adapter
+  satisfies (the `Order --> Settlement` edge above).
 - `store` reads the Order and asks for the credential binding through its own `OrderGateway`, which
   `order.Module` implements: `store` never imports `order`, and the credential-visible-while-active
   rule stays beside the Order status.
@@ -151,7 +161,7 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
 | `wallet.RequestTopUp`, `HandleCallback`, `Get`, `ManualTopUp`, `Adjust` | wallet, CS, and callback handlers | callback verifies the signature in `pkg/tripay`, then one transaction |
 | `order.Checkout`, `Cancel`, `Get`, `List`, `Refund` | order and CS handlers | one transaction over `wallet` debit + `order` + timeline; `provisioning.Prepare` and `Dispatch` then run outside it |
 | `provisioning.Prepare`, `Dispatch`, `Acknowledge`, `PullScript` | `order` and provider handlers | `Acknowledge` calls `ResultSink`, which credits `wallet` and settles the Order |
-| `settlement.RequestWithdrawal`, `Decide`, `Balance` | provider/admin handlers | reserves `wallet` entries |
+| `settlement.RequestWithdrawal`, `Decide`, `Balance` | provider/admin handlers | locks and reserves `wallet` entries; reads the pending total from `order` through its port |
 
 **Checkout ordering** (`order.Checkout`), matching [Diagram 0001](../../diagram/0001-captive-checkout-to-provisioning.md):
 
@@ -184,7 +194,9 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
 
 ### Persistence
 
-Tables (all with `created_at`/`updated_at`; soft delete only where history is required):
+Tables (all with `created_at`/`updated_at`, except `provider_members` and `withdrawal_claims`,
+which record only `created_at` because a row is never edited; soft delete only where history is
+required):
 
 | Table | Key columns and constraints |
 |---|---|
@@ -212,7 +224,20 @@ backfill — so this is a two-way door, and a client that needs the historical n
 
 Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, available, claimed}`.
 `available` is the sum of unclaimed `earning` entries with `available_at <= now` and their
-`reversal` counterparts; a negative balance is representable and blocks withdrawals.
+`reversal` counterparts; `held` is the same sum for earnings still inside the hold; `claimed` is the
+net of earnings a live withdrawal reserved; `pending` is the base price of the Provider's Orders that
+are `paid`, `provisioning`, or `manual_review`, read through the order port. A negative balance is
+representable and blocks withdrawals.
+
+A withdrawal reserves whole earnings, oldest first, and succeeds only when their total equals the
+requested amount and meets the threshold; otherwise nothing is reserved. The scan skips an earning
+it cannot fit and continues, so a later smaller earning can still complete the total. The stored
+amount is therefore the requested amount and the paid amount
+([ADR 0010](../../adr/0010-reserve-whole-earnings-and-pay-what-was-reserved.md)). A repeated
+idempotency key is answered from the stored row before the policy runs, so a freeze or a changed
+balance after the request does not change its answer.
+`API-SETTLE-002` requires an idempotency key: the same key and amount answers `200` with the stored
+withdrawal, and the same key with another amount is `409 IDEMPOTENCY_CONFLICT`.
 
 ### Contract Implementation Map
 
@@ -280,9 +305,12 @@ Derived values, never stored: Wallet balance, `ProviderBalance.{pending, held, a
   credential retired that way has no Provider answer and answers `409` rather than a repeat.
 - **Top-Up credit** — `topups.gateway_reference` unique plus the ledger unique key make a double
   callback harmless (`AC-WALLET-008`).
-- **Withdrawal** — `withdrawal_claims.ledger_entry_id` unique plus `FOR UPDATE` on candidate entries;
-  concurrent requests cannot claim the same earning (`AC-SETTLE-010`), proved by
-  `TestWithdrawal_ConcurrentClaimsPostgres`.
+- **Withdrawal** — `withdrawal_claims.ledger_entry_id` unique plus `FOR UPDATE` on the Provider's
+  ledger rows; concurrent requests serialize on the rows or collide on the index, so they cannot
+  claim the same earning (`AC-SETTLE-010`). The service reserves inside one transaction: lock,
+  derive available, pick the oldest whole earnings, write the withdrawal and its claims. `T-013`
+  owns the PostgreSQL proof (`TestWithdrawal_ConcurrentClaimsPostgres`); the unit and repository
+  proofs of the same reservation are `T-009`'s.
 - **Re-bind** — the counter increments in the same statement that rewrites `client_mac`
   (`AC-STORE-008`), avoiding a read-then-write race. The statement and the credential's binding are
   one transaction, so a failed credential update does not spend a re-bind on the old address. The

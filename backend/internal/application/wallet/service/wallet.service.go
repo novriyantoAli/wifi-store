@@ -2,10 +2,12 @@ package service
 
 import (
 	"context"
+	"time"
 
 	"vibe-ddd-golang/internal/application/wallet/dto"
 	"vibe-ddd-golang/internal/application/wallet/entity"
 	"vibe-ddd-golang/internal/application/wallet/repository"
+	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/response"
 
@@ -42,6 +44,25 @@ type RefundInput struct {
 	Memo        string
 }
 
+// CreditInput is the acknowledgement seam: one Order the Provider accepted earns
+// its base price, and the margin between base and final never becomes Provider
+// money (AC-SETTLE-001). The amount is the Order's, read by the caller from the
+// row it moved, so it cannot be re-derived from a live Product.
+type CreditInput struct {
+	ProviderID uint
+	OrderID    uint
+	BasePrice  int64
+	Memo       string
+}
+
+// CreditResult reports the earning and the balance after it.
+type CreditResult struct {
+	ProviderID     uint
+	CreditedAmount int64
+	Balance        int64
+	Entry          dto.WalletEntry
+}
+
 // RefundResult reports the reversal and the balance after it.
 type RefundResult struct {
 	AccountID      uint
@@ -63,18 +84,25 @@ type WalletService interface {
 	// reverses the Order's checkout entry, so the amount is the ledger's, and writes
 	// no Provider Balance entry (AC-ORDER-013).
 	Refund(ctx context.Context, req *RefundInput) (*RefundResult, error)
+	// Credit is the acknowledgement seam: it appends the Provider's earning for an
+	// accepted Order at its base price, held until `marketplace.provider_hold`
+	// passes (ADR 0004, AC-SETTLE-001). It joins the caller's transaction, so the
+	// Order's move to active and its earning commit together.
+	Credit(ctx context.Context, req *CreditInput) (*CreditResult, error)
 }
 
 type walletService struct {
 	repo   repository.LedgerRepository
 	tx     database.Transactor
+	cfg    *config.Config
 	logger *zap.Logger
 }
 
 func NewWalletService(
-	repo repository.LedgerRepository, tx database.Transactor, logger *zap.Logger,
+	repo repository.LedgerRepository, tx database.Transactor, cfg *config.Config,
+	logger *zap.Logger,
 ) WalletService {
-	return &walletService{repo: repo, tx: tx, logger: logger}
+	return &walletService{repo: repo, tx: tx, cfg: cfg, logger: logger}
 }
 
 func (s *walletService) Get(
@@ -84,7 +112,7 @@ func (s *walletService) Get(
 		return nil, response.NewNotFoundException("wallet not found")
 	}
 
-	entries, err := s.repo.ListEntries(ctx, account(entity.OwnerTypeAccount, accountID))
+	entries, err := s.repo.ListEntries(ctx, entity.AccountOwner(accountID))
 	if err != nil {
 		return nil, response.NewInternalServerException("failed to read wallet entries").WithCause(err)
 	}
@@ -107,14 +135,14 @@ func (s *walletService) Debit(
 	if req == nil {
 		return nil, response.NewBadRequestException("debit request is required")
 	}
-	if err := validateMovementSource("debit", req.AccountID, req.ReferenceID); err != nil {
+	if err := validateMovementSource("debit", "account", req.AccountID, req.ReferenceID); err != nil {
 		return nil, err
 	}
 	if req.Amount <= 0 {
 		return nil, response.NewBadRequestException("debit amount must be positive")
 	}
 
-	owner := account(entity.OwnerTypeAccount, req.AccountID)
+	owner := entity.AccountOwner(req.AccountID)
 	entry, balance, err := s.move(ctx, owner, "debit",
 		func(context.Context) (*entity.LedgerEntry, error) {
 			return &entity.LedgerEntry{
@@ -145,11 +173,11 @@ func (s *walletService) Refund(
 	if req == nil {
 		return nil, response.NewBadRequestException("refund request is required")
 	}
-	if err := validateMovementSource("refund", req.AccountID, req.ReferenceID); err != nil {
+	if err := validateMovementSource("refund", "account", req.AccountID, req.ReferenceID); err != nil {
 		return nil, err
 	}
 
-	owner := account(entity.OwnerTypeAccount, req.AccountID)
+	owner := entity.AccountOwner(req.AccountID)
 	entry, balance, err := s.move(ctx, owner, "refund",
 		func(ctx context.Context) (*entity.LedgerEntry, error) {
 			debited, err := s.repo.EntryByReference(ctx, owner,
@@ -187,12 +215,67 @@ func (s *walletService) Refund(
 	}, nil
 }
 
+// Credit appends the Provider's earning for one accepted Order. The kind and the
+// provider owner are fixed here, not caller-supplied, so a checkout seam cannot
+// credit the wrong side of the ledger; the hold is read from configuration, so a
+// changed policy needs no code change (ADR 0004).
+func (s *walletService) Credit(
+	ctx context.Context, req *CreditInput,
+) (*CreditResult, error) {
+	if req == nil {
+		return nil, response.NewBadRequestException("credit request is required")
+	}
+	if err := validateMovementSource("credit", "provider", req.ProviderID, req.OrderID); err != nil {
+		return nil, err
+	}
+	if req.BasePrice <= 0 {
+		return nil, response.NewBadRequestException("credit amount must be positive")
+	}
+
+	owner := entity.ProviderOwner(req.ProviderID)
+	availableAt := s.holdUntil()
+	entry, balance, err := s.move(ctx, owner, "credit",
+		func(context.Context) (*entity.LedgerEntry, error) {
+			return &entity.LedgerEntry{
+				OwnerType:     owner.Type,
+				OwnerID:       owner.ID,
+				Kind:          entity.KindEarning,
+				Amount:        req.BasePrice,
+				Currency:      entity.CurrencyIDR,
+				ReferenceType: entity.ReferenceTypeOrder,
+				ReferenceID:   req.OrderID,
+				AvailableAt:   availableAt,
+				Memo:          req.Memo,
+			}, nil
+		})
+	if err != nil {
+		return nil, err
+	}
+
+	return &CreditResult{
+		ProviderID:     req.ProviderID,
+		CreditedAmount: req.BasePrice,
+		Balance:        balance,
+		Entry:          entryResponse(entry),
+	}, nil
+}
+
+// holdUntil is the instant a freshly credited earning becomes available. A
+// non-positive hold means the policy is off and the earning is available at once.
+func (s *walletService) holdUntil() *time.Time {
+	if s.cfg == nil || s.cfg.Marketplace.ProviderHold <= 0 {
+		return nil
+	}
+	at := time.Now().UTC().Add(s.cfg.Marketplace.ProviderHold)
+	return &at
+}
+
 // validateMovementSource is the shape every movement refuses: no owner, or no
-// source aggregate to point at. The noun keeps the message naming the operation the
-// caller invoked rather than the shared path behind it.
-func validateMovementSource(noun string, accountID, referenceID uint) error {
-	if accountID == 0 {
-		return response.NewBadRequestException("account id is required")
+// source aggregate to point at. The nouns keep the message naming the operation
+// and the owner the caller invoked rather than the shared path behind it.
+func validateMovementSource(noun, ownerNoun string, ownerID, referenceID uint) error {
+	if ownerID == 0 {
+		return response.NewBadRequestException(ownerNoun + " id is required")
 	}
 	if referenceID == 0 {
 		return response.NewBadRequestException(noun + " reference is required")
@@ -200,13 +283,13 @@ func validateMovementSource(noun string, accountID, referenceID uint) error {
 	return nil
 }
 
-// move is the one money-movement path a debit and a refund share: lock the owner's
-// ledger rows, read the balance, let prepare build the entry, refuse a debit that
-// would overdraw the Wallet, append the entry, and report the balance - all inside the
-// caller's transaction. The entry's amount decides the shortfall test (a negative entry
-// may not overdraw), so a refund cannot fire it,
-// and prepare runs under the lock so a refund reads the movement it reverses in the
-// same statement sequence that writes its counterpart.
+// move is the one money-movement path a debit, a refund, and a Provider earning
+// credit share: lock the owner's ledger rows, read the balance, let prepare build
+// the entry, refuse a movement that would overdraw the Wallet, append the entry,
+// and report the balance - all inside the caller's transaction. The entry's amount
+// decides the shortfall test (a negative entry may not overdraw), so a credit or a
+// refund cannot fire it, and prepare runs under the lock so a movement reads what
+// it reverses in the same statement sequence that writes its counterpart.
 func (s *walletService) move(
 	ctx context.Context, owner entity.LedgerOwner, noun string,
 	prepare func(ctx context.Context) (*entity.LedgerEntry, error),
@@ -238,13 +321,9 @@ func (s *walletService) move(
 		if appErr, ok := response.As(err); ok {
 			return nil, 0, appErr
 		}
-		return nil, 0, response.NewInternalServerException("failed to " + noun + " wallet").WithCause(err)
+		return nil, 0, response.NewInternalServerException("failed to " + noun + " ledger").WithCause(err)
 	}
 	return entry, balance, nil
-}
-
-func account(ownerType entity.OwnerType, id uint) entity.LedgerOwner {
-	return entity.LedgerOwner{Type: ownerType, ID: id}
 }
 
 func entryResponse(entry *entity.LedgerEntry) dto.WalletEntry {
