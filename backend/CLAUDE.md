@@ -106,7 +106,7 @@ internal/application/settlement | marketplace Provider Balance derivation and wi
 internal/server/api        | route composition, swagger, health                 | providers.go (register domain Modules), module.go (Server, RegisterRoutes)
 internal/server/grpc       | in-process gRPC server + stubs                     | proto/{user,payment}
 internal/server/migration  | entity registry — single source of truth           | entities(), ListTableEntity()
-docs/specs                 | feature requirements, API contracts, design, tasks | README.md, 0000 template, wifi-1-phone-auth
+docs/specs                 | feature requirements, API contracts, design, tasks | README.md, 0000 template, wifi-1-phone-auth, wifi-2-provider-marketplace
 docs/adr                   | ADRs (protocol: writing-adr skill)                 | README.md index, 0000 template
 docs/diagram               | Mermaid diagrams (protocol: writing-diagram skill) | README.md index, 0000 template
 ```
