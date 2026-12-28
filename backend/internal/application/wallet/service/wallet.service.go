@@ -135,7 +135,7 @@ func (s *walletService) Debit(
 	if req == nil {
 		return nil, response.NewBadRequestException("debit request is required")
 	}
-	if err := validateMovementSource("debit", req.AccountID, req.ReferenceID); err != nil {
+	if err := validateMovementSource("debit", "account", req.AccountID, req.ReferenceID); err != nil {
 		return nil, err
 	}
 	if req.Amount <= 0 {
@@ -173,7 +173,7 @@ func (s *walletService) Refund(
 	if req == nil {
 		return nil, response.NewBadRequestException("refund request is required")
 	}
-	if err := validateMovementSource("refund", req.AccountID, req.ReferenceID); err != nil {
+	if err := validateMovementSource("refund", "account", req.AccountID, req.ReferenceID); err != nil {
 		return nil, err
 	}
 
@@ -225,7 +225,7 @@ func (s *walletService) Credit(
 	if req == nil {
 		return nil, response.NewBadRequestException("credit request is required")
 	}
-	if err := validateMovementSource("credit", req.ProviderID, req.OrderID); err != nil {
+	if err := validateMovementSource("credit", "provider", req.ProviderID, req.OrderID); err != nil {
 		return nil, err
 	}
 	if req.BasePrice <= 0 {
@@ -271,11 +271,11 @@ func (s *walletService) holdUntil() *time.Time {
 }
 
 // validateMovementSource is the shape every movement refuses: no owner, or no
-// source aggregate to point at. The noun keeps the message naming the operation the
-// caller invoked rather than the shared path behind it.
-func validateMovementSource(noun string, accountID, referenceID uint) error {
-	if accountID == 0 {
-		return response.NewBadRequestException("account id is required")
+// source aggregate to point at. The nouns keep the message naming the operation
+// and the owner the caller invoked rather than the shared path behind it.
+func validateMovementSource(noun, ownerNoun string, ownerID, referenceID uint) error {
+	if ownerID == 0 {
+		return response.NewBadRequestException(ownerNoun + " id is required")
 	}
 	if referenceID == 0 {
 		return response.NewBadRequestException(noun + " reference is required")
@@ -283,13 +283,13 @@ func validateMovementSource(noun string, accountID, referenceID uint) error {
 	return nil
 }
 
-// move is the one money-movement path a debit and a refund share: lock the owner's
-// ledger rows, read the balance, let prepare build the entry, refuse a debit that
-// would overdraw the Wallet, append the entry, and report the balance - all inside the
-// caller's transaction. The entry's amount decides the shortfall test (a negative entry
-// may not overdraw), so a refund cannot fire it,
-// and prepare runs under the lock so a refund reads the movement it reverses in the
-// same statement sequence that writes its counterpart.
+// move is the one money-movement path a debit, a refund, and a Provider earning
+// credit share: lock the owner's ledger rows, read the balance, let prepare build
+// the entry, refuse a movement that would overdraw the Wallet, append the entry,
+// and report the balance - all inside the caller's transaction. The entry's amount
+// decides the shortfall test (a negative entry may not overdraw), so a credit or a
+// refund cannot fire it, and prepare runs under the lock so a movement reads what
+// it reverses in the same statement sequence that writes its counterpart.
 func (s *walletService) move(
 	ctx context.Context, owner entity.LedgerOwner, noun string,
 	prepare func(ctx context.Context) (*entity.LedgerEntry, error),

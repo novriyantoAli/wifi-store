@@ -182,13 +182,12 @@ func (r *withdrawalRepository) Decide(
 	}
 	// The count alone cannot say whether the row is gone or moved on, so the miss
 	// is answered from the row (ADR 0008).
-	var stored entity.Withdrawal
-	err := r.db.WithContext(ctx).Select("status").First(&stored, "id = ?", id).Error
-	if database.IsNotFound(err) {
-		return ErrWithdrawalGone
-	}
+	exists, err := database.RowExists(ctx, r.db, &entity.Withdrawal{}, id)
 	if err != nil {
 		return err
+	}
+	if !exists {
+		return ErrWithdrawalGone
 	}
 	return ErrWithdrawalPreconditionChanged
 }

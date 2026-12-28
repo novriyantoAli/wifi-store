@@ -90,6 +90,22 @@ func TestProviderBalance_NoEntryOnRejection(t *testing.T) {
 	assert.Zero(t, h.balance())
 }
 
+// A reversal pairs with its earning whatever order the ledger returns them in, so
+// a reversal that arrives first cannot be counted twice: once as unpaired and again
+// netted into its earning. The ledger's unique index keeps it to one reversal per
+// Order.
+func TestProviderBalance_ReversalPairsRegardlessOfOrder(t *testing.T) {
+	h := newHarness(t, testHold)
+	h.seedReversal(301, -40000)
+	h.seedEarning(301, 100000, time.Now().UTC().Add(testHold))
+
+	balance, err := h.settlement.Balance(context.Background(), testProviderID)
+	require.NoError(t, err)
+	assert.Equal(t, int64(60000), balance.Held,
+		"the reversal nets against its held earning, not as available")
+	assert.Zero(t, balance.Available)
+}
+
 // AC-SETTLE-011: an earning a requested withdrawal already claimed is counted as
 // claimed, never as available, so it cannot be withdrawn a second time.
 func TestProviderBalance_ClaimedIsNotAvailable(t *testing.T) {

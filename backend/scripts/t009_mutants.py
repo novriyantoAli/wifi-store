@@ -78,7 +78,7 @@ CASES = [
         label="drop the withdrawal threshold",
         file="internal/application/settlement/service/settlement.service.go",
         old="\tif req.Amount < threshold {",
-        new="\tif false {",
+        new="\tif req.Amount < threshold && false {",
         package=SETTLEMENT,
         tests=["TestWithdrawal_HoldAndThresholdBlock"],
     ),
@@ -293,7 +293,7 @@ CASES = [
         old="\treturn key, length >= MinKeyLength && length <= MaxKeyLength",
         new="\t_ = length\n\treturn key, true",
         package="./internal/pkg/idempotency/",
-        tests=["TestKey_TrimsAndBounds"],
+        tests=["TestKey_TrimsAndBounds", "TestValidate_RefusesOutsideWindow"],
     ),
     Case(
         label="leak the duplicate key instead of the repeated-key sentinel",
@@ -318,5 +318,32 @@ CASES = [
         new="\t\tif false {",
         package=SETTLEMENT,
         tests=["TestWithdrawal_DecisionLostRaceAnswersTheStoredDecision"],
+    ),
+    Case(
+        label="pay the newest earning before the oldest",
+        file="internal/application/settlement/service/balance.go",
+        old="\t\t\treturn a.AvailableAt.Before(*b.AvailableAt)",
+        new="\t\t\treturn b.AvailableAt.Before(*a.AvailableAt)",
+        package=SETTLEMENT,
+        tests=["TestWithdrawal_ClaimsOldestEarningFirst"],
+    ),
+    Case(
+        label="leave a reversal that arrives before its earning unpaired",
+        file="internal/application/settlement/service/balance.go",
+        old=(
+            "\t\tnet := entry.Amount\n"
+            "\t\tfor _, reversal := range reversals[referenceOf(entry)] {\n"
+            "\t\t\tnet += reversal.Amount"
+        ),
+        new=(
+            "\t\tnet := entry.Amount\n"
+            "\t\tfor _, reversal := range reversals[referenceOf(entry)] {\n"
+            "\t\t\tif reversal.ID < entry.ID {\n"
+            "\t\t\t\tcontinue\n"
+            "\t\t\t}\n"
+            "\t\t\tnet += reversal.Amount"
+        ),
+        package=SETTLEMENT,
+        tests=["TestProviderBalance_ReversalPairsRegardlessOfOrder"],
     ),
 ]

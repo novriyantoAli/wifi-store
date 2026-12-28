@@ -67,8 +67,6 @@ type ProviderService interface {
 	// presented token and resolves its Provider. An unknown or rotated token is
 	// UNAUTHORIZED; a rejected Provider is FORBIDDEN.
 	ProvisioningByToken(ctx context.Context, token string) (*dto.ProvisioningConfig, error)
-	// AssertWithdrawable is the settlement gate for the settlement_frozen switch.
-	AssertWithdrawable(ctx context.Context, providerID uint) error
 }
 
 type providerService struct {
@@ -289,6 +287,9 @@ func (s *providerService) Me(
 	balance, err := s.balance.ProviderBalance(ctx, providerID)
 	if err != nil {
 		return nil, err
+	}
+	if balance == nil {
+		return nil, response.NewInternalServerException("failed to read provider balance")
 	}
 
 	return &dto.ProviderProfileResponse{
@@ -533,20 +534,6 @@ func (s *providerService) ProvisioningByToken(
 	}
 
 	return provisioningConfigOf(provider), nil
-}
-
-func (s *providerService) AssertWithdrawable(ctx context.Context, providerID uint) error {
-	provider, err := s.repo.GetByID(ctx, providerID)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return response.NewSettlementBlockedException("settlement is blocked")
-		}
-		return response.NewInternalServerException("failed to read provider").WithCause(err)
-	}
-	if !provider.Withdrawable() {
-		return response.NewSettlementBlockedException("settlement is blocked")
-	}
-	return nil
 }
 
 func (s *providerService) uniqueKey(ctx context.Context, name string) (string, error) {

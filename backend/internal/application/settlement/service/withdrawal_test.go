@@ -180,6 +180,25 @@ func TestWithdrawal_ReservesWholeEarningsOnly(t *testing.T) {
 	assert.Zero(t, h.claimCount())
 }
 
+// ADR 0010: the reservation pays the Provider's oldest money first, which is the
+// earning instant, not the order the ledger happens to return the entries in.
+func TestWithdrawal_ClaimsOldestEarningFirst(t *testing.T) {
+	h := newHarness(t, testHold)
+	now := time.Now().UTC()
+	newer := h.seedEarning(101, 150000, now.Add(-time.Hour))
+	older := h.seedEarning(102, 150000, now.Add(-2*time.Hour))
+
+	_, err := h.settlement.RequestWithdrawal(
+		context.Background(), testProviderID, testAccountID, "withdraw-key-1",
+		&settlementDto.WithdrawRequest{Amount: 150000})
+	require.NoError(t, err)
+
+	claimed, err := h.repo.ClaimedEntryIDs(context.Background(), testProviderID)
+	require.NoError(t, err)
+	assert.Contains(t, claimed, older.ID, "the oldest earning is paid first")
+	assert.NotContains(t, claimed, newer.ID)
+}
+
 // AC-SETTLE-009: an Admin approval records the acting Account id and keeps the
 // reservation; a rejection releases it back to available. Repeating a decision
 // answers the stored row unchanged.

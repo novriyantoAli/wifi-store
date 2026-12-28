@@ -101,22 +101,37 @@ func (s *settlementService) Balance(
 		return nil, response.NewNotFoundException("provider not found")
 	}
 	owner := walletEntity.ProviderOwner(providerID)
-	entries, err := s.ledger.ListEntries(ctx, owner)
+	entries, claimed, err := s.readLedger(ctx, providerID, owner)
 	if err != nil {
-		return nil, response.NewInternalServerException(
-			"failed to read provider ledger").WithCause(err)
-	}
-	claimed, err := s.repo.ClaimedEntryIDs(ctx, providerID)
-	if err != nil {
-		return nil, response.NewInternalServerException(
-			"failed to read withdrawal claims").WithCause(err)
+		return nil, err
 	}
 	pending, err := s.pending.PendingBasePrice(ctx, providerID)
 	if err != nil {
 		return nil, response.NewInternalServerException(
 			"failed to read pending earnings").WithCause(err)
 	}
-	return balanceResponse(entries, claimed, time.Now().UTC(), pending), nil
+	view := newLedgerView(entries, claimed, time.Now().UTC())
+	return balanceResponse(view, entries, pending), nil
+}
+
+// readLedger loads the two reads every derived view needs: the Provider's ledger
+// entries and the ids a live withdrawal reserved. They travel together so the
+// balance a Provider reads and the reservation cannot scope or wrap one
+// differently.
+func (s *settlementService) readLedger(
+	ctx context.Context, providerID uint, owner walletEntity.LedgerOwner,
+) ([]walletEntity.LedgerEntry, map[uint]struct{}, error) {
+	entries, err := s.ledger.ListEntries(ctx, owner)
+	if err != nil {
+		return nil, nil, response.NewInternalServerException(
+			"failed to read provider ledger").WithCause(err)
+	}
+	claimed, err := s.repo.ClaimedEntryIDs(ctx, providerID)
+	if err != nil {
+		return nil, nil, response.NewInternalServerException(
+			"failed to read withdrawal claims").WithCause(err)
+	}
+	return entries, claimed, nil
 }
 
 func (s *settlementService) RequestWithdrawal(
@@ -149,7 +164,7 @@ func (s *settlementService) RequestWithdrawal(
 			"amount is below the withdrawal threshold")
 	}
 
-	withdrawal, err := s.reserve(ctx, providerID, requesterID, key, req.Amount, threshold)
+	withdrawal, err := s.reserve(ctx, providerID, requesterID, key, req.Amount)
 	switch {
 	case errors.Is(err, repository.ErrWithdrawalKeyTaken):
 		return s.resolveLostKeyRace(ctx, providerID, key, req.Amount)
@@ -173,7 +188,7 @@ func (s *settlementService) RequestWithdrawal(
 // concurrent request serializes on the same rows, re-derive available, refuse a
 // negative balance or an unattainable amount, then write the reservation.
 func (s *settlementService) reserve(
-	ctx context.Context, providerID, requesterID uint, key string, amount, threshold int64,
+	ctx context.Context, providerID, requesterID uint, key string, amount int64,
 ) (*entity.Withdrawal, error) {
 	var withdrawal *entity.Withdrawal
 	err := s.tx.Transaction(ctx, func(txCtx context.Context) error {
@@ -182,15 +197,9 @@ func (s *settlementService) reserve(
 			return response.NewInternalServerException(
 				"failed to lock provider ledger").WithCause(err)
 		}
-		entries, err := s.ledger.ListEntries(txCtx, owner)
+		entries, claimed, err := s.readLedger(txCtx, providerID, owner)
 		if err != nil {
-			return response.NewInternalServerException(
-				"failed to read provider ledger").WithCause(err)
-		}
-		claimed, err := s.repo.ClaimedEntryIDs(txCtx, providerID)
-		if err != nil {
-			return response.NewInternalServerException(
-				"failed to read withdrawal claims").WithCause(err)
+			return err
 		}
 		now := time.Now().UTC()
 		view := newLedgerView(entries, claimed, now)
@@ -344,9 +353,9 @@ func validateWithdrawalRequest(key string, req *dto.WithdrawRequest) (string, er
 	if req == nil {
 		return "", response.NewBadRequestException("withdraw request is required")
 	}
-	key, ok := idempotency.Key(key)
-	if !ok {
-		return "", response.NewBadRequestException("Idempotency-Key must be 8 to 128 characters")
+	key, err := idempotency.Validate(key)
+	if err != nil {
+		return "", err
 	}
 	if req.Amount <= 0 {
 		return "", response.NewBadRequestException("amount must be positive")

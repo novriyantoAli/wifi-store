@@ -1,6 +1,7 @@
 package service
 
 import (
+	"sort"
 	"time"
 
 	"vibe-ddd-golang/internal/application/settlement/dto"
@@ -34,12 +35,11 @@ type earningView struct {
 }
 
 // ledgerView is one read of a Provider's ledger, built once per call: the paired
-// earnings, the reversals no earning explains, any other kind (a future
-// Customer-Service adjustment), the entries a live withdrawal reserved, and the
-// instant availability is judged against. One view keeps the balance a Provider
-// reads and the money a withdrawal reserves from disagreeing.
+// earnings oldest first, the reversals no earning explains, any other kind (a
+// future Customer-Service adjustment), and the instant availability is judged
+// against. One view keeps the balance a Provider reads and the money a withdrawal
+// reserves from disagreeing.
 type ledgerView struct {
-	entries    []walletEntity.LedgerEntry
 	earnings   []earningView
 	unpaired   []walletEntity.LedgerEntry
 	otherKinds []walletEntity.LedgerEntry
@@ -50,25 +50,35 @@ type ledgerView struct {
 func newLedgerView(
 	entries []walletEntity.LedgerEntry, claimed map[uint]struct{}, now time.Time,
 ) ledgerView {
-	reversals := make(map[ledgerReference]*walletEntity.LedgerEntry)
+	// Every reversal is gathered first so pairing does not depend on the order the
+	// ledger returned the entries in, and every reversal of one reference pairs
+	// with its earning instead of the last one hiding the rest.
+	reversals := make(map[ledgerReference][]*walletEntity.LedgerEntry)
 	for i := range entries {
 		if entries[i].Kind == walletEntity.KindReversal {
-			reversals[referenceOf(&entries[i])] = &entries[i]
+			ref := referenceOf(&entries[i])
+			reversals[ref] = append(reversals[ref], &entries[i])
 		}
 	}
-	paired := make(map[uint]struct{}, len(reversals))
+	paired := make(map[uint]struct{}, len(entries))
 
-	view := ledgerView{entries: entries, claimed: claimed, now: now}
+	view := ledgerView{claimed: claimed, now: now}
+	for i := range entries {
+		entry := &entries[i]
+		if entry.Kind != walletEntity.KindEarning {
+			continue
+		}
+		net := entry.Amount
+		for _, reversal := range reversals[referenceOf(entry)] {
+			net += reversal.Amount
+			paired[reversal.ID] = struct{}{}
+		}
+		view.earnings = append(view.earnings, earningView{entry: entry, net: net})
+	}
 	for i := range entries {
 		entry := &entries[i]
 		switch entry.Kind {
 		case walletEntity.KindEarning:
-			net := entry.Amount
-			if reversal, ok := reversals[referenceOf(entry)]; ok {
-				net += reversal.Amount
-				paired[reversal.ID] = struct{}{}
-			}
-			view.earnings = append(view.earnings, earningView{entry: entry, net: net})
 		case walletEntity.KindReversal:
 			if _, ok := paired[entry.ID]; !ok {
 				view.unpaired = append(view.unpaired, *entry)
@@ -77,6 +87,25 @@ func newLedgerView(
 			view.otherKinds = append(view.otherKinds, *entry)
 		}
 	}
+	// Oldest earning instant first, so the reservation pays the Provider's oldest
+	// money first regardless of the order the ledger returned (ADR 0010). A nil
+	// instant means no hold, so that earning is available immediately and counts
+	// as oldest; the id breaks ties deterministically.
+	sort.SliceStable(view.earnings, func(i, j int) bool {
+		a, b := view.earnings[i].entry, view.earnings[j].entry
+		switch {
+		case a.AvailableAt == nil && b.AvailableAt == nil:
+			return a.ID < b.ID
+		case a.AvailableAt == nil:
+			return true
+		case b.AvailableAt == nil:
+			return false
+		case !a.AvailableAt.Equal(*b.AvailableAt):
+			return a.AvailableAt.Before(*b.AvailableAt)
+		default:
+			return a.ID < b.ID
+		}
+	})
 	return view
 }
 
@@ -141,10 +170,8 @@ func (v ledgerView) pastHold(entry *walletEntity.LedgerEntry) bool {
 }
 
 func balanceResponse(
-	entries []walletEntity.LedgerEntry, claimedEntryIDs map[uint]struct{},
-	now time.Time, pending int64,
+	view ledgerView, entries []walletEntity.LedgerEntry, pending int64,
 ) *dto.ProviderBalanceResponse {
-	view := newLedgerView(entries, claimedEntryIDs, now)
 	totals := view.totals()
 	res := &dto.ProviderBalanceResponse{
 		Available: totals.available,

@@ -525,10 +525,6 @@ func (m *MockProviderService) ProvisioningByToken(
 	return args.Get(0).(*providerDto.ProvisioningConfig), args.Error(1)
 }
 
-func (m *MockProviderService) AssertWithdrawable(ctx context.Context, providerID uint) error {
-	return m.Called(ctx, providerID).Error(0)
-}
-
 // MockCatalogService is a mock implementation of CatalogService.
 type MockCatalogService struct {
 	mock.Mock

@@ -212,31 +212,27 @@ func TestProviderSwitches_SuspendedProviderStillProvisions(t *testing.T) {
 }
 
 // AC-PROV-006: a pending Provider cannot withdraw. The gate is the same
-// predicate the frozen switch uses, so approval is a condition on its own.
+// predicate the frozen switch uses, so approval is a condition on its own. The
+// settlement domain reads the predicate through its own gate adapter; the rule
+// lives on the aggregate.
 func TestProviderWithdrawable_PendingBlocked(t *testing.T) {
-	repo := new(testutil.MockProviderRepository)
-	users := new(testutil.MockUserRepository)
+	pending := entity.Provider{Status: entity.ProviderStatusPending}
+	assert.False(t, pending.Withdrawable())
 
-	repo.On("GetByID", mock.Anything, uint(3)).Return(&entity.Provider{
-		ID: 3, Status: entity.ProviderStatusPending,
-	}, nil)
-
-	err := newService(repo, users).AssertWithdrawable(context.Background(), 3)
-	assertCode(t, err, enum.CodeSettlementBlocked)
+	approved := entity.Provider{Status: entity.ProviderStatusApproved}
+	assert.True(t, approved.Withdrawable())
 }
 
 // AC-PROV-009: settlement_frozen blocks a withdrawal without touching the
 // ability to earn from accepted provisioning.
 func TestProviderSwitches_FrozenSettlementBlocksWithdrawal(t *testing.T) {
-	repo := new(testutil.MockProviderRepository)
-	users := new(testutil.MockUserRepository)
+	frozen := entity.Provider{
+		Status: entity.ProviderStatusApproved, SettlementFrozen: true,
+	}
+	assert.False(t, frozen.Withdrawable())
 
-	repo.On("GetByID", mock.Anything, uint(3)).Return(&entity.Provider{
-		ID: 3, Status: entity.ProviderStatusApproved, SettlementFrozen: true,
-	}, nil)
-
-	err := newService(repo, users).AssertWithdrawable(context.Background(), 3)
-	assertCode(t, err, enum.CodeSettlementBlocked)
+	flowing := entity.Provider{Status: entity.ProviderStatusApproved}
+	assert.True(t, flowing.Withdrawable())
 }
 
 // An unapproved Provider cannot sell either: approval is checked independently
