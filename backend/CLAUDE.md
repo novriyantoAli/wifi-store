@@ -25,6 +25,9 @@ Run inside `backend/`; `make help` lists the targets. Three carry a precondition
   database.
 - `make check-migrations` needs a database too (`MIGRATION_DEV_DSN` overrides the configured one).
 
+Run a gate bare, or after `set -o pipefail`: `make check 2>&1 | tail -60` returns `tail`'s
+exit status, so a failing gate reads as success and the `&&` after it runs.
+
 `TEST_POSTGRES_DSN` moves the **whole** harness onto PostgreSQL: `testutil.SetupTestDatabase` opens
 that database instead of in-memory SQLite, expects the committed migrations to be applied
 (`make migrate-apply`) and truncates the owned tables before each test. Unset — the default, and what
@@ -249,7 +252,9 @@ Their underlying skills are loaded automatically by `/deliver-domain` when appli
 CI (`.github/workflows/ci.yml`) enforces on push/PR: vet + race tests + build, REPO-MAP
 freshness (`scripts/repo-map-check.sh`), agentic registry integrity
 (`scripts/agentic-docs-check.sh`), spec task/evidence consistency
-(`scripts/spec-tasks-check.sh`), swagger drift, migration apply + rollback round-trip + entity/
+(`scripts/spec-tasks-check.sh`), domain boundary integrity
+(`scripts/domain-boundary-check.sh`: a domain's repository imports no other domain),
+swagger drift, migration apply + rollback round-trip + entity/
 migration drift, the Postgres row-lock test, and a booted-API smoke probe. The failure modes that
 look like code but are not — a job that never reached a runner — are in
 [`docs/agents/ci.md`](docs/agents/ci.md), with the pre-flight for changing repository visibility.

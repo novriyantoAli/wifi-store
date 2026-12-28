@@ -28,58 +28,18 @@ repos:
         files: go\.(mod|sum)$
         pass_filenames: false
 
-      - id: repo-map-check
-        name: REPO-MAP index up to date
+      # Every drift check in one hook, mirroring CI's `drift` job. Per-check file
+      # triggers were the bug this replaces: spec-tasks-check reads api-contract.md
+      # and design.md but fired only on tasks.md, so a commit that bumped a revision
+      # and left tasks.md behind passed the hook; glossary-check reads the
+      # `// glossary:` Go const blocks but fired only on GLOSSARY.md.
+      - id: repo-checks
+        name: Repo checks (make check)
         entry: >-
           bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
-          ./scripts/repo-map-check.sh'
+          make check'
         language: system
-        files: ^backend/(CLAUDE\.md|cmd/|infrastructure/|internal/|scripts/)
-        pass_filenames: false
-
-      - id: agentic-docs-check
-        name: Agentic docs registered
-        entry: >-
-          bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
-          ./scripts/agentic-docs-check.sh'
-        language: system
-        files: ^backend/(CLAUDE\.md|\.claude/|\.agents/|scripts/)
-        pass_filenames: false
-
-      - id: spec-tasks-check
-        name: Spec task evidence consistent
-        entry: >-
-          bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
-          ./scripts/spec-tasks-check.sh'
-        language: system
-        files: ^backend/(docs/specs/.*/tasks\.md|scripts/spec-tasks-check\.sh)$
-        pass_filenames: false
-
-      - id: glossary-check
-        name: Glossary cross-references resolve
-        entry: >-
-          bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
-          ./scripts/glossary-check.sh'
-        language: system
-        files: ^GLOSSARY\.md$
-        pass_filenames: false
-
-      - id: adr-freeze-check
-        name: Accepted ADRs are immutable
-        entry: >-
-          bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
-          ./scripts/adr-freeze-check.sh'
-        language: system
-        files: ^backend/docs/adr/
-        pass_filenames: false
-
-      - id: swagger-drift-check
-        name: Swagger docs up to date
-        entry: >-
-          bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
-          ./scripts/swagger-drift-check.sh'
-        language: system
-        files: ^backend/(cmd/api/|internal/|docs/specs/.*/api-contract\.md|scripts/swagger-drift-check\.sh)
+        files: ^(backend/|GLOSSARY\.md$)
         pass_filenames: false
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
