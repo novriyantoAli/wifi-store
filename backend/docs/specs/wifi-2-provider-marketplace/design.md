@@ -93,7 +93,9 @@ Rules this view enforces:
   through a port `order.Module` implements, answers the withdrawable gate from the Provider
   aggregate (reading the Provider repository, because the Provider service embeds settlement's
   balance read and depending on it would form a constructor cycle), and fills
-  `provider.BalanceGateway`, so neither `provider` nor `order` imports `settlement`.
+  `provider.BalanceGateway`, so `provider` imports no `settlement` and `settlement` imports no
+  `order`; `order` imports `settlement` only for the `PendingGateway` interface its adapter
+  satisfies (the `Order --> Settlement` edge above).
 - `store` reads the Order and asks for the credential binding through its own `OrderGateway`, which
   `order.Module` implements: `store` never imports `order`, and the credential-visible-while-active
   rule stays beside the Order status.
