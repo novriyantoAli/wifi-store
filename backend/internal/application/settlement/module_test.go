@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	providerRepository "vibe-ddd-golang/internal/application/provider/repository"
 	providerService "vibe-ddd-golang/internal/application/provider/service"
 	"vibe-ddd-golang/internal/application/settlement"
 	"vibe-ddd-golang/internal/application/settlement/handler"
@@ -36,7 +37,7 @@ func TestModule_BuildsGraph(t *testing.T) {
 			func() *config.Config { return &config.Config{} },
 			func() database.Transactor { return testutil.PassthroughTransactor{} },
 			func() service.PendingGateway { return stubPending{} },
-			func() providerService.ProviderService { return new(testutil.MockProviderService) },
+			providerRepository.NewProviderRepository,
 			walletRepository.NewLedgerRepository,
 			fx.Annotate(
 				func() context.Context { return context.Background() },

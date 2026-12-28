@@ -280,6 +280,14 @@ CASES = [
         tests=["TestProviderWithdrawable_PendingBlocked"],
     ),
     Case(
+        label="make the settlement withdrawable gate unconditional",
+        file="internal/application/settlement/service/provider.gateway.go",
+        old="\tif !provider.Withdrawable() {",
+        new="\tif !provider.Withdrawable() && false {",
+        package=SETTLEMENT,
+        tests=["TestWithdrawableGate_MapsTheProviderPredicate"],
+    ),
+    Case(
         label="accept a key outside the published window",
         file="internal/pkg/idempotency/key.pkg.go",
         old="\treturn key, length >= MinKeyLength && length <= MaxKeyLength",

@@ -4,24 +4,39 @@ import (
 	"context"
 
 	providerDto "vibe-ddd-golang/internal/application/provider/dto"
+	providerRepository "vibe-ddd-golang/internal/application/provider/repository"
 	providerService "vibe-ddd-golang/internal/application/provider/service"
+	database "vibe-ddd-golang/internal/pkg/db"
+	"vibe-ddd-golang/internal/pkg/response"
 )
 
 // withdrawableGate is the settlement-facing side of the withdrawal policy. The
-// rule itself lives in the provider service (and on the aggregate predicate), so
-// settlement asks here instead of re-reading the Provider and re-deciding what
-// `approved` and `settlement_frozen` mean.
+// rule itself is the aggregate's `Withdrawable` predicate, so this adapter only
+// reads the Provider and maps the answer; it does not re-decide what `approved`
+// and `settlement_frozen` mean. It depends on the Provider repository rather than
+// the Provider service because the service embeds this settlement's balance read,
+// and the two services would otherwise be constructed in a cycle.
 type withdrawableGate struct {
-	svc providerService.ProviderService
+	repo providerRepository.ProviderRepository
 }
 
 func (g withdrawableGate) AssertWithdrawable(ctx context.Context, providerID uint) error {
-	return g.svc.AssertWithdrawable(ctx, providerID)
+	provider, err := g.repo.GetByID(ctx, providerID)
+	if err != nil {
+		if database.IsNotFound(err) {
+			return response.NewSettlementBlockedException("settlement is blocked")
+		}
+		return response.NewInternalServerException("failed to read provider").WithCause(err)
+	}
+	if !provider.Withdrawable() {
+		return response.NewSettlementBlockedException("settlement is blocked")
+	}
+	return nil
 }
 
-// NewWithdrawableGate binds the provider service to settlement's port.
-func NewWithdrawableGate(svc providerService.ProviderService) ProviderGate {
-	return withdrawableGate{svc: svc}
+// NewWithdrawableGate binds the Provider repository to settlement's port.
+func NewWithdrawableGate(repo providerRepository.ProviderRepository) ProviderGate {
+	return withdrawableGate{repo: repo}
 }
 
 // providerBalanceGateway fills the ProviderBalance `API-PROV-005` embeds. The

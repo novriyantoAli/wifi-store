@@ -5,10 +5,14 @@ import (
 	"testing"
 	"time"
 
+	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
+	providerRepository "vibe-ddd-golang/internal/application/provider/repository"
 	settlementDto "vibe-ddd-golang/internal/application/settlement/dto"
 	settlementEntity "vibe-ddd-golang/internal/application/settlement/entity"
 	settlementRepository "vibe-ddd-golang/internal/application/settlement/repository"
+	settlementService "vibe-ddd-golang/internal/application/settlement/service"
 	"vibe-ddd-golang/internal/common/enum"
+	"vibe-ddd-golang/internal/common/params"
 	"vibe-ddd-golang/internal/pkg/response"
 
 	"github.com/stretchr/testify/assert"
@@ -345,4 +349,39 @@ func TestWithdrawal_DecisionLostRaceAnswersTheStoredDecision(t *testing.T) {
 	assert.Equal(t, "approved", res.Status)
 	assert.Equal(t, uint(77), res.DecidedBy,
 		"the stored winner is the answer, not this caller")
+}
+
+// The real gate answers the same predicate the Provider service does: a pending
+// Provider and a frozen approved Provider are SETTLEMENT_BLOCKED, an approved one
+// passes. It reads the repository directly so the two services are not built in a
+// cycle, which is why this adapter needs its own proof.
+func TestWithdrawableGate_MapsTheProviderPredicate(t *testing.T) {
+	h := newHarness(t, testHold)
+	ctx := context.Background()
+	gate := settlementService.NewWithdrawableGate(
+		providerRepository.NewProviderRepository(params.Params{MainDB: h.db}, h.logger))
+
+	base := providerEntity.Provider{
+		LegalName: "Kopi Net Digital", BankName: "BCA", BankAccountNumber: "1234567890",
+		BankAccountHolder: "Kopi Net Digital", ContactPhone: "081234567890",
+		AdapterKind: providerEntity.AdapterKindPull,
+	}
+	pending := base
+	pending.Key, pending.Name, pending.OwnerUserID = "kopi-pending", "Kopi Pending", 1
+	pending.Status = providerEntity.ProviderStatusPending
+	require.NoError(t, h.db.Create(&pending).Error)
+	requireCode(t, gate.AssertWithdrawable(ctx, pending.ID), enum.CodeSettlementBlocked)
+
+	approved := base
+	approved.Key, approved.Name, approved.OwnerUserID = "kopi-approved", "Kopi Approved", 2
+	approved.Status = providerEntity.ProviderStatusApproved
+	require.NoError(t, h.db.Create(&approved).Error)
+	require.NoError(t, gate.AssertWithdrawable(ctx, approved.ID))
+
+	frozen := base
+	frozen.Key, frozen.Name, frozen.OwnerUserID = "kopi-frozen", "Kopi Frozen", 3
+	frozen.Status = providerEntity.ProviderStatusApproved
+	frozen.SettlementFrozen = true
+	require.NoError(t, h.db.Create(&frozen).Error)
+	requireCode(t, gate.AssertWithdrawable(ctx, frozen.ID), enum.CodeSettlementBlocked)
 }
