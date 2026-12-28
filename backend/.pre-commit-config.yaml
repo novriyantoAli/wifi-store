@@ -39,7 +39,7 @@ repos:
           bash -c 'cd "$(git rev-parse --show-toplevel)/backend" &&
           make check'
         language: system
-        files: ^(backend/|GLOSSARY\.md$)
+        files: ^(backend/|GLOSSARY\.md$|KOPINETGO-2024/)
         pass_filenames: false
 
   - repo: https://github.com/pre-commit/pre-commit-hooks

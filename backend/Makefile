@@ -86,6 +86,7 @@ check:
 	./scripts/adr-freeze-check.sh
 	./scripts/swagger-drift-check.sh
 	./scripts/domain-boundary-check.sh
+	./scripts/portal-check.sh
 
 # The gate a change has to pass before it is called done: what CI runs across its
 # jobs, in one command, so a completion claim cites this instead of a hand-written
