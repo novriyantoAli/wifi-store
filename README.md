@@ -27,8 +27,8 @@ In development the registration response includes `dev_otp` and the code is writ
 the `log` SMS provider, so the whole flow is testable without an SMS contract.
 
 - API surface, envelope, configuration, and migration workflow: [`backend/README.md`](backend/README.md)
-- Feature spec (requirements, contract, design, tasks):
-  [`backend/docs/specs/wifi-1-phone-auth/`](backend/docs/specs/wifi-1-phone-auth/requirements.md)
+- Feature specs (requirements, contract, design, tasks):
+  [`backend/docs/specs/`](backend/docs/specs/README.md)
 - Why auth is built this way: [`backend/docs/adr/0001-phone-otp-auth-and-jwt-tokens.md`](backend/docs/adr/0001-phone-otp-auth-and-jwt-tokens.md)
 - Swagger UI at `http://localhost:8080/swagger/index.html`
 

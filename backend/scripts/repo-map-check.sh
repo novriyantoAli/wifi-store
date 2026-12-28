@@ -1,7 +1,8 @@
 #!/bin/bash
-# Checks the REPO-MAP block in CLAUDE.md against the actual package tree.
-# Fails when a package directory exists that the map doesn't mention, so the
-# index agents rely on can't silently drift. Update the block, not this script.
+# Checks the REPO-MAP block in CLAUDE.md against the actual package tree and
+# spec packages. Fails when a package or spec directory exists that the map
+# doesn't mention, so the index agents rely on can't silently drift. Update the
+# block, not this script.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -23,8 +24,19 @@ while read -r d; do
     fi
 done < <(find cmd infrastructure internal -type d | sort -u)
 
+# Spec packages are listed by bare name in the `docs/specs` row; the 0000 template
+# is named descriptively there, so it is skipped.
+while read -r d; do
+    name=$(basename "$d")
+    case "$name" in 0000-*) continue ;; esac
+    if ! grep -E '^docs/specs[[:space:]]*\|' CLAUDE.md | grep -q -- "$name"; then
+        echo "REPO-MAP missing spec: $d"
+        missing=1
+    fi
+done < <(find docs/specs -mindepth 1 -maxdepth 1 -type d | sort)
+
 if [ "$missing" -ne 0 ]; then
-    echo "CLAUDE.md REPO-MAP is stale — add the packages above to the block."
+    echo "CLAUDE.md REPO-MAP is stale — add the packages and specs above to the block."
     exit 1
 fi
 echo "REPO-MAP up to date."

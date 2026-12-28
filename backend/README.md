@@ -7,9 +7,9 @@ migrations.
 
 Authentication is first-class: phone-number registration with OTP verification, password login
 with lockout, HS256 access tokens, and rotating refresh sessions — see
-[ADR 0001](docs/adr/0001-phone-otp-auth-and-jwt-tokens.md) and
-[`docs/specs/wifi-1-phone-auth/`](docs/specs/wifi-1-phone-auth/requirements.md). The `user` and
-`payment` domains show the plain domain pattern end to end.
+[ADR 0001](docs/adr/0001-phone-otp-auth-and-jwt-tokens.md). Feature specs live under
+[`docs/specs/`](docs/specs/README.md). The `user` and `payment` domains show the plain domain
+pattern end to end.
 
 ## Stack
 
