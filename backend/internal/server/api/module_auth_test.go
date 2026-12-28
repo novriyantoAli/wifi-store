@@ -208,3 +208,24 @@ func TestSetupRoutes_ProviderProfileIsGated(t *testing.T) {
 
 	assert.Equal(t, http.StatusForbidden, w.Code)
 }
+
+// API-CS-001/API-CS-002 live on the Customer-Service group, so a customer or a
+// Provider User is refused before the handler or service runs.
+func TestCustomerServiceGroup_RejectsCustomerAndProvider(t *testing.T) {
+	router, tokens := setupServer(t)
+
+	for name, tc := range map[string]struct {
+		userID uint
+		role   userEntity.UserRole
+	}{
+		"customer": {userID: 9, role: userEntity.UserRoleCustomer},
+		"provider": {userID: 7, role: userEntity.UserRoleProvider},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := callAs(t, router, tokens, tc.userID, tc.role, http.MethodGet,
+				"/api/v1/cs/orders", "")
+			assert.Equal(t, http.StatusForbidden, w.Code)
+			assert.Equal(t, string(enum.CodeForbidden), envelopeCode(t, w))
+		})
+	}
+}

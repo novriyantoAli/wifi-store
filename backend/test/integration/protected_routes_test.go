@@ -34,11 +34,15 @@ func TestProtectedRoutesRejectAnonymous(t *testing.T) {
 	protected := r.Group("/api/v1", middleware.Auth(tokens))
 	userHandler.NewUserHandler(users, log).RegisterRoutes(protected)
 	paymentHandler.NewPaymentHandler(payments, log).RegisterRoutes(protected)
-	orderHandler.NewOrderHandler(orders, log).RegisterRoutes(protected)
+	orderHandler.NewOrderHandler(orders, log).RegisterRoutes(protected, protected.Group("/cs"))
 
 	routes := []struct{ method, path string }{
 		{http.MethodPost, "/api/v1/orders"},
 		{http.MethodPost, "/api/v1/orders/1/cancel"},
+		{http.MethodGet, "/api/v1/orders"},
+		{http.MethodGet, "/api/v1/orders/1"},
+		{http.MethodGet, "/api/v1/cs/orders"},
+		{http.MethodPost, "/api/v1/cs/orders/1/refund"},
 		{http.MethodGet, "/api/v1/users"},
 		{http.MethodGet, "/api/v1/users/1"},
 		{http.MethodPut, "/api/v1/users/1"},
@@ -65,6 +69,10 @@ func TestProtectedRoutesRejectAnonymous(t *testing.T) {
 	payments.AssertNotCalled(t, "CreatePayment", mock.Anything, mock.Anything)
 	orders.AssertNotCalled(t, "Checkout", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	orders.AssertNotCalled(t, "Cancel", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	orders.AssertNotCalled(t, "Get", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	orders.AssertNotCalled(t, "List", mock.Anything, mock.Anything, mock.Anything)
+	orders.AssertNotCalled(t, "CsSearch", mock.Anything, mock.Anything)
+	orders.AssertNotCalled(t, "Refund", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
 // A valid token must reach the handler (proves the guard doesn't reject everything).

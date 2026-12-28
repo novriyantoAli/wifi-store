@@ -7,6 +7,7 @@ import (
 
 	"vibe-ddd-golang/internal/application/order/dto"
 	"vibe-ddd-golang/internal/application/order/service"
+	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	"vibe-ddd-golang/internal/common/enum"
 	types "vibe-ddd-golang/internal/common/type"
 	"vibe-ddd-golang/internal/pkg/reqbind"
@@ -133,10 +134,190 @@ func (h *OrderHandler) Cancel(c *gin.Context) {
 	})
 }
 
-// RegisterRoutes mounts the Order writes on the authenticated group. Any active
-// Account may check out; cancellation is scoped to the owning Account inside the
-// service, not by a route-level role.
-func (h *OrderHandler) RegisterRoutes(protected *gin.RouterGroup) {
+// Get godoc
+// @Summary Read an Order
+// @Description Returns the Order and its timeline. Visible to its owner, the selling Provider's Users,
+// @Description Customer Service, and Admin; never includes a credential password.
+// @Tags order
+// @Produce json
+// @Security BearerAuth
+// @Param id path int true "Order ID"
+// @Success 200 {object} types.ResponseAPI "Order with timeline"
+// @Failure 400 {object} types.ResponseAPI "Invalid path id"
+// @Failure 401 {object} types.ResponseAPI "Authentication required"
+// @Failure 403 {object} types.ResponseAPI "Provider User of another Provider"
+// @Failure 404 {object} types.ResponseAPI "Order not found or owned by another Account"
+// @Router /orders/{id} [get]
+func (h *OrderHandler) Get(c *gin.Context) {
+	p, ok := response.RequirePrincipal(c)
+	if !ok {
+		return
+	}
+	id, ok := reqbind.PathID(c)
+	if !ok {
+		return
+	}
+
+	res, err := h.service.Get(
+		c.Request.Context(), p.UserID, userEntity.UserRole(p.Role), id)
+	if err != nil {
+		response.Render(c, err)
+		return
+	}
+
+	response.Send(c, &types.Response{
+		HTTPStatus: http.StatusOK,
+		Code:       enum.CodeOK,
+		Message:    "OK",
+		Data:       res,
+	})
+}
+
+// List godoc
+// @Summary List my Orders
+// @Description Returns the authenticated Account's Orders, newest first, with timeline rows.
+// @Tags order
+// @Produce json
+// @Security BearerAuth
+// @Param page query int false "Page number" default(1)
+// @Param page_size query int false "Items per page" default(10)
+// @Param status query string false "Order status filter"
+// @Success 200 {object} types.ResponseAPI "Own Orders with metadata"
+// @Failure 400 {object} types.ResponseAPI "Invalid query parameters"
+// @Failure 401 {object} types.ResponseAPI "Authentication required"
+// @Router /orders [get]
+func (h *OrderHandler) List(c *gin.Context) {
+	p, ok := response.RequirePrincipal(c)
+	if !ok {
+		return
+	}
+	var query dto.OrderListQuery
+	if err := reqbind.BindQuery(c, &query); err != nil {
+		response.Render(c, response.NewBadRequestException("Invalid query parameters").WithCause(err))
+		return
+	}
+
+	res, err := h.service.List(c.Request.Context(), p.UserID, &query)
+	if err != nil {
+		response.Render(c, err)
+		return
+	}
+
+	response.Send(c, &types.Response{
+		HTTPStatus: http.StatusOK,
+		Code:       enum.CodeOK,
+		Message:    "OK",
+		Data:       res,
+	})
+}
+
+// CsSearch godoc
+// @Summary Search Orders
+// @Description Customer Service searches Orders across Accounts by account, Provider, phone, and status.
+// @Description Timeline rows include adapter answers and never a credential password.
+// @Tags order
+// @Produce json
+// @Security BearerAuth
+// @Param account_id query int false "Account ID filter"
+// @Param provider_id query int false "Provider ID filter"
+// @Param phone query string false "Canonical phone number, exact match"
+// @Param status query string false "Order status filter"
+// @Param page query int false "Page number" default(1)
+// @Param page_size query int false "Items per page" default(10)
+// @Success 200 {object} types.ResponseAPI "Matching Orders with metadata"
+// @Failure 400 {object} types.ResponseAPI "Invalid query parameters"
+// @Failure 401 {object} types.ResponseAPI "Authentication required"
+// @Failure 403 {object} types.ResponseAPI "Customer Service or Admin role required"
+// @Router /cs/orders [get]
+func (h *OrderHandler) CsSearch(c *gin.Context) {
+	if _, ok := response.RequirePrincipal(c); !ok {
+		return
+	}
+	var query dto.CsOrderSearchQuery
+	if err := reqbind.BindQuery(c, &query); err != nil {
+		response.Render(c, response.NewBadRequestException("Invalid query parameters").WithCause(err))
+		return
+	}
+
+	res, err := h.service.CsSearch(c.Request.Context(), &query)
+	if err != nil {
+		response.Render(c, err)
+		return
+	}
+
+	response.Send(c, &types.Response{
+		HTTPStatus: http.StatusOK,
+		Code:       enum.CodeOK,
+		Message:    "OK",
+		Data:       res,
+	})
+}
+
+// Refund godoc
+// @Summary Refund an Order
+// @Description Returns an Order's final price to its Wallet once, records the reason on the timeline,
+// @Description and reverses any credited Provider earning. Repeating an already-refunded Order returns refunded: false.
+// @Tags order
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path int true "Order ID"
+// @Param refund body dto.RefundRequest true "Refund reason (5-300 characters)"
+// @Success 200 {object} types.ResponseAPI "Order refunded, or refunded is false on a repeat"
+// @Failure 400 {object} types.ResponseAPI "Invalid reason or path id"
+// @Failure 401 {object} types.ResponseAPI "Authentication required"
+// @Failure 403 {object} types.ResponseAPI "Above the Customer-Service cap without Admin"
+// @Failure 404 {object} types.ResponseAPI "Order not found"
+// @Failure 409 {object} types.ResponseAPI "Order is not refundable"
+// @Router /cs/orders/{id}/refund [post]
+func (h *OrderHandler) Refund(c *gin.Context) {
+	p, ok := response.RequirePrincipal(c)
+	if !ok {
+		return
+	}
+	id, ok := reqbind.PathID(c)
+	if !ok {
+		return
+	}
+
+	var req dto.RefundRequest
+	if err := reqbind.Bind(c, &req); err != nil {
+		response.Render(c, response.NewBadRequestException("Invalid request body").WithCause(err))
+		return
+	}
+	if err := response.Validate(c, &req); err != nil {
+		return
+	}
+
+	res, err := h.service.Refund(
+		c.Request.Context(), p.UserID, userEntity.UserRole(p.Role), id, &req)
+	if err != nil {
+		response.Render(c, err)
+		return
+	}
+
+	message := "Order refunded."
+	if !res.Refunded {
+		message = "Order already refunded."
+	}
+	response.Send(c, &types.Response{
+		HTTPStatus: http.StatusOK,
+		Code:       enum.CodeOK,
+		Message:    message,
+		Data:       res,
+	})
+}
+
+// RegisterRoutes mounts the Order reads/writes on the authenticated group and
+// the Customer-Service search/refund on the already-gated CS group. Cancellation
+// and reads are scoped inside the service, not by a route-level role; the CS
+// group enforces customer_service/admin before the handler runs.
+func (h *OrderHandler) RegisterRoutes(protected, customerService *gin.RouterGroup) {
 	protected.POST("/orders", h.Checkout)
 	protected.POST("/orders/:id/cancel", h.Cancel)
+	protected.GET("/orders", h.List)
+	protected.GET("/orders/:id", h.Get)
+
+	customerService.GET("/orders", h.CsSearch)
+	customerService.POST("/orders/:id/refund", h.Refund)
 }

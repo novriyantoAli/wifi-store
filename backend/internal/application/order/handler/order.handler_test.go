@@ -13,6 +13,7 @@ import (
 	"vibe-ddd-golang/internal/application/order/handler"
 	"vibe-ddd-golang/internal/application/order/ordertest"
 	"vibe-ddd-golang/internal/application/order/service"
+	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	"vibe-ddd-golang/internal/common/enum"
 	types "vibe-ddd-golang/internal/common/type"
 	"vibe-ddd-golang/internal/pkg/reqctx"
@@ -40,7 +41,8 @@ func setup(svc service.OrderService, userID *uint) *gin.Engine {
 		r.Use(withPrincipal(*userID))
 	}
 	h := handler.NewOrderHandler(svc, testutil.NewSilentLogger())
-	h.RegisterRoutes(r.Group("/api/v1"))
+	api := r.Group("/api/v1")
+	h.RegisterRoutes(api, api.Group("/cs"))
 	return r
 }
 
@@ -189,4 +191,117 @@ func TestCancel_EmptyBodyIsAccepted(t *testing.T) {
 	w := do(setup(svc, &userID), "/api/v1/orders/42/cancel", "", nil)
 	assert.Equal(t, http.StatusOK, w.Code)
 	svc.AssertExpectations(t)
+}
+
+func withPrincipalRole(userID uint, role string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		reqctx.SetPrincipal(c, reqctx.Principal{UserID: userID, Role: role})
+		c.Next()
+	}
+}
+
+func getReq(r *gin.Engine, path string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+	return w
+}
+
+func TestOrderRead_ReturnsTimeline(t *testing.T) {
+	svc := new(ordertest.MockOrderService)
+	svc.On("Get", mock.Anything, uint(5), userEntity.UserRoleCustomer, uint(42)).
+		Return(paidOrder(), nil)
+
+	userID := uint(5)
+	w := getReq(setup(svc, &userID), "/api/v1/orders/42")
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	data := envelope(t, w).Data.(map[string]any)
+	timeline, ok := data["timeline"].([]any)
+	require.True(t, ok)
+	require.Len(t, timeline, 1)
+	assert.Equal(t, "paid", timeline[0].(map[string]any)["status"])
+	svc.AssertExpectations(t)
+}
+
+func TestOrderList_UsesPrincipalAndQuery(t *testing.T) {
+	svc := new(ordertest.MockOrderService)
+	svc.On("List", mock.Anything, uint(5), mock.MatchedBy(
+		func(q *dto.OrderListQuery) bool {
+			return q.Page == 2 && q.PageSize == 5 && q.Status == "paid"
+		})).
+		Return(&dto.OrderListResponse{
+			Items: []dto.OrderResponse{*paidOrder()},
+			Meta:  dto.PageMeta{Page: 2, PageSize: 5, Total: 6},
+		}, nil)
+
+	userID := uint(5)
+	w := getReq(setup(svc, &userID), "/api/v1/orders?page=2&page_size=5&status=paid")
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	data := envelope(t, w).Data.(map[string]any)
+	meta := data["meta"].(map[string]any)
+	assert.Equal(t, float64(2), meta["page"])
+	assert.Equal(t, float64(5), meta["page_size"])
+	assert.Equal(t, float64(6), meta["total"])
+	svc.AssertExpectations(t)
+}
+
+func TestCsOrderSearch_ForwardsFilters(t *testing.T) {
+	svc := new(ordertest.MockOrderService)
+	svc.On("CsSearch", mock.Anything, mock.MatchedBy(
+		func(q *dto.CsOrderSearchQuery) bool {
+			return q.AccountID == 7 && q.ProviderID == 9 &&
+				q.Phone == "+628111111111" && q.Status == "manual_review" &&
+				q.Page == 1 && q.PageSize == 20
+		})).
+		Return(&dto.OrderListResponse{
+			Items: []dto.OrderResponse{*paidOrder()},
+			Meta:  dto.PageMeta{Page: 1, PageSize: 20, Total: 1},
+		}, nil)
+
+	userID := uint(8)
+	w := getReq(setup(svc, &userID),
+		"/api/v1/cs/orders?account_id=7&provider_id=9&phone=%2B628111111111"+
+			"&status=manual_review&page=1&page_size=20")
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	svc.AssertExpectations(t)
+}
+
+func TestOrderRefund_ForwardsActorRoleAndReason(t *testing.T) {
+	svc := new(ordertest.MockOrderService)
+	svc.On("Refund", mock.Anything, uint(8), userEntity.UserRoleCustomerService, uint(42),
+		mock.MatchedBy(func(req *dto.RefundRequest) bool {
+			return req.Reason == "service not delivered"
+		})).
+		Return(&dto.RefundResponse{
+			OrderID: 42, Status: entity.OrderStatusRejected.String(), Refunded: true,
+		}, nil)
+
+	r := testutil.NewTestRouter()
+	r.Use(withPrincipalRole(8, userEntity.UserRoleCustomerService.String()))
+	h := handler.NewOrderHandler(svc, testutil.NewSilentLogger())
+	api := r.Group("/api/v1")
+	h.RegisterRoutes(api, api.Group("/cs"))
+
+	w := do(r, "/api/v1/cs/orders/42/refund",
+		`{"reason":"service not delivered"}`, nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	data := envelope(t, w).Data.(map[string]any)
+	assert.Equal(t, float64(42), data["order_id"])
+	assert.Equal(t, true, data["refunded"])
+	svc.AssertExpectations(t)
+}
+
+func TestOrderRefund_InvalidBodyIsBadRequest(t *testing.T) {
+	svc := new(ordertest.MockOrderService)
+	r := testutil.NewTestRouter()
+	r.Use(withPrincipalRole(8, userEntity.UserRoleCustomerService.String()))
+	h := handler.NewOrderHandler(svc, testutil.NewSilentLogger())
+	api := r.Group("/api/v1")
+	h.RegisterRoutes(api, api.Group("/cs"))
+
+	w := do(r, "/api/v1/cs/orders/42/refund", `{`, nil)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	svc.AssertNumberOfCalls(t, "Refund", 0)
 }

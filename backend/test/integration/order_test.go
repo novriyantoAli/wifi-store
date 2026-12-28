@@ -16,14 +16,16 @@ import (
 	providerEntity "vibe-ddd-golang/internal/application/provider/entity"
 	storeEntity "vibe-ddd-golang/internal/application/store/entity"
 	userEntity "vibe-ddd-golang/internal/application/user/entity"
+	userRepository "vibe-ddd-golang/internal/application/user/repository"
 	walletEntity "vibe-ddd-golang/internal/application/wallet/entity"
 	walletRepository "vibe-ddd-golang/internal/application/wallet/repository"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
 	"vibe-ddd-golang/internal/common/enum"
 	"vibe-ddd-golang/internal/common/params"
-	"vibe-ddd-golang/internal/config"
 	types "vibe-ddd-golang/internal/common/type"
+	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
+	"vibe-ddd-golang/internal/pkg/middleware"
 	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/gin-gonic/gin"
@@ -49,12 +51,19 @@ type checkoutStack struct {
 	ledger walletRepository.LedgerRepository
 }
 
+type noMembership struct{}
+
+func (noMembership) ProviderIDForUser(context.Context, uint) (uint, error) {
+	return 0, middleware.ErrNoMembership
+}
+
 func setupCheckout(t *testing.T) checkoutStack {
 	t.Helper()
 	stack := setupAuthStack(t)
 	log := testutil.NewSilentLogger()
 
 	orders := orderRepository.NewOrderRepository(params.Params{MainDB: stack.db}, log)
+	users := userRepository.NewUserRepository(params.Params{MainDB: stack.db}, log)
 	ledger := walletRepository.NewLedgerRepository(params.Params{MainDB: stack.db}, log)
 	wallets := walletService.NewWalletService(ledger, stack.db, &config.Config{}, log)
 
@@ -89,11 +98,13 @@ func setupCheckout(t *testing.T) checkoutStack {
 		orders,
 		orderService.NewWalletGateway(wallets),
 		orderService.NewCatalogGateway(catalog),
-		orderService.NewProviderGateway(providers),
+		orderService.NewProviderGateway(providers, noMembership{}),
 		orderService.NewSessionGateway(sessions),
 		testutil.NoopProvisioningGateway{},
-		stack.db, log)
-	orderHandler.NewOrderHandler(svc, log).RegisterRoutes(stack.protected)
+		orderService.NewAccountGateway(users),
+		&config.Config{}, stack.db, log)
+	orderHandler.NewOrderHandler(svc, log).
+		RegisterRoutes(stack.protected, stack.protected.Group("/cs"))
 
 	return checkoutStack{authStack: stack, orders: orders, ledger: ledger}
 }

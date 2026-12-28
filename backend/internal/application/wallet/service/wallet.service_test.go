@@ -272,3 +272,56 @@ func TestWalletCredit_WritesHeldEarning(t *testing.T) {
 		*entries[0].AvailableAt, time.Minute)
 	assert.Nil(t, entries[0].ActorID, "system money carries no actor")
 }
+
+// AC-SETTLE-004: a reversal may take a Provider Balance negative, unlike a
+// Wallet debit; and an Order that was never credited writes no reversal.
+func TestWalletReverse_MayTakeProviderBalanceNegative(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newService(t)
+	provider := owner(entity.OwnerTypeProvider, 7)
+	require.NoError(t, repo.Create(ctx, &entity.LedgerEntry{
+		OwnerType: entity.OwnerTypeProvider, OwnerID: 7,
+		Kind: entity.KindEarning, Amount: 5000, Currency: entity.CurrencyIDR,
+		ReferenceType: entity.ReferenceTypeOrder, ReferenceID: 91,
+	}))
+	require.NoError(t, repo.Create(ctx, &entity.LedgerEntry{
+		OwnerType: entity.OwnerTypeProvider, OwnerID: 7,
+		Kind: entity.KindEarning, Amount: 5000, Currency: entity.CurrencyIDR,
+		ReferenceType: entity.ReferenceTypeOrder, ReferenceID: 92,
+	}))
+
+	res, err := svc.Reverse(ctx, &service.ReverseInput{
+		ProviderID: 7, OrderID: 91, Memo: "customer service refund",
+	})
+	require.NoError(t, err)
+	assert.True(t, res.Reversed)
+	assert.Equal(t, int64(5000), res.ReversedAmount)
+	assert.Equal(t, int64(5000), res.Balance)
+
+	// A second reversal for another credited Order after the first reduced the
+	// balance still succeeds; the guard that blocks overdrawing a Wallet does not
+	// apply to a Provider reversal.
+	require.NoError(t, repo.Create(ctx, &entity.LedgerEntry{
+		OwnerType: entity.OwnerTypeProvider, OwnerID: 7,
+		Kind: entity.KindReversal, Amount: -7000, Currency: entity.CurrencyIDR,
+		ReferenceType: entity.ReferenceTypeOrder, ReferenceID: 999,
+	}))
+	res, err = svc.Reverse(ctx, &service.ReverseInput{
+		ProviderID: 7, OrderID: 92, Memo: "second refund",
+	})
+	require.NoError(t, err)
+	assert.True(t, res.Reversed)
+	assert.Equal(t, int64(-7000), res.Balance)
+
+	// An Order that was never credited has nothing to reverse.
+	noEarning, err := svc.Reverse(ctx, &service.ReverseInput{
+		ProviderID: 7, OrderID: 404, Memo: "never credited",
+	})
+	require.NoError(t, err)
+	assert.False(t, noEarning.Reversed)
+	assert.Equal(t, int64(-7000), noEarning.Balance)
+
+	entries, err := repo.ListEntries(ctx, provider)
+	require.NoError(t, err)
+	assert.Len(t, entries, 5, "two earnings, two reversals, one seeded reversal; 404 wrote nothing")
+}

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"vibe-ddd-golang/internal/application/wallet/dto"
@@ -42,6 +43,9 @@ type RefundInput struct {
 	AccountID   uint
 	ReferenceID uint
 	Memo        string
+	// ActorID is the operator who ordered the refund; nil for a system refund
+	// such as a definitive provisioning rejection.
+	ActorID *uint
 }
 
 // CreditInput is the acknowledgement seam: one Order the Provider accepted earns
@@ -71,6 +75,28 @@ type RefundResult struct {
 	Entry          dto.WalletEntry
 }
 
+// ReverseInput is the Customer-Service refund seam: it reverses the Provider's
+// earning for one Order. Like Refund it names the source, not the amount, so the
+// reversal equals the earning the ledger actually holds. An Order that was never
+// credited has nothing to reverse and writes no entry (AC-SETTLE-004).
+type ReverseInput struct {
+	ProviderID uint
+	OrderID    uint
+	Memo       string
+	// ActorID is the operator who ordered the refund, recorded on the reversal.
+	ActorID *uint
+}
+
+// ReverseResult reports the Provider reversal and the balance after it.
+// Reversed is false when the Order carried no earning, in which case no entry was
+// written and the balance is unchanged.
+type ReverseResult struct {
+	ProviderID     uint
+	ReversedAmount int64
+	Balance        int64
+	Reversed       bool
+}
+
 // WalletService owns the append-only ledger. It never stores a balance; every
 // read derives one from the entries, and every debit is a locked append.
 type WalletService interface {
@@ -89,6 +115,11 @@ type WalletService interface {
 	// passes (ADR 0004, AC-SETTLE-001). It joins the caller's transaction, so the
 	// Order's move to active and its earning commit together.
 	Credit(ctx context.Context, req *CreditInput) (*CreditResult, error)
+	// Reverse is the Customer-Service refund seam: it appends the compensating
+	// Provider entry for an Order that was credited. It joins the caller's
+	// transaction, may take the Provider Balance negative, and writes nothing when
+	// the Order was never credited (AC-SETTLE-004).
+	Reverse(ctx context.Context, req *ReverseInput) (*ReverseResult, error)
 }
 
 type walletService struct {
@@ -143,7 +174,7 @@ func (s *walletService) Debit(
 	}
 
 	owner := entity.AccountOwner(req.AccountID)
-	entry, balance, err := s.move(ctx, owner, "debit",
+	entry, balance, err := s.move(ctx, owner, "debit", true,
 		func(context.Context) (*entity.LedgerEntry, error) {
 			return &entity.LedgerEntry{
 				OwnerType:     owner.Type,
@@ -178,7 +209,7 @@ func (s *walletService) Refund(
 	}
 
 	owner := entity.AccountOwner(req.AccountID)
-	entry, balance, err := s.move(ctx, owner, "refund",
+	entry, balance, err := s.move(ctx, owner, "refund", false,
 		func(ctx context.Context) (*entity.LedgerEntry, error) {
 			debited, err := s.repo.EntryByReference(ctx, owner,
 				entity.ReferenceTypeOrder, entity.KindCheckout, req.ReferenceID)
@@ -201,6 +232,7 @@ func (s *walletService) Refund(
 				ReferenceType: entity.ReferenceTypeOrder,
 				ReferenceID:   req.ReferenceID,
 				Memo:          req.Memo,
+				ActorID:       req.ActorID,
 			}, nil
 		})
 	if err != nil {
@@ -234,7 +266,7 @@ func (s *walletService) Credit(
 
 	owner := entity.ProviderOwner(req.ProviderID)
 	availableAt := s.holdUntil()
-	entry, balance, err := s.move(ctx, owner, "credit",
+	entry, balance, err := s.move(ctx, owner, "credit", false,
 		func(context.Context) (*entity.LedgerEntry, error) {
 			return &entity.LedgerEntry{
 				OwnerType:     owner.Type,
@@ -260,6 +292,66 @@ func (s *walletService) Credit(
 	}, nil
 }
 
+// Reverse appends the compensating Provider entry for one credited Order. It
+// looks up the Order's earning inside the transaction, so the amount is the
+// ledger's fact and a race with the acknowledgement path is serialized on the
+// Provider's ledger rows. A negative Provider Balance is deliberately allowed: a
+// refund after credit is a debt the Provider pays down with later earnings
+// (ADR 0004, AC-SETTLE-004).
+func (s *walletService) Reverse(
+	ctx context.Context, req *ReverseInput,
+) (*ReverseResult, error) {
+	if req == nil {
+		return nil, response.NewBadRequestException("reverse request is required")
+	}
+	if err := validateMovementSource("reverse", "provider", req.ProviderID, req.OrderID); err != nil {
+		return nil, err
+	}
+
+	owner := entity.ProviderOwner(req.ProviderID)
+	entry, balance, err := s.move(ctx, owner, "reverse", false,
+		func(ctx context.Context) (*entity.LedgerEntry, error) {
+			earning, err := s.repo.EntryByReference(ctx, owner,
+				entity.ReferenceTypeOrder, entity.KindEarning, req.OrderID)
+			if err != nil {
+				if database.IsNotFound(err) {
+					// The Order was never credited; a reversal would invent Provider
+					// money that never existed (API-CS-002).
+					return nil, errNoEntryToReverse
+				}
+				return nil, err
+			}
+			if earning.Amount <= 0 {
+				return nil, response.NewInternalServerException("provider earning is not a credit")
+			}
+			return &entity.LedgerEntry{
+				OwnerType:     owner.Type,
+				OwnerID:       owner.ID,
+				Kind:          entity.KindReversal,
+				Amount:        -earning.Amount,
+				Currency:      entity.CurrencyIDR,
+				ReferenceType: entity.ReferenceTypeOrder,
+				ReferenceID:   req.OrderID,
+				Memo:          req.Memo,
+				ActorID:       req.ActorID,
+			}, nil
+		})
+	if err != nil {
+		return nil, err
+	}
+
+	res := &ReverseResult{ProviderID: req.ProviderID, Balance: balance}
+	if entry != nil {
+		res.Reversed = true
+		res.ReversedAmount = -entry.Amount
+	}
+	return res, nil
+}
+
+// errNoEntryToReverse is move's internal signal that the source money does not
+// exist, so the movement writes no entry instead of inventing one.
+var errNoEntryToReverse = errors.New("no ledger entry to reverse")
+
 // holdUntil is the instant a freshly credited earning becomes available. A
 // non-positive hold means the policy is off and the earning is available at once.
 func (s *walletService) holdUntil() *time.Time {
@@ -283,15 +375,15 @@ func validateMovementSource(noun, ownerNoun string, ownerID, referenceID uint) e
 	return nil
 }
 
-// move is the one money-movement path a debit, a refund, and a Provider earning
-// credit share: lock the owner's ledger rows, read the balance, let prepare build
-// the entry, refuse a movement that would overdraw the Wallet, append the entry,
-// and report the balance - all inside the caller's transaction. The entry's amount
-// decides the shortfall test (a negative entry may not overdraw), so a credit or a
-// refund cannot fire it, and prepare runs under the lock so a movement reads what
-// it reverses in the same statement sequence that writes its counterpart.
+// move is the one money-movement path a debit, a refund, a Provider earning, and a
+// reversal share: lock the owner's ledger rows, read the balance, let prepare build
+// the entry, enforce the shortfall policy the caller passes, append the entry, and
+// report the balance - all inside the caller's transaction. reserveOverdraw is true
+// only for a Wallet debit; a Provider reversal may take its balance negative
+// (ADR 0004). prepare runs under the lock so a movement reads what it reverses in
+// the same statement sequence that writes its counterpart.
 func (s *walletService) move(
-	ctx context.Context, owner entity.LedgerOwner, noun string,
+	ctx context.Context, owner entity.LedgerOwner, noun string, reserveOverdraw bool,
 	prepare func(ctx context.Context) (*entity.LedgerEntry, error),
 ) (*entity.LedgerEntry, int64, error) {
 	var entry *entity.LedgerEntry
@@ -305,10 +397,14 @@ func (s *walletService) move(
 			return err
 		}
 		entry, err = prepare(ctx)
+		if errors.Is(err, errNoEntryToReverse) {
+			balance = current
+			return nil
+		}
 		if err != nil {
 			return err
 		}
-		if entry.Amount < 0 && current < -entry.Amount {
+		if reserveOverdraw && entry.Amount < 0 && current < -entry.Amount {
 			return response.NewInsufficientBalanceException("wallet balance is insufficient")
 		}
 		if err := s.repo.Create(ctx, entry); err != nil {

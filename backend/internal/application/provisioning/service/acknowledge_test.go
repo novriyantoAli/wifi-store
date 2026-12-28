@@ -63,12 +63,18 @@ func TestAcknowledge_AppliedMovesActiveAndIsIdempotent(t *testing.T) {
 	credential := h.credential(orderID)
 
 	first, err := h.acknowledge(dto.AcknowledgeItem{
-		OrderID: orderID, Username: credential.Username, Result: dto.ResultApplied,
+		OrderID: orderID, Username: credential.Username,
+		Result: dto.ResultApplied, Reason: "profile applied",
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 1, first.Accepted)
 	assert.Equal(t, 0, first.AlreadyAcknowledged)
 	assert.Equal(t, orderEntity.OrderStatusActive, h.order(orderID).Status)
+	events, err := h.orders.ListTimeline(context.Background(), orderID)
+	require.NoError(t, err)
+	require.NotEmpty(t, events)
+	assert.Contains(t, events[len(events)-1].Note, "profile applied",
+		"the Provider's accepted answer is on the timeline")
 
 	repeat, err := h.acknowledge(dto.AcknowledgeItem{
 		OrderID: orderID, Username: credential.Username, Result: dto.ResultApplied,

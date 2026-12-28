@@ -401,7 +401,9 @@ func (s *provisioningService) apply(
 	switch result.Kind {
 	case OutcomeApplied:
 		return s.settle(ctx, credential, now, func(txCtx context.Context) error {
-			if err := s.sink.Applied(txCtx, Outcome{OrderID: credential.OrderID}); err != nil {
+			if err := s.sink.Applied(txCtx, Outcome{
+				OrderID: credential.OrderID, Reason: result.Reason,
+			}); err != nil {
 				return err
 			}
 			if _, err := s.repo.MarkAcknowledged(txCtx, credential.ID, now); err != nil {
@@ -616,7 +618,7 @@ func (s *provisioningService) acknowledgeOne(
 	now time.Time, result *dto.AcknowledgeResponse,
 ) error {
 	if item.Result == dto.ResultApplied {
-		moved, err := s.claimAcknowledged(ctx, credential, now)
+		moved, err := s.claimAcknowledged(ctx, credential, item.Reason, now)
 		if err != nil {
 			return err
 		}
@@ -639,11 +641,13 @@ func (s *provisioningService) acknowledgeOne(
 }
 
 func (s *provisioningService) claimAcknowledged(
-	ctx context.Context, credential *entity.Credential, now time.Time,
+	ctx context.Context, credential *entity.Credential, reason string, now time.Time,
 ) (bool, error) {
 	var moved bool
 	err := s.tx.Transaction(ctx, func(txCtx context.Context) error {
-		if err := s.sink.Applied(txCtx, Outcome{OrderID: credential.OrderID}); err != nil {
+		if err := s.sink.Applied(txCtx, Outcome{
+			OrderID: credential.OrderID, Reason: reason,
+		}); err != nil {
 			return err
 		}
 		var claimErr error
