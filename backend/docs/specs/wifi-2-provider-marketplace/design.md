@@ -4,10 +4,10 @@
 - **Requirements**: [requirements.md](requirements.md)
 - **API contract**: [api-contract.md](api-contract.md) — Required
 - **Requirements revision**: 2
-- **Contract revision**: 18
+- **Contract revision**: 19
 - **Requirements status**: Approved
 - **Contract status**: Approved
-- **Design revision**: 10
+- **Design revision**: 11
 - **Status**: Approved
 
 ## Architecture References
@@ -191,6 +191,32 @@ lives in `catalog.service`; `order.service` calls it once and stores the three n
    the prices, and the timeline; the Product and Provider names are read at read time as
    `API-ORDER-001`'s `Order` schema requires, so that catalog read is the one the answer still
    depends on.
+
+### Tripay gateway contract
+
+`internal/pkg/tripay` owns the merchant-gateway transport; the wallet service owns what a paid
+callback means for the ledger. The vendor facts below were checked against Tripay's public
+documentation at `https://tripay.co.id/developer` on 2026-12-29, and the tests pin them against a
+local `httptest` server rather than the live gateway.
+
+- **Create a closed transaction**: `POST <tripay_base_url>/api/transaction/create` with
+  `Authorization: Bearer <tripay_api_key>`, `Content-Type: application/json`, and
+  `X-Tripay-Signature` = hex HMAC-SHA256 of `merchant_code + merchant_ref + amount` keyed with
+  `tripay_private_key`.
+- **Create body**: `method: "QRIS"`, `merchant_ref` (the Top-Up reference), `amount` (integer IDR),
+  the required `customer_name`, `customer_email`, and `customer_phone` read from the Account profile
+  (synthesised defaults when the Account has no name or email), one `order_items` entry carrying the
+  reference and amount, `callback_url` when `marketplace.tripay_callback_url` is configured, and
+  `expired_time` as the **Unix timestamp** of the Top-Up's `expires_at` — Tripay documents this field
+  as a Unix timestamp, not minutes from now.
+- **Create response**: `success`, `message`, and `data.{reference, merchant_ref, qr_string, amount,
+  status}`. A non-2xx answer, `success: false`, or an empty `reference`/`qr_string` is a gateway
+  failure that answers `502 PROVIDER_UNAVAILABLE` without storing a Top-Up row. The page renders
+  `qr_string` locally; no redirect URL is used.
+- **Callback**: `X-Callback-Signature` = hex HMAC-SHA256 over the raw body keyed with
+  `tripay_private_key`, and `X-Callback-Event: payment_status`. Only `PAID` credits; a non-paid
+  `payment_status` body may omit `paid_at`. The signature is verified before parsing, and the raw
+  body is stored for dispute resolution.
 
 ### Persistence
 

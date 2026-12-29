@@ -28,6 +28,9 @@ Run inside `backend/`; `make help` lists the targets. Three carry a precondition
 Run a gate bare, or after `set -o pipefail`: `make check 2>&1 | tail -60` returns `tail`'s
 exit status, so a failing gate reads as success and the `&&` after it runs.
 
+Start changes on a ticket branch (`ticket/<id>-<slug>`): the pre-commit `no-commit-to-branch` hook
+refuses commits to `main`.
+
 `TEST_POSTGRES_DSN` moves the **whole** harness onto PostgreSQL: `testutil.SetupTestDatabase` opens
 that database instead of in-memory SQLite, expects the committed migrations to be applied
 (`make migrate-apply`) and truncates the owned tables before each test. Unset — the default, and what

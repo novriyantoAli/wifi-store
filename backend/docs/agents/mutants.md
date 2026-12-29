@@ -26,6 +26,15 @@ CASES = [
 Run it from `backend/`: `python3 scripts/mutant_run.py /tmp/cases.py`. Keep the case file out of the
 tree unless the mutation is worth repeating on every run.
 
+## A mutant weakens the rule
+
+A red mutant is evidence only when the mutation removes, weakens, or inverts the rule the test
+covers: the input the rule refused is admitted, or the input it admitted is refused. Forcing the
+whole branch (for example `if req.Amount < min || req.Amount > max || true`) proves only that the
+test rejects everything; it is a `RED` that says nothing about the boundary. When disabling an `if`
+leaves declared variables unused and the build fails, rewrite the condition so the operands are
+still read (`if min > max`) rather than adding a forced clause.
+
 ## Verdicts
 
 | Verdict | Meaning | What it says about the test |
