@@ -31,9 +31,7 @@ import (
 // unset. The phone is still uniquely numbered per run, because the harness only
 // promises an empty database to whoever asks for it.
 func TestResend_ConcurrentCallsMintOneCodePostgres(t *testing.T) {
-	if !testutil.OnPostgres() {
-		t.Skip("set " + testutil.PostgresDSNEnv + " to a disposable Postgres to run the row-lock check")
-	}
+	skipWithoutPostgres(t)
 
 	db, err := testutil.SetupTestDatabase()
 	require.NoError(t, err)

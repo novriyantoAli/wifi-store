@@ -6,7 +6,7 @@
 - **Design**: [design.md](design.md)
 - **Requirements revision**: 2
 - **Contract revision**: 19
-- **Design revision**: 11
+- **Design revision**: 12
 - **Requirements status**: Approved
 - **Contract status**: Approved
 - **Design status**: Approved
@@ -28,10 +28,10 @@ Every acceptance criterion appears once. The foundation task recorded its verifi
 `T-001` in `E-02`, `T-002` in `E-03`, `T-004` in `E-04`, `T-003` in `E-05`–`E-06`, `T-006` in
 `E-08` (its review rounds in `E-08`'s two commits), `T-007` in `E-09` with its review rounds in
 `E-10`–`E-18`, `T-008` in `E-19`, `T-009` in `E-20` with its review rounds in `E-21`–`E-22`,
-`T-010` in `E-23` with its review round in `E-24`, and `T-005` in `E-26`;
-`T-012`'s manual template walk is `E-25` and the acceptance criteria it exercises stay owned by
-`T-003`, `T-006`, `T-007`, and `T-008`; every other acceptance criterion still awaits its owner's
-evidence.
+`T-010` in `E-23` with its review round in `E-24`, `T-005` in `E-26` with its review round in
+`E-27`, and `T-013` in `E-28`; `T-012`'s manual template walk is `E-25` and the acceptance criteria
+it exercises stay owned by `T-003`, `T-006`, `T-007`, and `T-008`; every acceptance criterion now
+carries its owner's evidence.
 | Acceptance criterion | Contract operation | Evidence owner | Jira task | Verification | Evidence record |
 |---|---|---|---|---|---|
 | `AC-PROV-001` | API-PROV-001 | `T-001` | [#27](https://github.com/novriyantoAli/wifi-store/issues/27) | TestProviderApply_CreatesPending, TestProviderApply_SecondApplicationConflicts | E-02 |
@@ -72,7 +72,7 @@ evidence.
 | `AC-WALLET-001` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestLedger_BalanceIsSumOfEntries | `E-04` |
 | `AC-WALLET-002` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_InsufficientBalanceWritesNothing (`E-04`); TestCheckout_InsufficientBalanceReturns402 (`E-10`) | `E-04`, `E-10` |
 | `AC-WALLET-003` | API-WALLET-001 | `T-004` | [#28](https://github.com/novriyantoAli/wifi-store/issues/28) | TestWallet_OtherAccountNotFound, TestWallet_GetUsesPrincipalAccount | `E-04` |
-| `AC-WALLET-004` | API-WALLET-001 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestWallet_DebitConcurrentPostgres | — |
+| `AC-WALLET-004` | API-WALLET-001 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestWallet_DebitConcurrentPostgres | `E-28` |
 | `AC-WALLET-005` | API-WALLET-002, API-WALLET-003 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTopUpRequest_ReturnsLocalQr | `E-26` |
 | `AC-WALLET-006` | API-WALLET-004 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTripayCallback_RejectsBadSignature | `E-26` |
 | `AC-WALLET-007` | API-WALLET-004 | `T-005` | [#32](https://github.com/novriyantoAli/wifi-store/issues/32) | TestTripayCallback_UnknownReference | `E-26` |
@@ -87,7 +87,7 @@ evidence.
 | `AC-ORDER-002` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_RequiresAccessToken (`E-09`), TestOrderRoutes_AreOnTheAuthenticatedGroup (`E-10`) | `E-09`, `E-10` |
 | `AC-ORDER-003` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_IdempotentReplay (`E-09`), TestCheckout_LostKeyRaceResolvesTheStoredOrder (`E-10`) | `E-09`, `E-10` |
 | `AC-ORDER-004` | API-ORDER-001 | `T-007` | [#33](https://github.com/novriyantoAli/wifi-store/issues/33) | TestCheckout_IdempotencyConflict (`E-09`), TestCheckout_LostKeyRaceResolvesTheStoredOrder (`E-10`) | `E-09`, `E-10` |
-| `AC-ORDER-005` | API-ORDER-001 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestCheckout_ConcurrentIdempotencyPostgres | — |
+| `AC-ORDER-005` | API-ORDER-001 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestCheckout_ConcurrentIdempotencyPostgres | `E-28` |
 | `AC-ORDER-006` | API-ORDER-001 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestCheckout_CredentialStoredEncrypted | `E-19` |
 | `AC-ORDER-007` | API-ORDER-001 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestCheckout_GrpcAdapterReturnsActive | `E-19` |
 | `AC-ORDER-008` | API-ORDER-001, API-STORE-003 | `T-008` | [#34](https://github.com/novriyantoAli/wifi-store/issues/34) | TestCheckout_PullAdapterReturnsProvisioning | `E-19` |
@@ -112,7 +112,7 @@ evidence.
 | `AC-SETTLE-007` | API-SETTLE-002 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_NegativeBalanceBlocked | `E-20` |
 | `AC-SETTLE-008` | API-SETTLE-004 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_ProviderCannotDecide | `E-20` |
 | `AC-SETTLE-009` | API-SETTLE-004 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestWithdrawal_DecisionRecordsActor | `E-20` |
-| `AC-SETTLE-010` | API-SETTLE-002 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestWithdrawal_ConcurrentClaimsPostgres | — |
+| `AC-SETTLE-010` | API-SETTLE-002 | `T-013` | [#38](https://github.com/novriyantoAli/wifi-store/issues/38) | TestWithdrawal_ConcurrentClaimsPostgres | `E-28` |
 | `AC-SETTLE-011` | API-SETTLE-001 | `T-009` | [#36](https://github.com/novriyantoAli/wifi-store/issues/36) | TestProviderBalance_ClaimedIsNotAvailable | `E-20` |
 
 ## Evidence Log
@@ -153,6 +153,7 @@ owns more than one row (`T-003` has `E-05` and `E-06`).
 | `E-25` | booted `./bin/vibe-ddd-golang` against PostgreSQL with `database.sync: false`, rendered `login.html` with a local RouterOS stub (`$(mac)` `AA:BB:CC:DD:EE:01`, `$(ip)` `192.168.88.10`, `$(chap-id)` `42`, `$(chap-challenge)` `challenge-xyz`, `$(link-login-only)` pointed at the stub's `/router-login`) and walked it in headless Chromium: Storefront render, suspended-Storefront render, Captive Session open and reload-resume with re-bind, status polling with `visibilitychange`, Login + Wallet + Order checkout, pull-script fetch and an `applied` acknowledgement, credential auto-login, a stale-cookie checkout repeat, and a local QR decode with jsQR; `go test ./internal/pkg/middleware/ -count=1`, `make verify`, `make check` | `b743f16`, `cf88c4d`, `0556a51` | `TestCors_PreflightAllowsPortalHeaders` `ok`; `make verify` clean (gofmt silent, vet silent, lint `0 issues`, full suite `ok` under `-race`, every repo check passes); `make check` passes. Storefront (AC-STORE-001): the page rendered `Kopi Net`, `Harian 10 Mbps`, `Rp 6.000`, `Masa aktif 1 hari`, and `Kecepatan 10 Mbps` with no base price or margin in the DOM. Suspended (AC-STORE-004): after `PATCH /admin/providers/1/switches` set `sales_suspended: true`, a fresh context rendered the same Product with `Penjualan sedang ditutup oleh penyedia` and its buy button disabled. Captive Session: one `POST /captive-sessions` returned `cs_…`, written to the URL as `?session=cs_…`; a reload kept the id and called `POST /rebind`, which answered `200` with `rebinds_remaining: 2` and minted no second session. Polling: hiding the page paused `GET /captive-sessions/{id}` for more than 7 s (request count unchanged) and restoring visibility produced an immediate read. Checkout and credentials: the page logged in, showed `Rp 478.000`, submitted the Order with `Idempotency-Key` (`201`), and showed `Pesanan sedang diproses` with no credential or password in the DOM or status body while the Order was `provisioning` (AC-ORDER-017); after the pull script produced credential `hs_…` and `POST /provider-provisioning/{token}/ack` answered `accepted: 1`, the next poll returned the credential, the page rendered it and submitted the hidden RouterOS form with the CHAP-hashed password (`md5(chap-id + password + challenge)`) (AC-ORDER-015); a second Captive Session's status read returned `order: null`. Cookie invariance (AC-STORE-012): `POST /captive-sessions`, `GET /captive-sessions/{id}`, and `POST /orders` with `Cookie: stale=abc` answered the same status, code, and body shape as the same calls without it; the page's requests carried no Cookie header, the browser context held no cookies, and `document.cookie`/`localStorage`/`sessionStorage` stayed empty; every request went only to the router stub or the API, with zero console or page errors. QR: `renderQr` built an SVG from a sample `qr_string` with no network request and jsQR decoded the rendered image back to the exact payload. Not walked here: the live Top-Up request/read (API-WALLET-002/003), whose routes arrive with `T-005`; the walk seeded the Wallet with a `ledger_entries` credit instead |
 | `E-26` | `go test ./internal/pkg/tripay/... ./internal/application/wallet/...`, `python3 scripts/mutant_run.py scripts/t005_mutants.py`, `make verify`, `make swagger-gen`, `make migrate-diff NAME=add_topups`, `make migrate-apply`, `make migrate-rollback` then reapply, `bash scripts/migration-drift-check.sh` | `94d7fda` | tripay and wallet packages `ok`; full suite `ok` under `-race`; `make verify` clean (gofmt silent, vet silent, lint `0 issues`, every repo check passes); Swagger regenerated for `POST /wallet/topups`, `GET /wallet/topups/{reference}`, `POST /payments/tripay/callback`, `POST /cs/manual-topups`, and `POST /cs/wallets/{account_id}/adjustments` with no drift; migration `20261228224600_add_topups` applies, rolls back, reapplies, and the drift check reports no changes. Every mutant in `scripts/t005_mutants.py` turned its declared test red: omitting the QR payload -> `TestTopUpRequest_ReturnsLocalQr`; ignoring the configured bounds -> `TestTopUpRequest_Bounds`; accepting a bad callback signature -> `TestTripayCallback_RejectsBadSignature`; answering an unmatched callback as a conflict -> `TestTripayCallback_UnknownReference`; reporting a duplicate as freshly credited -> `TestTripayCallback_DuplicateCreditsOnce`; crediting an amount mismatch -> `TestTripayCallback_AmountMismatch`; crediting an expired Top-Up -> `TestTripayCallback_ExpiredTopUp`; dropping the manual Top-Up operator -> `TestManualTopUp_RecordsActor`; skipping the cap or applying it to Admin -> `TestWalletAdjust_CapAppliesToCustomerService`; accepting any callback signature -> `TestClient_VerifyCallbackSignature`. Proofs: the declared AC tests plus `TestWalletTopUp_HTTPContract`, `TestTripayCallback_HTTPStatuses`, `TestWalletCSMoney_HTTPContract`, `TestTripayCallback_IgnoresOtherEvents`, `TestTripayCallback_StoresSanitizedRawPayload`, and `TestWalletMoneyRoutes_AreOnExpectedGroups` |
 | `E-27` | `go test ./internal/pkg/tripay/... ./internal/application/wallet/... ./internal/application/order/... ./internal/application/settlement/... ./internal/pkg/reason/...`, `python3 scripts/mutant_run.py scripts/t005_mutants.py`, `make verify`, `make swagger-gen`, `bash scripts/spec-tasks-check.sh`, `bash scripts/repo-map-check.sh` | `96e685f` | First review round on T-005. All touched packages `ok`; every mutant in `scripts/t005_mutants.py` red, including the bounds mutant retargeted to let out-of-range amounts through; `make verify` clean (gofmt silent, vet silent, lint `0 issues`, full suite `ok` under `-race`, every repo check passes); Swagger unchanged with no drift. Fixes the findings: one shared `internal/pkg/reason` 5–300 window used by order refund, settlement rejection, and wallet adjustment; Tripay create now sends the required customer name/email/phone and optional callback URL, with `expired_time` kept as the Unix timestamp Tripay documents; the key is claimed by a pending Top-Up before the gateway call so a lost key race cannot orphan a transaction; a missed `MarkPaid` answers from the re-read row; a missing `X-Callback-Event` is `400`; non-paid `payment_status` bodies may omit `paid_at`; the adjustment cap and Top-Up bounds read config without copied fallbacks; wallet account resolution carries the profile Tripay needs; the callback read refuses oversized bodies with `MaxBytesReader`; DTO required tags are justified as Swagger transport metadata while the service owns the rules; design revision 10 records the manual Top-Up storage. Proofs: the T-005 tests plus `TestValidate_TrimsAndBounds` and the round-extended `TestTripayCallback_IgnoresOtherEvents`, `TestClient_CreateClosedTransaction`, and `TestManualTopUp_RecordsActor` |
+| `E-28` | `make test-integration-pg`, `TEST_POSTGRES_DSN=… go test ./test/integration/ -run Postgres`, `TEST_POSTGRES_DSN=… python3 scripts/t013_mutants.py`, `make verify` | `58226ce`, `e325cb2` | Against a disposable, migrated PostgreSQL: `make test-integration-pg` passed; the Postgres-filtered integration run passed `TestWallet_DebitConcurrentPostgres`, `TestCheckout_ConcurrentIdempotencyPostgres`, `TestWithdrawal_ConcurrentClaimsPostgres`, and `TestResend_ConcurrentCallsMintOneCodePostgres`, and all three new tests skip when `TEST_POSTGRES_DSN` is unset; `make verify` was clean (gofmt silent, vet silent, lint `0 issues`, full suite `ok` under `-race`, every repo check passes). Every mutant in `scripts/t013_mutants.py` turned its declared test red: dropping the ledger `SELECT … FOR UPDATE` -> `TestWallet_DebitConcurrentPostgres`; dropping `idx_orders_account_idempotency` -> `TestCheckout_ConcurrentIdempotencyPostgres` (two Orders and two debits instead of one); dropping `idx_withdrawal_claims_ledger_entry_id` -> `TestWithdrawal_ConcurrentClaimsPostgres` (the claim-index phase); and dropping both the withdrawal row lock and the claim index -> `TestWithdrawal_ConcurrentClaimsPostgres` (the service race). Removing the withdrawal row lock alone leaves the test green because the claim index still refuses the second reservation; the claim-index-only and lock-and-index mutants are the two red proofs, and `TestWallet_DebitConcurrentPostgres` admits the affordable subset of three debits so a single-admission rule cannot pass it.
 
 ## Task Graph
 
@@ -426,7 +427,7 @@ the block stays where it is; the graph below shows the real order.
       ignores `account_id` (`TestWallet_GetUsesPrincipalAccount`), and the owner-only service guard
       (`TestWallet_OtherAccountNotFound`) prepares the addressable Customer-Service read whose `404`
       is `API-WALLET-006` (T-005). `AC-WALLET-004`'s PostgreSQL concurrency proof stays with `T-013`
-      (`TestWallet_DebitConcurrentPostgres`) per the Coverage table; this ticket implements and
+      (`TestWallet_DebitConcurrentPostgres`, proved in `E-28`) per the Coverage table; this ticket implements and
       leaves the row lock on the PostgreSQL path, skipped by dialect on SQLite, and claims no
       evidence for it. `AC-WALLET-014` is proved for the `API-WALLET-001` body and the append log;
       its `API-WALLET-006` half is T-005's, and the response-log half relies on the existing
@@ -566,8 +567,8 @@ the block stays where it is; the graph below shows the real order.
     - PR/commit: `f4e54c4`, `e17d4b3`, `941bc34`, `0446ac3`, `a8068f4`, `20644d7`, `0c40c17`, `f3fd679`, `cdca2d0`, `9548edd`, `597104f`, `51876bc`, `6ef2082`, `4920dd3`, `7a62d32`, `c11fbec`, `f4470ff`, `43d874e`, `36571bc`, `8a50a1c`, `4eca86d`, `0008b10`, `ad03b6a`
     - Deviations:
       - `AC-ORDER-005`'s `TestCheckout_ConcurrentIdempotencyPostgres` is `T-013`'s per the coverage
-        table, so the PostgreSQL concurrency path is not run here; the unique index and the lost-key
-        resolution ship and are exercised sequentially.
+        table (proved in `E-28`), so the PostgreSQL concurrency path is not run here; the unique index
+        and the lost-key resolution ship and are exercised sequentially.
       - The store and session gates are proved through the `SessionGateway` fakes; the
         cross-domain `AC-STORE-007` path is assembled in `T-012`'s end-to-end test.
       - `AC-CATALOG-008`'s "is read" half has no read operation until `API-ORDER-003` (`T-010`); it is
@@ -882,7 +883,7 @@ the block stays where it is; the graph below shows the real order.
       Credential before auto-submitting it, only while the Order is `active`, and `assets/qrcode.js`
       vendors `qrcode-generator` 1.4.4 (MIT) with `assets/qrcode.LICENSE.txt`.
 
-- [ ] `T-013` Prove the concurrency claims on PostgreSQL
+- [x] `T-013` Prove the concurrency claims on PostgreSQL
   - Jira: [#38](https://github.com/novriyantoAli/wifi-store/issues/38)
   - Depends on: `T-007`, `T-009`
   - Requirements: `REQ-WALLET-001`, `REQ-ORDER-001`, `REQ-SETTLE-002`
@@ -893,7 +894,27 @@ the block stays where it is; the graph below shows the real order.
     each test red.
   - Verification: `make test-integration-pg` and the same three tests under
     `TEST_POSTGRES_DSN=… go test ./test/integration/ -run Postgres`
-  - Completion evidence: Status: Not started · Command: — · Result: — · Deviations: —
+  - Completion evidence:
+    - Status: Complete
+    - Command/test: `make test-integration-pg`, `TEST_POSTGRES_DSN=… go test ./test/integration/ -run Postgres`,
+      `TEST_POSTGRES_DSN=… python3 scripts/t013_mutants.py`, `make verify`
+    - Result: against a disposable, migrated PostgreSQL the integration suite passed and
+      `TestWallet_DebitConcurrentPostgres`, `TestCheckout_ConcurrentIdempotencyPostgres`, and
+      `TestWithdrawal_ConcurrentClaimsPostgres` all passed under `-race` and skipped without
+      `TEST_POSTGRES_DSN`; `make verify` was clean (gofmt silent, vet silent, lint `0 issues`, full
+      suite `ok` under `-race`, every repo check passes). Every mutant in `scripts/t013_mutants.py`
+      turned its declared test red: dropping the ledger row lock -> `TestWallet_DebitConcurrentPostgres`;
+      dropping `idx_orders_account_idempotency` -> `TestCheckout_ConcurrentIdempotencyPostgres`;
+      dropping `idx_withdrawal_claims_ledger_entry_id` -> `TestWithdrawal_ConcurrentClaimsPostgres`;
+      dropping both the withdrawal row lock and the claim index -> `TestWithdrawal_ConcurrentClaimsPostgres`
+      (see `E-28`).
+    - PR/commit: `58226ce`, `e325cb2`
+    - Deviations: the withdrawal service has two independent guards for `AC-SETTLE-010` (the
+      Provider ledger row lock and `withdrawal_claims.ledger_entry_id`), so removing the row lock
+      alone leaves `TestWithdrawal_ConcurrentClaimsPostgres` green while the claim index refuses the
+      second reservation. The test proves the claim index in its own repository phase, proves
+      exclusivity breaks when both guards are removed, and the wallet row lock and the order
+      idempotency index each turn their test red on their own.
 
 - [ ] `T-014` Run the portal device matrix and lock adapter fixtures
   - Jira: [#39](https://github.com/novriyantoAli/wifi-store/issues/39)

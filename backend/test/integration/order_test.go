@@ -39,6 +39,7 @@ const (
 	checkoutProviderID = uint(7)
 	checkoutSessionID  = "cs_01J8Z8Q3"
 	checkoutBody       = `{"product_id":12,"captive_session_id":"cs_01J8Z8Q3"}`
+	checkoutFinalPrice = int64(6500)
 )
 
 // checkoutStack adds the real order service, order repository, and wallet ledger to
@@ -73,7 +74,7 @@ func setupCheckout(t *testing.T) checkoutStack {
 			Snapshot: catalogDto.PriceSnapshot{
 				BasePrice:  5000,
 				Margin:     1500,
-				FinalPrice: 6500,
+				FinalPrice: checkoutFinalPrice,
 			},
 			ProductID:     checkoutProductID,
 			ProviderID:    checkoutProviderID,
@@ -131,18 +132,22 @@ func (c checkoutStack) balance(t *testing.T, accountID uint) int64 {
 	return balance
 }
 
-// checkoutAs posts exactly what a portal browser posts: the bearer token, the JSON
-// body, and the idempotency key. No cookie, device header, or application state.
-func checkoutAs(
-	t *testing.T, r *gin.Engine, token, key string,
-) (*httptest.ResponseRecorder, types.ResponseAPI) {
-	t.Helper()
+// checkoutRequest builds exactly what a portal browser posts: the bearer token, the
+// JSON body, and the idempotency key. No cookie, device header, or application state.
+func checkoutRequest(token, key string) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/orders", strings.NewReader(checkoutBody))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Idempotency-Key", key)
 	req.Header.Set("Authorization", "Bearer "+token)
+	return req
+}
+
+func checkoutAs(
+	t *testing.T, r *gin.Engine, token, key string,
+) (*httptest.ResponseRecorder, types.ResponseAPI) {
+	t.Helper()
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
+	r.ServeHTTP(w, checkoutRequest(token, key))
 
 	var env types.ResponseAPI
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))

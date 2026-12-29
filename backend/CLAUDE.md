@@ -260,7 +260,7 @@ freshness (`scripts/repo-map-check.sh`), agentic registry integrity
 (`scripts/spec-tasks-check.sh`), domain boundary integrity
 (`scripts/domain-boundary-check.sh`: a domain's repository imports no other domain),
 swagger drift, migration apply + rollback round-trip + entity/
-migration drift, the Postgres row-lock test, and a booted-API smoke probe. The failure modes that
+migration drift, the Postgres concurrency tests, and a booted-API smoke probe. The failure modes that
 look like code but are not — a job that never reached a runner — are in
 [`docs/agents/ci.md`](docs/agents/ci.md), with the pre-flight for changing repository visibility.
 
