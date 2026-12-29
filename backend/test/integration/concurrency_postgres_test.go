@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -32,15 +31,34 @@ import (
 )
 
 const postgresSkipMessage = "set " + testutil.PostgresDSNEnv +
-	" to a disposable Postgres to run the concurrency check"
+	" to a disposable Postgres to run the concurrency checks"
 
-// skipWithoutPostgres guards the T-013 concurrency proofs: SQLite has no row locks
-// and the schema comes from GORM tags rather than the committed migrations.
+// skipWithoutPostgres guards the PostgreSQL proofs: SQLite has no row locks and
+// the schema comes from GORM tags rather than the committed migrations.
 func skipWithoutPostgres(t *testing.T) {
 	t.Helper()
 	if !testutil.OnPostgres() {
 		t.Skip(postgresSkipMessage)
 	}
+}
+
+// raceEach releases n goroutines on one barrier and returns what each one
+// reported at its index, so every concurrency proof starts from the same gate.
+func raceEach(n int, fn func(i int) error) []error {
+	errs := make([]error, n)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			errs[i] = fn(i)
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	return errs
 }
 
 // AC-WALLET-004: concurrent debits that together exceed the balance serialize on
@@ -59,10 +77,15 @@ func TestWallet_DebitConcurrentPostgres(t *testing.T) {
 		ledger, nil, nil, nil, nil, db, &config.Config{}, log)
 
 	const (
-		contenders      = 8
-		rounds          = 3
-		startingBalance = int64(10000)
+		// The harness pool holds 8 connections; every contender gets one, so the
+		// race is real rather than serialized by a starved pool.
+		contenders = 8
+		rounds     = 3
+		// 20000 / 6000 admits 3 debits (a subset, not just one), so the test
+		// distinguishes a serialized balance check from a single-admission rule.
+		startingBalance = int64(20000)
 		debitAmount     = int64(6000)
+		affordable      = 3
 	)
 	ctx := context.Background()
 
@@ -78,23 +101,14 @@ func TestWallet_DebitConcurrentPostgres(t *testing.T) {
 			ReferenceID:   uint(1000 + round),
 		}))
 
-		errs := make([]error, contenders)
-		start := make(chan struct{})
-		var wg sync.WaitGroup
-		for i := range contenders {
-			wg.Add(1)
-			go func(i int) {
-				defer wg.Done()
-				<-start
-				_, errs[i] = svc.Debit(ctx, &walletService.DebitInput{
-					AccountID:   accountID,
-					Amount:      debitAmount,
-					ReferenceID: uint(2000 + round*100 + i),
-				})
-			}(i)
-		}
-		close(start)
-		wg.Wait()
+		errs := raceEach(contenders, func(i int) error {
+			_, err := svc.Debit(ctx, &walletService.DebitInput{
+				AccountID:   accountID,
+				Amount:      debitAmount,
+				ReferenceID: uint(2000 + round*100 + i),
+			})
+			return err
+		})
 
 		succeeded, refused := 0, 0
 		for _, debitErr := range errs {
@@ -107,12 +121,13 @@ func TestWallet_DebitConcurrentPostgres(t *testing.T) {
 			assert.Equal(t, enum.CodeInsufficientBalance, appErr.Code)
 			refused++
 		}
-		assert.Equal(t, 1, succeeded, "round %d: the row lock must let exactly one debit fit", round)
-		assert.Equal(t, contenders-1, refused)
+		assert.Equal(t, affordable, succeeded,
+			"round %d: the row lock must let exactly the affordable subset succeed", round)
+		assert.Equal(t, contenders-affordable, refused)
 
 		balance, err := ledger.Balance(ctx, walletEntity.AccountOwner(accountID))
 		require.NoError(t, err)
-		assert.Equal(t, startingBalance-debitAmount, balance)
+		assert.Equal(t, startingBalance-affordable*debitAmount, balance)
 		assert.GreaterOrEqual(t, balance, int64(0), "the balance must never go negative")
 	}
 }
@@ -132,25 +147,12 @@ func TestCheckout_ConcurrentIdempotencyPostgres(t *testing.T) {
 	const key = "concurrent-checkout-key"
 
 	outcomes := make([]*httptest.ResponseRecorder, 2)
-	start := make(chan struct{})
-	var wg sync.WaitGroup
-	for i := range outcomes {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			req := httptest.NewRequest(http.MethodPost, "/api/v1/orders",
-				strings.NewReader(checkoutBody))
-			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("Idempotency-Key", key)
-			req.Header.Set("Authorization", "Bearer "+token)
-			w := httptest.NewRecorder()
-			<-start
-			c.router.ServeHTTP(w, req)
-			outcomes[i] = w
-		}(i)
-	}
-	close(start)
-	wg.Wait()
+	raceEach(len(outcomes), func(i int) error {
+		w := httptest.NewRecorder()
+		c.router.ServeHTTP(w, checkoutRequest(token, key))
+		outcomes[i] = w
+		return nil
+	})
 
 	statuses := make([]int, 0, len(outcomes))
 	orderIDs := make(map[float64]struct{})
@@ -179,16 +181,16 @@ func TestCheckout_ConcurrentIdempotencyPostgres(t *testing.T) {
 			walletEntity.OwnerTypeAccount, accountID, walletEntity.KindCheckout).
 		Count(&debits).Error)
 	assert.Equal(t, int64(1), debits, "exactly one checkout debit must exist")
-	assert.Equal(t, startingBalance-6500, c.balance(t, accountID))
+	assert.Equal(t, startingBalance-checkoutFinalPrice, c.balance(t, accountID))
 }
 
-type allowWithdrawalGate struct{}
+type allowGate struct{}
 
-func (allowWithdrawalGate) AssertWithdrawable(context.Context, uint) error { return nil }
+func (allowGate) AssertWithdrawable(context.Context, uint) error { return nil }
 
-type noPendingEarnings struct{}
+type stubPending struct{}
 
-func (noPendingEarnings) PendingBasePrice(context.Context, uint) (int64, error) {
+func (stubPending) PendingBasePrice(context.Context, uint) (int64, error) {
 	return 0, nil
 }
 
@@ -210,7 +212,7 @@ func TestWithdrawal_ConcurrentClaimsPostgres(t *testing.T) {
 	ledger := walletRepository.NewLedgerRepository(params.Params{MainDB: db}, log)
 	withdrawals := settlementRepository.NewWithdrawalRepository(params.Params{MainDB: db}, log)
 	svc := settlementService.NewSettlementService(
-		withdrawals, ledger, noPendingEarnings{}, allowWithdrawalGate{}, cfg, db, log)
+		withdrawals, ledger, stubPending{}, allowGate{}, cfg, db, log)
 
 	const (
 		rounds         = 3
@@ -234,21 +236,13 @@ func TestWithdrawal_ConcurrentClaimsPostgres(t *testing.T) {
 		}))
 
 		results := make([]*settlementService.WithdrawalResult, 2)
-		errs := make([]error, 2)
-		start := make(chan struct{})
-		var wg sync.WaitGroup
-		for i := range results {
-			wg.Add(1)
-			go func(i int) {
-				defer wg.Done()
-				key := fmt.Sprintf("withdraw-race-%d-%d", round, i)
-				<-start
-				results[i], errs[i] = svc.RequestWithdrawal(ctx, providerID, 5, key,
-					&settlementDto.WithdrawRequest{Amount: withdrawAmount})
-			}(i)
-		}
-		close(start)
-		wg.Wait()
+		errs := raceEach(len(results), func(i int) error {
+			key := fmt.Sprintf("withdraw-race-%d-%d", round, i)
+			var err error
+			results[i], err = svc.RequestWithdrawal(ctx, providerID, 5, key,
+				&settlementDto.WithdrawRequest{Amount: withdrawAmount})
+			return err
+		})
 
 		accepted, refused := 0, 0
 		var acceptedID uint
@@ -303,28 +297,18 @@ func TestWithdrawal_ConcurrentClaimsPostgres(t *testing.T) {
 	}
 	require.NoError(t, ledger.Create(ctx, racingEarning))
 
-	claimErrs := make([]error, 2)
-	claimStart := make(chan struct{})
-	var claimWG sync.WaitGroup
-	for i := range claimErrs {
-		claimWG.Add(1)
-		go func(i int) {
-			defer claimWG.Done()
-			w := &settlementEntity.Withdrawal{
-				ProviderID:     raceProviderID,
-				Amount:         withdrawAmount,
-				Status:         settlementEntity.WithdrawalStatusRequested,
-				RequestedBy:    5,
-				IdempotencyKey: fmt.Sprintf("claim-race-%d", i),
-			}
-			<-claimStart
-			claimErrs[i] = db.Transaction(ctx, func(txCtx context.Context) error {
-				return withdrawals.Create(txCtx, w, []uint{racingEarning.ID})
-			})
-		}(i)
-	}
-	close(claimStart)
-	claimWG.Wait()
+	claimErrs := raceEach(2, func(i int) error {
+		w := &settlementEntity.Withdrawal{
+			ProviderID:     raceProviderID,
+			Amount:         withdrawAmount,
+			Status:         settlementEntity.WithdrawalStatusRequested,
+			RequestedBy:    5,
+			IdempotencyKey: fmt.Sprintf("claim-race-%d", i),
+		}
+		return db.Transaction(ctx, func(txCtx context.Context) error {
+			return withdrawals.Create(txCtx, w, []uint{racingEarning.ID})
+		})
+	})
 
 	claimSucceeded, claimCollided := 0, 0
 	for _, claimErr := range claimErrs {

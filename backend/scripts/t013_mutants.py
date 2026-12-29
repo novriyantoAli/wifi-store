@@ -11,10 +11,13 @@ red:
   - drop `idx_orders_account_idempotency` -> TestCheckout_ConcurrentIdempotencyPostgres
   - drop `idx_withdrawal_claims_ledger_entry_id` -> TestWithdrawal_ConcurrentClaimsPostgres
   - drop the withdrawal ledger lock *and* the claim index ->
-    TestWithdrawal_ConcurrentClaimsPostgres (either guard alone still leaves the
-    test green: the row lock serializes the reservation and the claim index
-    catches a reservation that slips past it, so exclusivity only breaks when both
-    are gone)
+    TestWithdrawal_ConcurrentClaimsPostgres
+
+The withdrawal reservation has two independent guards, so the single-guard
+mutants behave differently: dropping the row lock alone leaves the test green
+because the claim index still refuses the second reservation, while dropping the
+claim index alone is red through the test's claim-index phase. Dropping both is
+red through the service race.
 
 Run from backend/ with a disposable, migrated PostgreSQL:
 
@@ -31,14 +34,16 @@ from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mutant_run import RED, Case, run_case  # noqa: E402
+from mutant_run import RED, Case, _classify, run_case  # noqa: E402
 
-INTEGRATION = "./test/integration/"
+INTEGRATION_PKG = "./test/integration/"
 
+ORDERS_INDEX = "idx_orders_account_idempotency"
 ORDERS_INDEX_SQL = (
     'CREATE UNIQUE INDEX "idx_orders_account_idempotency" '
     'ON "orders" ("account_id", "idempotency_key")'
 )
+CLAIM_INDEX = "idx_withdrawal_claims_ledger_entry_id"
 CLAIM_INDEX_SQL = (
     'CREATE UNIQUE INDEX "idx_withdrawal_claims_ledger_entry_id" '
     'ON "withdrawal_claims" ("ledger_entry_id")'
@@ -66,20 +71,34 @@ func main() {
 """
 
 
+class SqlClient:
+    """Runs SQL against TEST_POSTGRES_DSN through a throwaway Go helper."""
+
+    def __init__(self, dsn: str, workdir: Path) -> None:
+        source = workdir / "main.go"
+        binary = workdir / "sqlrun"
+        source.write_text(SQL_HELPER)
+        subprocess.run(["go", "build", "-o", str(binary), str(source)], check=True)
+        self.dsn = dsn
+        self.binary = binary
+
+    def __call__(self, statement: str) -> None:
+        subprocess.run([str(self.binary), self.dsn, statement], check=True)
+
+
 def run_test(test: str) -> tuple[str, str]:
     proc = subprocess.run(
-        ["go", "test", "-count=1", INTEGRATION, "-run", f"^{test}$"],
+        ["go", "test", "-count=1", INTEGRATION_PKG, "-run", f"^{test}$"],
         capture_output=True,
         text=True,
     )
     output = proc.stdout + proc.stderr
-    if proc.returncode == 0:
-        return "GREEN", "mutant did not turn the test red"
-    if "--- FAIL" in output:
-        return RED, "; ".join(
-            line.strip() for line in output.splitlines() if line.strip().startswith("--- FAIL")
-        )
-    return RED, "test binary exited non-zero"
+    verdict, detail = _classify(output, proc.returncode)
+    # `_classify` answers RED for any non-zero exit; a build or connectivity
+    # failure with no failing test is not evidence that the mutant went red.
+    if verdict == RED and "--- FAIL" not in output:
+        return "ERROR", detail
+    return verdict, detail
 
 
 def schema_case(
@@ -91,7 +110,11 @@ def schema_case(
     recreate: str,
     go_mutant: Case | None = None,
 ) -> tuple[str, str, str]:
-    sql(f"DROP INDEX IF EXISTS {index}")
+    sql(
+        f"DO $$ BEGIN IF to_regclass('{index}') IS NULL THEN "
+        f"RAISE EXCEPTION 'missing index {index}'; END IF; END $$;"
+    )
+    sql(f'DROP INDEX "{index}"')
     try:
         if go_mutant is not None:
             result = run_case(go_mutant)
@@ -108,7 +131,7 @@ def main() -> int:
     dsn = os.getenv("TEST_POSTGRES_DSN", "")
     if not dsn:
         print(
-            "TEST_POSTGRES_DSN is unset: point it at a disposable, migrated PostgreSQL",
+            "TEST_POSTGRES_DSN is required (same precondition as make test-integration-pg)",
             file=sys.stderr,
         )
         return 2
@@ -119,8 +142,8 @@ def main() -> int:
         label="drop the ledger FOR UPDATE row lock",
         file="internal/application/wallet/repository/wallet.repo.go",
         old='\tif r.db.Dialector.Name() != "sqlite" {',
-        new='\tif false && r.db.Dialector.Name() != "sqlite" {',
-        package=INTEGRATION,
+        new='\tif r.db.Dialector.Name() == "sqlite" {',
+        package=INTEGRATION_PKG,
         tests=["TestWallet_DebitConcurrentPostgres"],
     )
     result = run_case(wallet_mutant)
@@ -129,47 +152,45 @@ def main() -> int:
     withdrawal_lock = Case(
         label="drop the withdrawal ledger row lock and the claim index",
         file="internal/application/settlement/service/settlement.service.go",
-        old="\t\tif err := s.ledger.LockOwner(txCtx, owner); err != nil {",
-        new="\t\tif err := error(nil); err != nil {",
-        package=INTEGRATION,
+        old=(
+            "\t\tif err := s.ledger.LockOwner(txCtx, owner); err != nil {\n"
+            "\t\t\treturn response.NewInternalServerException(\n"
+            '\t\t\t\t"failed to lock provider ledger").WithCause(err)\n'
+            "\t\t}\n"
+        ),
+        new="",
+        package=INTEGRATION_PKG,
         tests=["TestWithdrawal_ConcurrentClaimsPostgres"],
     )
 
     with tempfile.TemporaryDirectory() as tmp:
-        source = Path(tmp) / "main.go"
-        binary = Path(tmp) / "sqlrun"
-        source.write_text(SQL_HELPER)
-        subprocess.run(["go", "build", "-o", str(binary), str(source)], check=True)
-
-        def exec_sql(statement: str) -> None:
-            subprocess.run([str(binary), dsn, statement], check=True)
-
+        sql = SqlClient(dsn, Path(tmp))
         results.append(
             schema_case(
-                exec_sql,
+                sql,
                 "drop idx_orders_account_idempotency",
                 "TestCheckout_ConcurrentIdempotencyPostgres",
-                "idx_orders_account_idempotency",
+                ORDERS_INDEX,
                 "TRUNCATE TABLE orders RESTART IDENTITY CASCADE",
                 ORDERS_INDEX_SQL,
             )
         )
         results.append(
             schema_case(
-                exec_sql,
+                sql,
                 "drop idx_withdrawal_claims_ledger_entry_id",
                 "TestWithdrawal_ConcurrentClaimsPostgres",
-                "idx_withdrawal_claims_ledger_entry_id",
+                CLAIM_INDEX,
                 "TRUNCATE TABLE withdrawal_claims, withdrawals RESTART IDENTITY CASCADE",
                 CLAIM_INDEX_SQL,
             )
         )
         results.append(
             schema_case(
-                exec_sql,
+                sql,
                 "drop the withdrawal lock and the claim index",
                 "TestWithdrawal_ConcurrentClaimsPostgres",
-                "idx_withdrawal_claims_ledger_entry_id",
+                CLAIM_INDEX,
                 "TRUNCATE TABLE withdrawal_claims, withdrawals RESTART IDENTITY CASCADE",
                 CLAIM_INDEX_SQL,
                 go_mutant=withdrawal_lock,
