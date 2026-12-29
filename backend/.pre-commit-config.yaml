@@ -1,5 +1,24 @@
 # Pre-commit hooks configuration
 repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.4.0
+    hooks:
+      # Branch protection is unavailable on a private repo in the free plan, so
+      # the guard against committing straight to the release branch is local. It
+      # runs first so a commit on main fails before the heavy Go hooks below.
+      - id: no-commit-to-branch
+        args: [--branch, main]
+      # Paths are repository-root relative here, even though this config lives in
+      # backend/. Third-party hotspot assets, generated Swagger, and Atlas SQL are
+      # not ours to rewrite.
+      - id: trailing-whitespace
+        exclude: (\.pb\.go$|^KOPINETGO-2024/|^backend/internal/server/api/docs/|^backend/migrations/)
+      - id: end-of-file-fixer
+        exclude: (\.pb\.go$|^KOPINETGO-2024/|^backend/internal/server/api/docs/|^backend/migrations/)
+      - id: check-yaml
+      - id: check-added-large-files
+      - id: check-merge-conflict
+
   - repo: local
     hooks:
       - id: golangci-lint
@@ -41,21 +60,3 @@ repos:
         language: system
         files: ^(backend/|GLOSSARY\.md$|KOPINETGO-2024/)
         pass_filenames: false
-
-  - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.4.0
-    hooks:
-      # Paths are repository-root relative here, even though this config lives in
-      # backend/. Third-party hotspot assets, generated Swagger, and Atlas SQL are
-      # not ours to rewrite.
-      - id: trailing-whitespace
-        exclude: (\.pb\.go$|^KOPINETGO-2024/|^backend/internal/server/api/docs/|^backend/migrations/)
-      - id: end-of-file-fixer
-        exclude: (\.pb\.go$|^KOPINETGO-2024/|^backend/internal/server/api/docs/|^backend/migrations/)
-      - id: check-yaml
-      - id: check-added-large-files
-      - id: check-merge-conflict
-      # Branch protection is unavailable on a private repo in the free plan, so
-      # the guard against committing straight to the release branch is local.
-      - id: no-commit-to-branch
-        args: [--branch, main]
