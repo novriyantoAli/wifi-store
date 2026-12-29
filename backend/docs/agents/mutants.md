@@ -53,3 +53,13 @@ The file is restored from the bytes read before the mutation, not from `git`, so
 other edits are uncommitted; a restore that does not match byte-for-byte aborts and prints the
 pre-mutation copy. One case runs at a time, and each edit must match exactly once — a second match
 would mutate code the case did not name.
+
+## PostgreSQL schema mutants
+
+A PostgreSQL test runs against the committed migrations, not the GORM entity tags,
+so a row lock or unique index cannot be removed by editing an entity. For those
+rules keep the schema case in a dedicated script that drops the real database
+object against `TEST_POSTGRES_DSN`, runs the named test, and restores the object
+in a `finally`; `scripts/t013_mutants.py` is the worked example. Classify the
+schema run with `mutant_run._classify` so a build or connectivity failure is
+never counted as `RED`.

@@ -7,7 +7,7 @@
 - **Contract revision**: 19
 - **Requirements status**: Approved
 - **Contract status**: Approved
-- **Design revision**: 11
+- **Design revision**: 12
 - **Status**: Approved
 
 ## Architecture References
@@ -324,10 +324,9 @@ withdrawal, and the same key with another amount is `409 IDEMPOTENCY_CONFLICT`.
 
 - **Checkout** — `orders(account_id, idempotency_key)` is unique, so a duplicate key never inserts a
   second Order. The Wallet debit locks the owner's ledger rows (`SELECT … FOR UPDATE`) so two
-  simultaneous checkouts cannot both pass the balance check. `T-013` owns both PostgreSQL proofs
-  (`TestWallet_DebitConcurrentPostgres`, `TestCheckout_ConcurrentIdempotencyPostgres`) on
-  `TEST_POSTGRES_DSN`; until then they are planned, not evidence, and row locks are invisible on
-  SQLite.
+  simultaneous checkouts cannot both pass the balance check. The PostgreSQL proofs are
+  `TestWallet_DebitConcurrentPostgres` and `TestCheckout_ConcurrentIdempotencyPostgres` on
+  `TEST_POSTGRES_DSN`; row locks are invisible on SQLite.
 - **Provisioning** — one credential per Order (`credentials.order_id` unique). Retries read it and
   re-dispatch the same username/password, so duplicate router users are impossible for a correct
   upsert-by-username adapter (`AC-ORDER-009`). The retry sweep runs every
@@ -344,9 +343,9 @@ withdrawal, and the same key with another amount is `409 IDEMPOTENCY_CONFLICT`.
 - **Withdrawal** — `withdrawal_claims.ledger_entry_id` unique plus `FOR UPDATE` on the Provider's
   ledger rows; concurrent requests serialize on the rows or collide on the index, so they cannot
   claim the same earning (`AC-SETTLE-010`). The service reserves inside one transaction: lock,
-  derive available, pick the oldest whole earnings, write the withdrawal and its claims. `T-013`
-  owns the PostgreSQL proof (`TestWithdrawal_ConcurrentClaimsPostgres`); the unit and repository
-  proofs of the same reservation are `T-009`'s.
+  derive available, pick the oldest whole earnings, write the withdrawal and its claims. The
+  PostgreSQL proof is `TestWithdrawal_ConcurrentClaimsPostgres`; the unit and repository proofs of
+  the same reservation are `T-009`'s.
 - **Re-bind** — the counter increments in the same statement that rewrites `client_mac`
   (`AC-STORE-008`), avoiding a read-then-write race. The statement and the credential's binding are
   one transaction, so a failed credential update does not spend a re-bind on the old address. The
@@ -472,7 +471,7 @@ withdrawal, and the same key with another amount is `409 IDEMPOTENCY_CONFLICT`.
 | `AC-WALLET-001` | unit + repository | `TestLedger_BalanceIsSumOfEntries` |
 | `AC-WALLET-002` | unit + integration | `TestCheckout_InsufficientBalanceWritesNothing`, `TestCheckout_InsufficientBalanceReturns402` |
 | `AC-WALLET-003` | integration | `TestWallet_OtherAccountNotFound` |
-| `AC-WALLET-004` | PostgreSQL | `TestWallet_DebitConcurrentPostgres` |
+| `AC-WALLET-004` | PostgreSQL (`T-013`) | `TestWallet_DebitConcurrentPostgres` |
 | `AC-WALLET-005` | integration | `TestTopUpRequest_ReturnsLocalQr` |
 | `AC-WALLET-006` | unit | `TestTripayCallback_RejectsBadSignature` |
 | `AC-WALLET-007` | unit | `TestTripayCallback_UnknownReference` |
