@@ -79,6 +79,7 @@ internal/pkg/response      | envelope render + business errors                  
 internal/pkg/reqbind       | body/query binding seam                            | Bind, BindQuery, Query
 internal/pkg/idempotency   | the one Idempotency-Key window                     | MinKeyLength, MaxKeyLength, Key
 internal/pkg/reqctx        | request-scoped accessors                           | RequestID, StartTime, Requested/SelectedVersion, Principal
+internal/pkg/reason        | shared 5–300 character reason window (wifi-2)      | Validate, MinLength, MaxLength, Refusal
 internal/pkg/middleware    | global chain, order matters                        | CorsMiddleware → RequestInit → ResponseInit → Recovery; Auth (protected groups); RequireRole (staff groups); ProviderScope (Provider groups)
 internal/pkg/jwt           | HS256 access tokens                                | Manager.Issue, Manager.Parse, Claims, ErrInvalidToken
 internal/pkg/sms           | transactional SMS delivery port                    | Sender, LogSender
@@ -91,6 +92,7 @@ internal/pkg/validation    | validator setup + map validators                   
 internal/pkg/migration     | Atlas engine driving cmd/migration                 | service.migration.go
 internal/pkg/grpcstatus    | AppError → gRPC status mapping                     | grpcstatus.go
 internal/pkg/portals       | captive-browser classification (wifi-2)            | Runtime, Classify, HandoffAllowed
+internal/pkg/tripay        | Tripay merchant client and callback HMAC (wifi-2)  | Client, NewClient, CreateRequest, Transaction, VerifyCallbackSignature
 internal/pkg/helper/*      | small utils                                        | apperror, convert, crypto, env, ginctx, hmac, httpclient, idgen, phone (E.164), pointer, response (BuildResponse), time
 internal/testutil          | test harness; outside `internal/pkg` so the library layer imports no domain | router.go, database.go, fixtures.go, logger.go, transactor.go, mocks.go (shared repository and service doubles for user, auth, payment, provider, catalog, store, provisioning), provisioning.go (no-op provisioning gateway and service doubles; `order` and `wallet` own theirs in `<domain>test`)
 internal/application/auth  | phone auth — registration/OTP, login, sessions     | entity, dto, repository, service, handler (+tests), module.go
@@ -98,7 +100,7 @@ internal/application/user  | REFERENCE domain — mirror this                   
 internal/application/payment | 2nd example; cross-domain dep on user            | same shape
 internal/application/provider | marketplace Provider aggregate: applications, decisions, switches (wifi-2) | entity, dto, repository, service, handler, scope.go, module.go
 internal/application/catalog | marketplace Products, one visible price, public Storefront (wifi-2) | entity, dto, repository, service, handler, module.go
-internal/application/wallet | marketplace ledger, derived Wallet, checkout debit, provider earning credit and reversal (wifi-2) | entity, repository, service, handler, wallettest (service double), module.go
+internal/application/wallet | marketplace ledger, derived Wallet, checkout debit, provider earning credit and reversal, Tripay Top-Ups and callbacks, Customer-Service money paths (wifi-2) | entity, repository (Ledger, TopUp, Adjustment), service, handler, wallettest (service double), module.go
 internal/application/store | marketplace captive sessions (wifi-2)              | entity, dto, repository, service (RequireLive), handler, module.go
 internal/application/order | marketplace checkout, timeline, cancellation, owner/Provider/CS reads, CS search and refund, settlement pending read (wifi-2) | entity, dto, repository, service (account gateway), handler, ordertest (service double), module.go
 internal/application/provisioning | marketplace credentials, adapters, retries (wifi-2) | entity, dto, repository, service (adapters, documents, scheduler), handler, module.go

@@ -16,7 +16,6 @@ import (
 	"vibe-ddd-golang/internal/common/params"
 	types "vibe-ddd-golang/internal/common/type"
 	"vibe-ddd-golang/internal/config"
-	"vibe-ddd-golang/internal/pkg/reqctx"
 	"vibe-ddd-golang/internal/testutil"
 
 	"github.com/gin-gonic/gin"
@@ -25,10 +24,7 @@ import (
 )
 
 func withPrincipal(userID uint) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		reqctx.SetPrincipal(c, reqctx.Principal{UserID: userID, Role: "customer"})
-		c.Next()
-	}
+	return withPrincipalRole(userID, "customer")
 }
 
 func setup(t *testing.T, userID uint) (*gin.Engine, repository.LedgerRepository) {
@@ -39,12 +35,12 @@ func setup(t *testing.T, userID uint) (*gin.Engine, repository.LedgerRepository)
 	repo := repository.NewLedgerRepository(
 		params.Params{MainDB: db}, testutil.NewSilentLogger(),
 	)
-	svc := service.NewWalletService(repo, db, &config.Config{}, testutil.NewSilentLogger())
+	svc := service.NewWalletService(repo, nil, nil, nil, nil, db, &config.Config{}, testutil.NewSilentLogger())
 
 	r := testutil.NewTestRouter()
 	r.Use(withPrincipal(userID))
 	h := handler.NewWalletHandler(svc, testutil.NewSilentLogger())
-	h.RegisterRoutes(r.Group("/api/v1"))
+	h.RegisterRoutes(r.Group("/api/v1"), r.Group("/api/v1"), r.Group("/api/v1"))
 	return r, repo
 }
 
@@ -138,10 +134,10 @@ func TestWallet_GetRequiresPrincipal(t *testing.T) {
 	repo := repository.NewLedgerRepository(
 		params.Params{MainDB: db}, testutil.NewSilentLogger(),
 	)
-	svc := service.NewWalletService(repo, db, &config.Config{}, testutil.NewSilentLogger())
+	svc := service.NewWalletService(repo, nil, nil, nil, nil, db, &config.Config{}, testutil.NewSilentLogger())
 	r := testutil.NewTestRouter()
 	h := handler.NewWalletHandler(svc, testutil.NewSilentLogger())
-	h.RegisterRoutes(r.Group("/api/v1"))
+	h.RegisterRoutes(r.Group("/api/v1"), r.Group("/api/v1"), r.Group("/api/v1"))
 
 	w := get(r, "/api/v1/wallet")
 	assert.Equal(t, http.StatusUnauthorized, w.Code)

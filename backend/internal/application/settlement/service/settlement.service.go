@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"vibe-ddd-golang/internal/application/settlement/dto"
 	"vibe-ddd-golang/internal/application/settlement/entity"
@@ -14,6 +13,7 @@ import (
 	"vibe-ddd-golang/internal/config"
 	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/idempotency"
+	reasonrule "vibe-ddd-golang/internal/pkg/reason"
 	"vibe-ddd-golang/internal/pkg/response"
 
 	"go.uber.org/zap"
@@ -86,13 +86,6 @@ func NewSettlementService(
 		cfg: cfg, tx: tx, logger: logger,
 	}
 }
-
-// Contract bounds, named once so the service owns them even when it is called
-// without the handler.
-const (
-	minRejectReasonLength = 5
-	maxRejectReasonLength = 300
-)
 
 func (s *settlementService) Balance(
 	ctx context.Context, providerID uint,
@@ -372,11 +365,9 @@ func validateDecision(req *dto.WithdrawalDecisionRequest) (string, string, error
 	case "approve":
 		return decision, "", nil
 	case "reject":
-		reason := strings.TrimSpace(req.Reason)
-		if utf8.RuneCountInString(reason) < minRejectReasonLength ||
-			utf8.RuneCountInString(reason) > maxRejectReasonLength {
-			return "", "", response.NewBadRequestException(
-				"reason must be 5 to 300 characters when rejecting")
+		reason, err := reasonrule.Validate(req.Reason)
+		if err != nil {
+			return "", "", err
 		}
 		return decision, reason, nil
 	default:

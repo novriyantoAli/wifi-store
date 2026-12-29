@@ -209,8 +209,9 @@ func TestSetupRoutes_ProviderProfileIsGated(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, w.Code)
 }
 
-// API-CS-001/API-CS-002 live on the Customer-Service group, so a customer or a
-// Provider User is refused before the handler or service runs.
+// API-CS-001/API-CS-002 and the wallet CS money paths live on the Customer-Service
+// group, so a customer or a Provider User is refused before the handler or service
+// runs.
 func TestCustomerServiceGroup_RejectsCustomerAndProvider(t *testing.T) {
 	router, tokens := setupServer(t)
 
@@ -222,10 +223,39 @@ func TestCustomerServiceGroup_RejectsCustomerAndProvider(t *testing.T) {
 		"provider": {userID: 7, role: userEntity.UserRoleProvider},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := callAs(t, router, tokens, tc.userID, tc.role, http.MethodGet,
-				"/api/v1/cs/orders", "")
-			assert.Equal(t, http.StatusForbidden, w.Code)
-			assert.Equal(t, string(enum.CodeForbidden), envelopeCode(t, w))
+			for _, route := range []struct{ method, path string }{
+				{http.MethodGet, "/api/v1/cs/orders"},
+				{http.MethodPost, "/api/v1/cs/manual-topups"},
+				{http.MethodPost, "/api/v1/cs/wallets/5/adjustments"},
+			} {
+				w := callAs(t, router, tokens, tc.userID, tc.role, route.method, route.path, "")
+				assert.Equal(t, http.StatusForbidden, w.Code, route.path)
+				assert.Equal(t, string(enum.CodeForbidden), envelopeCode(t, w), route.path)
+			}
 		})
 	}
+}
+
+// AC-WALLET-005: the Top-Up request/read and the callback are composed at their
+// contract groups: the request/read require a bearer token, the callback is public
+// so Tripay can reach it without one.
+func TestWalletMoneyRoutes_AreOnExpectedGroups(t *testing.T) {
+	router, _ := setupServer(t)
+
+	for _, path := range []string{"/api/v1/wallet/topups", "/api/v1/wallet/topups/tu_1"} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		if path == "/api/v1/wallet/topups" {
+			req = httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"amount":50000}`))
+		}
+		router.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusUnauthorized, w.Code, path)
+		assert.Equal(t, string(enum.CodeUnauthorized), envelopeCode(t, w), path)
+	}
+
+	mounted := make(map[string]bool)
+	for _, route := range router.Routes() {
+		mounted[route.Method+" "+route.Path] = true
+	}
+	assert.True(t, mounted["POST /api/v1/payments/tripay/callback"])
 }

@@ -7,7 +7,7 @@
 - **Contract revision**: 18
 - **Requirements status**: Approved
 - **Contract status**: Approved
-- **Design revision**: 9
+- **Design revision**: 10
 - **Status**: Approved
 
 ## Architecture References
@@ -205,16 +205,21 @@ required):
 | `products` | `provider_id`; `status`; `specifications` jsonb; `profile_ref`; `base_price`; `margin_override` nullable |
 | `captive_sessions` | opaque id (`ulid`); `provider_id`; `portal_runtime`; `user_agent`; `client_mac`; `client_ip`; `rebinds`; `expires_at` |
 | `ledger_entries` | `owner_type` (`account`/`provider`), `owner_id`, `kind`, `amount`, `currency`, `reference_type`, `reference_id`, `available_at`, `actor_id`, `memo`; unique `(owner_type, owner_id, reference_type, reference_id, kind)` for idempotent money |
-| `topups` | `reference` unique; `account_id`; `amount`; `status`; `qr_string`; `expires_at`; `paid_at`; `gateway_reference` unique nullable; `raw_payload` jsonb |
+| `topups` | `reference` unique; `account_id` with `idempotency_key` unique; `amount`; `status`; `qr_string`; `expires_at`; `paid_at`; `gateway_reference` unique nullable; `raw_payload` jsonb |
+| `adjustments` | `account_id`; `amount`; `reason`; `actor_id` — the attributed correction aggregate an adjustment entry points at |
 | `orders` | `account_id`; `provider_id`; `product_id`; `captive_session_id`; `base_price`; `margin`; `final_price`; `status`; `idempotency_key`; unique `(account_id, idempotency_key)`; `failure_kind` (added by `T-008` with the rejection path that writes it) |
 | `order_events` | `order_id`; `status`; `note`; `at` |
 | `credentials` | `order_id` unique; `username` unique; `password_ciphertext`; `provider_id`; `profile_ref`; `bound_mac`; `acknowledged_at` (either Provider answer); `closed_at` (canceled before an answer); `exhausted_at`; `attempts`; `last_error`; `next_attempt_at` |
 | `withdrawals` | `provider_id`; `amount`; `status`; `requested_by`; `decided_by`; `decided_at`; `idempotency_key` unique per Provider |
 | `withdrawal_claims` | `withdrawal_id`; `ledger_entry_id` unique (an entry is claimed by at most one withdrawal) |
 
-The table is the feature's target state, not the slice one branch ships: `T-007` creates `orders`
-(without `failure_kind`) and `order_events`, `T-008` adds `credentials` and the rejection path's
-`failure_kind`, and `T-009` adds `withdrawals` and `withdrawal_claims`.
+The table is the feature's target state, not the slice one branch ships: `T-005` creates `topups`
+and `adjustments`, `T-007` creates `orders` (without `failure_kind`) and `order_events`, `T-008` adds
+`credentials` and the rejection path's `failure_kind`, and `T-009` adds `withdrawals` and
+`withdrawal_claims`. A manual Top-Up lives in `topups` with `reference` holding `evidence_ref` and
+`idempotency_key` holding `"evidence:" + evidence_ref`, so the unique reference makes the credit one
+per evidence reference; an adjustment ledger entry names its `adjustments` row as `reference_id`, so
+the unique ledger index has a real source row per correction.
 
 **Order display names are read, not snapshotted.** The Order stores its three prices and the ids of
 the Product and Provider; the names a body renders are read from the aggregates when it is rendered.

@@ -30,9 +30,16 @@ func BindQuery(c *gin.Context, out any) error {
 // it is not a 32-bit unsigned integer, so every domain refuses a bad path id the
 // same way instead of keeping a private copy of the check.
 func PathID(c *gin.Context) (uint, bool) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
+	return PathUint(c, "id")
+}
+
+// PathUint parses one named numeric path parameter through the same refusal as
+// PathID. API-WALLET-006 addresses an Account as `account_id`, and it must refuse
+// a bad value with the same envelope as every `id` route.
+func PathUint(c *gin.Context, param string) (uint, bool) {
+	id, err := strconv.ParseUint(c.Param(param), 10, 32)
 	if err != nil {
-		response.Render(c, response.NewBadRequestException("invalid id"))
+		response.Render(c, response.NewBadRequestException("invalid "+param))
 		return 0, false
 	}
 	return uint(id), true

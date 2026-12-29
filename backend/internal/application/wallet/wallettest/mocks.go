@@ -7,6 +7,7 @@ package wallettest
 import (
 	"context"
 
+	userEntity "vibe-ddd-golang/internal/application/user/entity"
 	walletDto "vibe-ddd-golang/internal/application/wallet/dto"
 	walletService "vibe-ddd-golang/internal/application/wallet/service"
 
@@ -68,4 +69,55 @@ func (m *MockWalletService) Reverse(
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*walletService.ReverseResult), args.Error(1)
+}
+
+func (m *MockWalletService) RequestTopUp(
+	ctx context.Context, accountID uint, rawKey string, req *walletDto.TopUpRequest,
+) (*walletService.TopUpResult, error) {
+	args := m.Called(ctx, accountID, rawKey, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*walletService.TopUpResult), args.Error(1)
+}
+
+func (m *MockWalletService) GetTopUp(
+	ctx context.Context, accountID uint, reference string,
+) (*walletDto.TopUpReadResponse, error) {
+	args := m.Called(ctx, accountID, reference)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*walletDto.TopUpReadResponse), args.Error(1)
+}
+
+func (m *MockWalletService) HandleCallback(
+	ctx context.Context, rawBody []byte, signature, event string,
+) (*walletDto.CallbackResponse, error) {
+	args := m.Called(ctx, rawBody, signature, event)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*walletDto.CallbackResponse), args.Error(1)
+}
+
+func (m *MockWalletService) ManualTopUp(
+	ctx context.Context, actorID uint, req *walletDto.ManualTopUpRequest,
+) (*walletDto.AdjustmentResponse, error) {
+	args := m.Called(ctx, actorID, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*walletDto.AdjustmentResponse), args.Error(1)
+}
+
+func (m *MockWalletService) Adjust(
+	ctx context.Context, actorID uint, role userEntity.UserRole, accountID uint,
+	req *walletDto.AdjustmentRequest,
+) (*walletDto.AdjustmentResponse, error) {
+	args := m.Called(ctx, actorID, role, accountID, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*walletDto.AdjustmentResponse), args.Error(1)
 }

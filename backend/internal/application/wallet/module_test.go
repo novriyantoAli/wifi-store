@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	userRepository "vibe-ddd-golang/internal/application/user/repository"
 	"vibe-ddd-golang/internal/application/wallet"
 	"vibe-ddd-golang/internal/application/wallet/handler"
 	"vibe-ddd-golang/internal/application/wallet/service"
@@ -26,6 +27,7 @@ func TestModule_BuildsGraph(t *testing.T) {
 		fx.Provide(
 			func() *zap.Logger { return testutil.NewSilentLogger() },
 			func() *config.Config { return &config.Config{} },
+			func() userRepository.UserRepository { return new(testutil.MockUserRepository) },
 			func() database.Transactor { return testutil.PassthroughTransactor{} },
 			fx.Annotate(
 				func() context.Context { return context.Background() },

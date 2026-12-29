@@ -84,7 +84,7 @@ func newHarnessWithRepo(
 
 	p := params.Params{MainDB: db}
 	ledger := walletRepository.NewLedgerRepository(p, logger)
-	wallets := walletService.NewWalletService(ledger, db, cfg, logger)
+	wallets := walletService.NewWalletService(ledger, nil, nil, nil, nil, db, cfg, logger)
 	orders := orderRepository.NewOrderRepository(p, logger)
 	sink := orderService.NewResultSink(
 		orders, orderService.NewWalletGateway(wallets), db, logger)

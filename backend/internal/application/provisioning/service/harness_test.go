@@ -220,7 +220,7 @@ func newHarnessWith(t *testing.T, logger *zap.Logger) *harness {
 	orders := orderRepo.NewOrderRepository(p, logger)
 	users := userRepo.NewUserRepository(p, logger)
 	ledger := walletRepo.NewLedgerRepository(p, logger)
-	wallets := walletService.NewWalletService(ledger, db, cfg, logger)
+	wallets := walletService.NewWalletService(ledger, nil, nil, nil, nil, db, cfg, logger)
 	creds := credRepo.NewCredentialRepository(p, logger)
 	storeSessions := storeRepo.NewCaptiveSessionRepository(p, logger)
 	providersRepo := providerRepo.NewProviderRepository(p, logger)

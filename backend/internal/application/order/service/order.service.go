@@ -22,6 +22,7 @@ import (
 	database "vibe-ddd-golang/internal/pkg/db"
 	"vibe-ddd-golang/internal/pkg/idempotency"
 	"vibe-ddd-golang/internal/pkg/middleware"
+	reasonrule "vibe-ddd-golang/internal/pkg/reason"
 	"vibe-ddd-golang/internal/pkg/response"
 
 	"go.uber.org/zap"
@@ -210,8 +211,6 @@ func NewOrderService(
 const (
 	maxCaptiveSessionLength = 32
 	maxCancelReasonLength   = 200
-	minRefundReasonLength   = 5
-	maxRefundReasonLength   = 300
 )
 
 func (s *orderService) Checkout(
@@ -888,12 +887,7 @@ func validateRefund(req *dto.RefundRequest) (string, error) {
 	if req == nil {
 		return "", response.NewBadRequestException("refund request is required")
 	}
-	reason := strings.TrimSpace(req.Reason)
-	length := utf8.RuneCountInString(reason)
-	if length < minRefundReasonLength || length > maxRefundReasonLength {
-		return "", response.NewBadRequestException("reason must be 5 to 300 characters")
-	}
-	return reason, nil
+	return reasonrule.Validate(req.Reason)
 }
 
 func refundNotAllowed() *response.AppError {

@@ -78,6 +78,8 @@ marketplace:
   tripay_api_key: ""         # Tripay merchant API key
   tripay_private_key: ""     # verifies the X-Callback-Signature HMAC
   tripay_merchant_code: ""   # Tripay merchant code
+  tripay_base_url: "https://tripay.co.id"
+  tripay_callback_url: ""     # empty uses the merchant dashboard default
 
 # migrate-diff uses database.* by default; DEV_DSN may override the connection.
 migration:
