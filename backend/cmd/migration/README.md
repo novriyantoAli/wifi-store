@@ -40,6 +40,10 @@ make migrate-apply
 make migrate-status
 make migrate-rollback
 make migrate-rollback VERSION=20260724120000
+
+# Create a disposable PostgreSQL database when missing, then apply the migrations
+# (`make test-db NAME=<name>` wraps this and is what TEST_POSTGRES_DSN expects)
+DATABASE_DB_NAME=wifi_t013_test go run ./cmd/migration --create-db --apply
 ```
 
 Each generated migration contains matching files:

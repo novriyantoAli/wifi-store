@@ -136,6 +136,16 @@ test-integration-pg:
 	}
 	$(GOTEST) -race -timeout 300s ./test/...
 
+# Create a disposable PostgreSQL database on the configured server and apply the
+# committed migrations, so TEST_POSTGRES_DSN has a target. Prints the
+# TEST_POSTGRES_DSN line to export. Usage: make test-db NAME=wifi_t013_test
+test-db:
+	@test -n "$(NAME)" || { \
+		echo "NAME is unset: name a disposable database, e.g. make test-db NAME=wifi_t013_test"; \
+		exit 1; \
+	}
+	DATABASE_DB_NAME=$(NAME) go run ./cmd/migration --create-db --apply
+
 test-repo:
 	$(GOTEST) -race -timeout 60s ./internal/application/*/repository/...
 

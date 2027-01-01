@@ -64,24 +64,7 @@ func Setup(cfg *Config) (*Database, error) {
 
 	switch cfg.Driver {
 	case POSTGRES:
-		dsn := cfg.URL
-		if dsn == "" {
-			tz := cfg.Timezone
-			if tz == "" {
-				tz = "UTC"
-			}
-			dsn = fmt.Sprintf(
-				"host=%s user=%s password=%s dbname=%s port=%d timezone=%s sslmode=%s",
-				cfg.Host,
-				cfg.User,
-				cfg.Password,
-				cfg.Database,
-				cfg.Port,
-				tz,
-				cfg.SSLMode,
-			)
-		}
-		db, err = gorm.Open(postgres.Open(dsn), gormConfig)
+		db, err = gorm.Open(postgres.Open(PostgresDSN(cfg)), gormConfig)
 
 	case MYSQL:
 		dsn := cfg.URL
@@ -160,6 +143,29 @@ func Setup(cfg *Config) (*Database, error) {
 		cfg,
 		crypto,
 	}, nil
+}
+
+// PostgresDSN renders the libpq key=value DSN Setup opens. It is also the
+// TEST_POSTGRES_DSN value `cmd/migration --create-db` prints for a disposable
+// database. A configured URL wins over the individual database fields.
+func PostgresDSN(cfg *Config) string {
+	if cfg.URL != "" {
+		return cfg.URL
+	}
+	tz := cfg.Timezone
+	if tz == "" {
+		tz = "UTC"
+	}
+	return fmt.Sprintf(
+		"host=%s port=%d user=%s password=%s dbname=%s timezone=%s sslmode=%s",
+		cfg.Host,
+		cfg.Port,
+		cfg.User,
+		cfg.Password,
+		cfg.Database,
+		tz,
+		cfg.SSLMode,
+	)
 }
 
 func (db *Database) Close() error {
