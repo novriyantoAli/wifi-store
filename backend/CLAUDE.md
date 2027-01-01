@@ -22,7 +22,8 @@ Run inside `backend/`; `make help` lists the targets. Three carry a precondition
   touched package's `go test` is enough, and `make verify` runs once, after the last code change. A
   docs-only edit needs only `make check`.
 - `make test-integration-pg` needs `TEST_POSTGRES_DSN` pointing at a disposable, already-migrated
-  database.
+  database; `make test-db NAME=<name>` creates one on the configured server from `database.*` /
+  `DATABASE_*`, applies the committed migrations, and prints the `TEST_POSTGRES_DSN` line.
 - `make check-migrations` needs a database too (`MIGRATION_DEV_DSN` overrides the configured one).
 
 Run a gate bare, or after `set -o pipefail`: `make check 2>&1 | tail -60` returns `tail`'s

@@ -18,6 +18,7 @@ type FlagOptions struct {
 	Version    string
 	DevDSN     string
 	Status     bool
+	CreateDB   bool
 	Help       bool
 }
 
@@ -43,8 +44,8 @@ func ValidateFlags(opts *FlagOptions) error {
 		return nil
 	}
 
-	if !opts.Init && !opts.Diff && !opts.Rollback && !opts.Apply && !opts.Status && !opts.Baseline {
-		return fmt.Errorf("please specify either --init, --diff, --rollback, --apply, --baseline, or --status flag")
+	if !opts.Init && !opts.Diff && !opts.Rollback && !opts.Apply && !opts.Status && !opts.Baseline && !opts.CreateDB {
+		return fmt.Errorf("please specify either --init, --diff, --rollback, --apply, --baseline, --status, or --create-db flag")
 	}
 
 	if opts.Force && !opts.Apply && !opts.Init && !opts.Baseline {

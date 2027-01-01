@@ -20,6 +20,9 @@ AVAILABLE FLAGS:
     --baseline          Mark existing migrations as applied without running them
     --rollback          Rollback the last applied migration
     --status            Show current migration status (pending & applied)
+    --create-db         Create the configured PostgreSQL database when it does not
+                        exist, then run the requested operation (e.g. --apply) and
+                        print the TEST_POSTGRES_DSN line
 
   MIGRATION OPTIONS:
     --name <string>     Custom name for the migration (default: auto-generated)
@@ -78,6 +81,9 @@ EXAMPLES:
 
   14. Mark migrations as baseline and apply new ones:
       go run main.go --baseline --apply
+
+  15. Create a disposable test database and apply the migrations:
+      DATABASE_DB_NAME=wifi_t013_test go run ./cmd/migration --create-db --apply
 
 ENVIRONMENT VARIABLES:
 

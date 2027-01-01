@@ -30,6 +30,7 @@ var (
 	versionFlag    = flag.String("version", "", "Specific version to rollback to")
 	devFlag        = flag.String("dev", "", "Optional database connection string override")
 	statusFlag     = flag.Bool("status", false, "Show migration status")
+	createDBFlag   = flag.Bool("create-db", false, "Create the configured PostgreSQL database when it does not exist")
 	helpFlag       = flag.Bool("help", false, "Show this help message")
 )
 
@@ -56,6 +57,7 @@ func main() {
 		Version:    *versionFlag,
 		DevDSN:     *devFlag,
 		Status:     *statusFlag,
+		CreateDB:   *createDBFlag,
 		Help:       *helpFlag,
 	}
 
@@ -84,6 +86,26 @@ func main() {
 			migrationConfig.DbConfig.Environment == enum.PRODUCTION) {
 		log.Fatal("--dev is required for diff operations in staging or production environments")
 		return
+	}
+	if *createDBFlag &&
+		(migrationConfig.DbConfig.Environment == enum.STAGING ||
+			migrationConfig.DbConfig.Environment == enum.PRODUCTION) {
+		log.Fatal("--create-db is for a disposable local database; staging and production are refused")
+		return
+	}
+
+	if *createDBFlag {
+		created, err := database.EnsurePostgresDatabase(migrationConfig.DbConfig)
+		if err != nil {
+			log.Fatalf("Error preparing database: %v", err)
+			return
+		}
+		if created {
+			log.Printf("Created database %s", migrationConfig.DbConfig.Database)
+		} else {
+			log.Printf("Database %s already exists", migrationConfig.DbConfig.Database)
+		}
+		fmt.Printf("TEST_POSTGRES_DSN='%s'\n", database.PostgresDSN(migrationConfig.DbConfig))
 	}
 
 	db, err := database.Setup(migrationConfig.DbConfig)

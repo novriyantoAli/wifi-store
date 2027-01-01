@@ -42,6 +42,7 @@ still read (`if min > max`) rather than adding a forced clause.
 | `RED` | at least one named test failed | the test can fail on this rule, so it can be evidence |
 | `GREEN` | every named test passed | the test is blind to this rule, or the mutant missed the rule — one of the two is a finding |
 | `BUILD-FAIL` | the mutation did not compile | nothing was tested; fix the mutant and run it again |
+| `ERROR` | the run exited non-zero with no failing test | a build the classifier missed, a panic, or a database failure; nothing proved the rule was removed |
 | `SKIP` | the `old` passage matched zero or several times | the case as written names no single site; lengthen the anchor |
 
 The script exits `0` only when every case is `RED`, and prints the failing test for each, so a green
@@ -58,8 +59,22 @@ would mutate code the case did not name.
 
 A PostgreSQL test runs against the committed migrations, not the GORM entity tags,
 so a row lock or unique index cannot be removed by editing an entity. For those
-rules keep the schema case in a dedicated script that drops the real database
-object against `TEST_POSTGRES_DSN`, runs the named test, and restores the object
-in a `finally`; `scripts/t013_mutants.py` is the worked example. Classify the
-schema run with `mutant_run._classify` so a build or connectivity failure is
-never counted as `RED`.
+rules use `SchemaCase` in the same `CASES` list: it drops the real database object
+named by `TEST_POSTGRES_DSN`, runs the named test, and restores the object in a
+`finally`. `file_mutant` applies a file mutation while the object is missing, for a
+rule whose two guards must both be removed. `scripts/t013_mutants.py` is the worked
+example; `make test-db NAME=<name>` creates and migrates the disposable database
+and prints the `TEST_POSTGRES_DSN` line.
+
+```python
+SchemaCase(
+    label="drop idx_orders_account_idempotency",
+    object_name="idx_orders_account_idempotency",
+    drop_sql='DROP INDEX "idx_orders_account_idempotency"',
+    restore_sql='CREATE UNIQUE INDEX "idx_orders_account_idempotency" '
+                'ON "orders" ("account_id", "idempotency_key")',
+    cleanup_sql="TRUNCATE TABLE orders RESTART IDENTITY CASCADE",
+    package="./test/integration/",
+    tests=["TestCheckout_ConcurrentIdempotencyPostgres"],
+)
+```
